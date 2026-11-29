@@ -10,7 +10,7 @@ msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-11-29 08:55+0000\n"
+"PO-Revision-Date: 2026-11-29 10:36+0000\n"
 "Last-Translator: Origuchi <tobiichioriguchi@gmail.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
 "projects/protonplus/protonplus/zh_Hans/>\n"
@@ -1907,7 +1907,7 @@ msgstr "为多采样图像启用 Delta 颜色压缩。"
 
 #: src/launch-options/launch-option-flags.vala:33
 msgid "Uploads shaders to video memory that the CPU cannot directly access."
-msgstr "将着色器上传到CPU无法直接访问的显存。"
+msgstr "将着色器上传到 CPU 无法直接访问的显存。"
 
 #: src/launch-options/launch-option-flags.vala:34
 msgid ""
@@ -1931,51 +1931,51 @@ msgstr "启用低延迟视频编码。"
 
 #: src/launch-options/launch-option-flags.vala:38
 msgid "Enables Next-Gen Geometry culling on GFX11 and newer GPUs."
-msgstr "为 GFX11 和更新的 GPU 启用 Next-Gen Geometry Culling。"
+msgstr "为 GFX11 和更新的 GPU 启用下一代几何剔除 (Next-Gen Geometry Culling)。"
 
 #: src/launch-options/launch-option-flags.vala:39
 msgid ""
 "Caches intermediate shader code for individual graphics pipeline stages."
-msgstr ""
+msgstr "为各个图形渲染管线阶段缓存中间着色器代码。"
 
 #: src/launch-options/launch-option-flags.vala:40
 msgid ""
 "Prevents memory allocations from spilling into system memory through GTT."
-msgstr ""
+msgstr "防止内存分配通过 GTT 溢出到系统内存中。"
 
 #: src/launch-options/launch-option-flags.vala:41
 msgid ""
 "Disables optimizations for systems whose entire video memory is CPU-visible."
-msgstr ""
+msgstr "禁用针对整块显存都对 CPU 可见的系统的优化。"
 
 #: src/launch-options/launch-option-flags.vala:42
 msgid "Uses 32-thread waves for pixel shaders on GFX10 and newer GPUs."
-msgstr ""
+msgstr "为 GFX10 和更新的 GPU 上的像素着色器使用 32 线程波前 (Wave32)。"
 
 #: src/launch-options/launch-option-flags.vala:43
 msgid ""
 "Uses continuation-passing lowering for ray tracing instead of function calls."
-msgstr ""
+msgstr "为光线追踪使用 Continuation-Passing 的 lowering 来替代函数调用。"
 
 #: src/launch-options/launch-option-flags.vala:46
 msgid "Detects GPU hangs and writes a diagnostic report."
-msgstr ""
+msgstr "检测 GPU 挂起并写入诊断报告。"
 
 #: src/launch-options/launch-option-flags.vala:47
 msgid "Synchronizes shader execution after every draw and dispatch."
-msgstr ""
+msgstr "在每次绘制和分派后同步着色器执行。"
 
 #: src/launch-options/launch-option-flags.vala:48
 msgid "Turns off shader caching."
-msgstr ""
+msgstr "关闭着色器缓存。"
 
 #: src/launch-options/launch-option-flags.vala:49
 msgid "Turns off Delta Color Compression for images."
-msgstr ""
+msgstr "关闭图片的 Delta 颜色压缩。"
 
 #: src/launch-options/launch-option-flags.vala:50
 msgid "Turns off Vulkan graphics pipeline libraries."
-msgstr ""
+msgstr "关闭 Vulkan 图形管线库。"
 
 #: src/launch-options/launch-option-flags.vala:51
 msgid ""
