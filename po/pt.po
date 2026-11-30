@@ -10,19 +10,20 @@
 # "LucasR." <thelucasr2@gmail.com>, 2025.
 # Henrique Araujo De Almeida <henriquearaujo7478@gmail.com>, 2026.
 # Yasmin Stanchese <yasmin@snowfloke.com>, 2026.
+# Cirnos <cirnos@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-08-19 01:51+0000\n"
-"Last-Translator: Cirnos <cirnos@tuta.io>\n"
+"PO-Revision-Date: 2026-11-30 06:51+0000\n"
+"Last-Translator: Cirnos <cirnos@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Portuguese <https://hosted.weblate.org/projects/protonplus/"
 "protonplus/pt/>\n"
 "Language: pt\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
-"X-Generator: Weblate 2026.9.dev0\n"
+"X-Generator: Weblate 2026.12.dev0\n"
 
 #: data/com.vysp3r.ProtonPlus.desktop.in:2
 msgid "ProtonPlus"
@@ -166,12 +167,10 @@ msgid ""
 msgstr ""
 
 #: src/cli/cli.vala:439 src/cli/cli.vala:1211
-#, fuzzy
 msgid "Runner ID"
-msgstr "Executadores"
+msgstr "ID de executador"
 
 #: src/cli/cli.vala:439 src/cli/cli.vala:887
-#, fuzzy
 msgid "Version"
 msgstr "Versão"
 
@@ -2456,6 +2455,8 @@ msgid ""
 "ProtonPlus cannot replace a compatibility tool directory that is a symbolic "
 "link."
 msgstr ""
+"ProtonPlus não pode substituir um diretório de ferramentas de "
+"compatibilidade que é uma ligação simbólica."
 
 #: src/return-code.vala:73
 msgid ""
