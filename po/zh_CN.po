@@ -10,7 +10,7 @@ msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-11-29 10:36+0000\n"
+"PO-Revision-Date: 2026-11-30 06:51+0000\n"
 "Last-Translator: Origuchi <tobiichioriguchi@gmail.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
 "projects/protonplus/protonplus/zh_Hans/>\n"
@@ -221,7 +221,7 @@ msgstr "错误：无法同步 %s：%s\n"
 
 #: src/cli/cli.vala:598
 msgid "Release cache is up to date\n"
-msgstr "发布缓存已是最新\n"
+msgstr "版本缓存已是最新\n"
 
 #: src/cli/cli.vala:607
 msgid "Error: Could not clear the cache\n"
@@ -277,7 +277,7 @@ msgstr "%s 的可用版本：\n"
 
 #: src/cli/cli.vala:839 src/cli/cli.vala:857 src/cli/cli.vala:887
 msgid "Number"
-msgstr ""
+msgstr "序号"
 
 #: src/cli/cli.vala:839
 msgid "Release date"
@@ -291,7 +291,7 @@ msgstr "选择版本号"
 #: src/widgets/tools/tools-release-row.vala:126
 #: src/widgets/tools/tools-releases-box.vala:107
 msgid "Build"
-msgstr ""
+msgstr "构建"
 
 #: src/cli/cli.vala:861
 msgid "Select build number"
@@ -320,7 +320,7 @@ msgstr "已安装的 %s 版本：\n"
 #: src/cli/cli.vala:909
 #, c-format
 msgid "Uninstalling all releases for %s...\n"
-msgstr "正在卸载所有版本的 %s：\n"
+msgstr "正在卸载所有版本的 %s...\n"
 
 #: src/cli/cli.vala:921
 #, c-format
@@ -440,11 +440,11 @@ msgstr "列出可用运行器更新"
 
 #: src/cli/cli.vala:1188
 msgid "Refresh cached release metadata"
-msgstr "刷新缓存的发行版元数据"
+msgstr "刷新缓存的版本元数据"
 
 #: src/cli/cli.vala:1189
 msgid "Clear cached releases and downloads"
-msgstr "清除发行版和下载缓存"
+msgstr "清除版本和下载缓存"
 
 #: src/cli/cli.vala:1190
 msgid "Install runner"
@@ -4267,11 +4267,11 @@ msgstr ""
 msgid ""
 "2. Open Tools, choose Browse, and expand a tool in its category to see its "
 "releases"
-msgstr ""
+msgstr "2. 打开\"工具\"，选择\"浏览\"，然后展开其类别中的一个工具以查看其版本"
 
 #: src/widgets/introduction/help-dialog.vala:29
 msgid "3. Choose a release and select Install"
-msgstr ""
+msgstr "3. 选择一个版本并点击\"安装\""
 
 #: src/widgets/introduction/help-dialog.vala:30
 msgid ""
@@ -4454,6 +4454,9 @@ msgid ""
 "supported, or in your launcher’s settings. Follow any Steam restart prompt "
 "to finish applying changes."
 msgstr ""
+"在\"工具\"选项卡中打开一个工具，选择一个版本，并点击\"安装\"。 然后在支持的 "
+"ProtonPlus 游戏选项卡或启动器的设置中选择已安装的游戏工具。 按照 Steam 重启提"
+"示重启以应用更改。"
 
 #: src/widgets/introduction/introduction.vala:8
 msgid "Welcome"
@@ -5217,6 +5220,8 @@ msgid ""
 "Optional. Leave empty to download directly from GitHub. Only release "
 "downloads use this mirror. Only use a mirror you trust."
 msgstr ""
+"可选。留空以直接从 GitHub 下载。只有发行版下载使用此镜像。仅使用您信任的镜像"
+"。"
 
 #: src/widgets/preferences/preferences-dialog.vala:345
 msgid "Download Speed Limit"
@@ -5483,7 +5488,7 @@ msgstr "这是服务提供商针对大多数系统推荐的构建版本。"
 
 #: src/widgets/tools/tools-build-dropdown.vala:102
 msgid "An alternate build provided for this release."
-msgstr ""
+msgstr "为此版本提供的替代版本。"
 
 #: src/widgets/tools/tools-group-box.vala:306
 msgid "No tools in use"
@@ -5524,11 +5529,11 @@ msgstr "被游戏使用"
 #: src/widgets/tools/tools-group-box.vala:695
 msgid ""
 "At least one game is configured to use an installed release of this tool."
-msgstr ""
+msgstr "至少有一个游戏被配置为使用此工具的已安装版本。"
 
 #: src/widgets/tools/tools-group-box.vala:699
 msgid "At least one release is installed for this launcher."
-msgstr "至少需要为此启动器安装一个版本。"
+msgstr "至少为此启动器安装了一个版本。"
 
 #: src/widgets/tools/tools-migrate-box.vala:36
 msgid "Migrate games"
@@ -5883,7 +5888,7 @@ msgstr "加载更多"
 #: src/widgets/tools/tools-releases-box.vala:666
 #: src/widgets/tools/tools-releases-box.vala:1141
 msgid "Loading releases"
-msgstr "正在加载发行版"
+msgstr "正在加载版本"
 
 #: src/widgets/tools/tools-releases-box.vala:182
 #: src/widgets/tools/tools-releases-box.vala:333
@@ -5894,7 +5899,7 @@ msgstr "无可用版本"
 #: src/widgets/tools/tools-releases-box.vala:183
 #: src/widgets/tools/tools-releases-box.vala:488
 msgid "Check again for new releases."
-msgstr "检查新版本。"
+msgstr "再次检查新版本。"
 
 #: src/widgets/tools/tools-releases-box.vala:187
 #: src/widgets/tools/tools-releases-box.vala:490
@@ -5908,15 +5913,15 @@ msgstr "获取版本失败"
 
 #: src/widgets/tools/tools-releases-box.vala:205
 msgid "Couldn’t load releases"
-msgstr "无法加载发行版"
+msgstr "无法加载版本"
 
 #: src/widgets/tools/tools-releases-box.vala:403
 msgid "Couldn’t load more releases"
-msgstr "无法加载更多发行版"
+msgstr "无法加载更多版本"
 
 #: src/widgets/tools/tools-releases-box.vala:404
 msgid "Couldn’t refresh releases"
-msgstr ""
+msgstr "无法刷新版本"
 
 #: src/widgets/tools/tools-releases-box.vala:461
 msgid "No installed builds"
@@ -5924,15 +5929,15 @@ msgstr "没有已安装的构建"
 
 #: src/widgets/tools/tools-releases-box.vala:475
 msgid "No releases match this filter"
-msgstr "没有发行版符合此筛选条件"
+msgstr "没有版本符合此筛选条件"
 
 #: src/widgets/tools/tools-releases-box.vala:476
 msgid "Reset the filters to see all releases."
-msgstr ""
+msgstr "重置过滤器以查看所有版本。"
 
 #: src/widgets/tools/tools-releases-box.vala:481
 msgid "No compatible releases"
-msgstr "没有兼容的发行版"
+msgstr "没有兼容版本"
 
 #: src/widgets/tools/tools-releases-box.vala:482
 msgid "No compatible variants are available for this system."
@@ -5941,7 +5946,7 @@ msgstr "该系统没有可用的兼容变体。"
 #: src/widgets/tools/tools-releases-box.vala:720
 #: src/widgets/tools/tools-releases-box.vala:1176
 msgid "Releases loaded"
-msgstr "发行版已加载"
+msgstr "版本已加载"
 
 #: src/widgets/tools/tools-releases-box.vala:875
 msgid "Refreshing…"
