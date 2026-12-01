@@ -300,6 +300,7 @@ namespace AppTests.ProviderSourceTest {
         public string endpoint;
         public string id;
         public int artifact_requests = 0;
+        public bool artifacts_available = true;
 
         protected override async Utils.Web.Response request_page (string url, int page, int limit) {
             assert (page == 1 && limit == 5);
@@ -317,12 +318,16 @@ namespace AppTests.ProviderSourceTest {
                 var expiry = new DateTime.now_utc ().add_days (1).format_iso8601 ();
                 return new Utils.Web.Response () {
                     code = ReturnCode.VALID_REQUEST,
-                    body = fixture ("github-actions", asset_prefix + "-nightly-artifacts.json").replace ("@EXPIRES@", expiry)
+                    body = artifacts_available
+                        ? fixture ("github-actions", asset_prefix + "-nightly-artifacts.json").replace ("@EXPIRES@", expiry)
+                        : "{\"artifacts\":[]}"
                 };
             }
 
             var expired_run = (int64.parse (id) - 5).to_string ();
-            assert (url == prefix + expired_run + "/artifacts");
+            var duplicate_run = (int64.parse (id) - 4).to_string ();
+            assert (url == prefix + expired_run + "/artifacts" ||
+                    (!artifacts_available && url == prefix + duplicate_run + "/artifacts"));
             var expired_asset = asset_prefix + "-master-" + string.nfill (40, 'd');
             var response_body = "{\"artifacts\":[{\"name\":\"%s\",\"expired\":true}]}".printf (expired_asset);
             return new Utils.Web.Response () {
@@ -332,38 +337,84 @@ namespace AppTests.ProviderSourceTest {
         }
     }
 
+    private class StableComponentSource : Object, ReleaseSource {
+        public int requests = 0;
+
+        public async Models.Tools.ReleasePageResult fetch_page (
+            ProviderDefinition definition, int requested_page, int limit
+        ) {
+            requests++;
+            var release = new Models.Release ("v2.0", "", "", new Models.Assets.Asset (
+                "fixture.tar.gz", "https://fixtures.invalid/stable.tar.gz"
+            ), "", null, "1", "v2.0");
+            var releases = new Gee.LinkedList<Models.Release> ();
+            releases.add (release);
+            return Models.Tools.ReleasePageResult.success (new Models.Tools.ReleasePage (releases, 2, false));
+        }
+    }
+
     private async void check_nightly_artifact (
         string prefix, string provider_id, string run_id, string commit, int64 size, string digest
     ) {
         var definition = new ProviderRegistry ().get_by_id (provider_id);
+        assert (definition.preview_feed != null && definition.supports_previews);
+        var registry = new ProviderRegistry ();
+        assert (registry.get_by_id (prefix + "-nightly") == null);
         var source = new NightlyFixtureSource () {
             asset_prefix = prefix,
-            endpoint = definition.endpoint,
+            endpoint = definition.preview_feed.endpoint,
             id = run_id
         };
-        var catalog = new Models.ReleaseCatalog (provider_id, definition.title, definition, source);
+        var stable_source = new StableComponentSource ();
+        var launcher = new Models.Launcher ("Lutris fixture", Models.Launcher.InstallationTypes.SYSTEM, "", {}, "lutris");
+        var group = new Models.Group ("Fixture", "", "", launcher);
+        var tool = new Models.Tools.ProviderTool.with_catalog (
+            definition, stable_source, group, definition.get_install_layout ("default"), source
+        );
+        var catalog = tool.release_catalog;
         var latest = yield catalog.fetch_latest_eligible_release ();
-        assert (latest.succeeded && !latest.has_release && source.artifact_requests == 0);
-        var result = yield source.fetch_page (definition, 1, 25);
-        assert (result.succeeded && source.artifact_requests == 2);
-        var page = result.require_page ();
-        assert (page.releases.size == 1 && !page.has_more);
-        var release = page.releases[0];
+        assert (latest.succeeded && latest.require_release ().source_tag == "v2.0");
+        assert (stable_source.requests == 1 && source.artifact_requests == 0);
+        var preview_latest = yield catalog.preview_catalog.fetch_latest_eligible_release ();
+        assert (preview_latest.succeeded && !preview_latest.has_release && source.artifact_requests == 0);
+        var result = yield catalog.preview_catalog.load (true);
+        assert (result.succeeded && stable_source.requests == 1 && source.artifact_requests == 2);
+        assert (catalog.releases.is_empty && catalog.preview_catalog.releases.size == 1);
+        var restored = new Models.Tools.ProviderTool.with_catalog (
+            definition, stable_source, group, definition.get_install_layout ("default"), source
+        );
+        var cached = yield restored.release_catalog.preview_catalog.load (false);
+        assert (cached.succeeded && cached.releases.size == 1 && cached.releases[0].is_preview);
+        assert (source.artifact_requests == 2 && stable_source.requests == 1);
+        assert (result.releases.size == 1 && !catalog.preview_catalog.has_more);
+        var release = result.releases[0];
         var asset_name = "%s-master-%s.zip".printf (prefix, commit);
         assert (release.title == commit && release.source_tag == commit && release.is_preview);
         assert (release.upstream_release_id == run_id && release.variants.size == 1);
         assert (release.asset.name == asset_name && release.asset.download_size == size);
         assert (release.asset.digest == "sha256:" + digest && release.variants[0].resolved_asset () == release.asset);
         assert (release.asset.download_url.has_suffix ("/actions/runs/" + run_id + "/" + asset_name));
+
+        source.artifacts_available = false;
+        var refreshed = yield restored.release_catalog.preview_catalog.refresh ();
+        assert (refreshed.succeeded && refreshed.releases.is_empty && stable_source.requests == 1);
     }
 
     private async void check_nightly_artifacts () {
-        yield check_nightly_artifact ("dxvk", "dxvk-nightly", "46725140979",
+        var previous_cache = Globals.CACHE_PATH;
+        try {
+            Globals.CACHE_PATH = DirUtils.make_tmp ("protonplus-nightly-preview-test-XXXXXX");
+        } catch (FileError error) {
+            assert_not_reached ();
+        }
+        yield check_nightly_artifact ("dxvk", "dxvk-doitsujin", "46725140979",
             "c5a1e6355114b03cea7782f9eb14abd129e218e3", 51497064,
             "abe103ed9fcf69208fcf2787315a7e4db0e2f2c438f7b6a8c89694caac2dd185");
-        yield check_nightly_artifact ("vkd3d-proton", "vkd3d-proton-nightly", "46696452454",
+        yield check_nightly_artifact ("vkd3d-proton", "vkd3d-proton", "46696452454",
             "55a2e43b6048304aa3f4ef0f8b71c46762a926b6", 9965188,
             "34b245b3e9991889e163e532a790247ef95b7b47d54d6e6131920a5f1fd2e60a");
+        assert (yield Utils.Filesystem.delete_directory (Globals.CACHE_PATH));
+        Globals.CACHE_PATH = previous_cache;
     }
 
     private void test_nightly_artifact_selection () {

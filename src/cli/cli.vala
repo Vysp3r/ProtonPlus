@@ -835,30 +835,30 @@ namespace ProtonPlus.CLI {
                 output.error (_ ("Error: Failed to load releases: %s\n"), get_return_code_message (result.code));
                 return 1;
             }
-            var selectable_releases = new Gee.ArrayList<Models.Release> ();
+            var stable_releases = new Gee.ArrayList<Models.Release> ();
             foreach (var release in result.releases)
-                if (!release.is_preview || provider_tool.definition.preview_only)
-                    selectable_releases.add (release);
-            if (selectable_releases.is_empty) {
+                if (!release.is_preview)
+                    stable_releases.add (release);
+            if (stable_releases.is_empty) {
                 output.error (_ ("Error: No releases are available\n"));
                 return 1;
             }
 
             output.header (_ ("Available releases for %s:\n"), provider_tool.title);
             var table = new Table ({ _ ("Number"), _ ("Release date"), _ ("Name") });
-            for (var i = 0; i < selectable_releases.size; i++) {
-                var release = selectable_releases[i];
+            for (var i = 0; i < stable_releases.size; i++) {
+                var release = stable_releases[i];
                 table.add ({ (i + 1).to_string (),
                     release.release_date != "" ? release.release_date : "—", release.title });
             }
             table.print (output);
 
-            var index = read_user_selection (_ ("Select release number"), selectable_releases.size);
+            var index = read_user_selection (_ ("Select release number"), stable_releases.size);
             if (index < 0) {
                 return 1;
             }
 
-            var selected = selectable_releases[index];
+            var selected = stable_releases[index];
             var job = create_install_job (selected, provider_tool);
             if (provider_tool.definition.has_release_variant_sets) {
                 var variants = Models.VariantSelector.available_variants (selected, Globals.CPU_CAPABILITIES);

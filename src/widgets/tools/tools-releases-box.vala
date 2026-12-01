@@ -33,8 +33,11 @@ namespace ProtonPlus.Widgets.Tools {
         public Gtk.Box variant_box { get; private set; }
         bool provider_has_compatible_variants = true;
         bool updating_variant_dropdown = false;
-        private Gtk.CheckButton preview_toggle;
-        private int stable_row_count;
+        private Gtk.Box release_toolbar;
+        private Gtk.Box channel_selector;
+        private Gtk.ToggleButton stable_button;
+        private Gtk.ToggleButton preview_button;
+        private bool resetting_channel;
         private Gtk.ListBoxRow load_more_row;
         private Gtk.Button load_more_button;
         weak Gtk.Widget? controller_up_target;
@@ -112,7 +115,34 @@ namespace ProtonPlus.Widgets.Tools {
                 css_classes = { "dim-label" }
             };
 
-            variant_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8) {
+            variant_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8) { hexpand = true };
+            variant_box.append (variant_label);
+            variant_box.append (variant_dropdown);
+
+            stable_button = new Gtk.ToggleButton.with_label (_("Stable"));
+            preview_button = new Gtk.ToggleButton.with_label (_("Preview"));
+            preview_button.set_group (stable_button);
+            stable_button.active = true;
+            preview_button.toggled.connect (() => {
+                update_release_row_up_targets ();
+                if (!resetting_channel && filter != Filter.INSTALLED && current_tool != null &&
+                    current_tool.release_catalog?.preview_catalog != null) {
+                    set_selected_tool.begin (current_tool);
+                    return;
+                }
+                list_box.invalidate_filter ();
+                update_visibility ();
+            });
+
+            channel_selector = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0) {
+                visible = false,
+                css_classes = { "linked" }
+            };
+            channel_selector.append (stable_button);
+            channel_selector.append (preview_button);
+            channel_selector.update_property (Gtk.AccessibleProperty.LABEL, _("Release channel"), -1);
+
+            release_toolbar = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12) {
                 visible = false,
                 hexpand = true,
                 valign = Gtk.Align.CENTER,
@@ -121,21 +151,9 @@ namespace ProtonPlus.Widgets.Tools {
                 margin_start = 12,
                 margin_end = 12
             };
-            variant_box.add_css_class ("tools-release-toolbar");
-            variant_box.append (variant_label);
-            variant_box.append (variant_dropdown);
-
-            preview_toggle = new Gtk.CheckButton.with_label (_("Show preview releases")) {
-                visible = false,
-                margin_start = 12,
-                margin_end = 12,
-                margin_bottom = 8
-            };
-            preview_toggle.toggled.connect (() => {
-                list_box.invalidate_filter ();
-                list_box.invalidate_headers ();
-                update_visibility ();
-            });
+            release_toolbar.add_css_class ("tools-release-toolbar");
+            release_toolbar.append (variant_box);
+            release_toolbar.append (channel_selector);
 
             list_box = new Gtk.ListBox () {
                 selection_mode = Gtk.SelectionMode.NONE
@@ -143,7 +161,6 @@ namespace ProtonPlus.Widgets.Tools {
             list_box.add_css_class ("boxed-list");
             list_box.add_css_class ("tools-releases-card");
             list_box.set_filter_func (filter_func);
-            list_box.set_header_func (update_section_header);
 
             load_more_button = new Gtk.Button.with_label (_("Load More")) {
                 margin_top = 12,
@@ -252,8 +269,7 @@ namespace ProtonPlus.Widgets.Tools {
             Window.register_popover_for_controller (actions_popover, actions_button);
 
             tool_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-            tool_box.append (variant_box);
-            tool_box.append (preview_toggle);
+            tool_box.append (release_toolbar);
             tool_box.append (error_banner);
             tool_box.append (content_stack);
             append (tool_box);
@@ -264,8 +280,9 @@ namespace ProtonPlus.Widgets.Tools {
             variant_box.set_visible (show_browser_actions && variant_dropdown.get_visible ());
             actions_button.set_visible (show_browser_actions);
             var provider = current_tool as Models.Tools.ProviderTool;
-            preview_toggle.visible = show_browser_actions && provider != null &&
-                provider.definition.supports_previews && !provider.definition.preview_only;
+            channel_selector.visible = show_browser_actions && provider != null &&
+                provider.definition.supports_previews;
+            release_toolbar.visible = variant_box.visible || channel_selector.visible;
             if (current_tool != null)
                 actions_button.update_property (
                     Gtk.AccessibleProperty.LABEL,
@@ -290,7 +307,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         void configure_release_row_up_targets (ReleaseRow row) {
-            Gtk.Widget? row_target = preview_toggle.visible ? (Gtk.Widget) preview_toggle :
+            Gtk.Widget? row_target = channel_selector.visible ? (Gtk.Widget) active_channel_button () :
                 variant_dropdown.get_visible () ? variant_dropdown : null;
             Gtk.Widget? action_target = actions_button.get_visible ()
                 ? actions_button : null;
@@ -327,8 +344,11 @@ namespace ProtonPlus.Widgets.Tools {
             update_repository_button (tool);
             update_refresh_tooltip ();
             update_variant_row (tool);
-            if (changed_tool || filter == Filter.INSTALLED)
-                preview_toggle.active = false;
+            if (changed_tool || filter == Filter.INSTALLED) {
+                resetting_channel = true;
+                stable_button.active = true;
+                resetting_channel = false;
+            }
 
             if (filter == Filter.INSTALLED) {
                 load_more_row.visible = false;
@@ -344,7 +364,7 @@ namespace ProtonPlus.Widgets.Tools {
             ));
             announce_state (_("Loading releases"));
 
-            var catalog = tool.release_catalog;
+            var catalog = browse_catalog (tool);
             if (catalog == null) {
                 set_request_in_progress (false);
                 update_empty_status ();
@@ -506,7 +526,8 @@ namespace ProtonPlus.Widgets.Tools {
                 empty_action_button.set_visible (false);
                 break;
             default:
-                status_page.set_title (_("No releases available"));
+                status_page.set_title (channel_selector.visible && preview_button.active
+                    ? _("No preview releases available") : _("No releases available"));
                 status_page.set_description (_("Check again for new releases."));
                 status_page.set_icon_name ("package-x-generic-symbolic");
                 empty_action_button.set_label (_("Refresh"));
@@ -523,12 +544,12 @@ namespace ProtonPlus.Widgets.Tools {
             if (variant_control != null)
                 return ((!) variant_control).grab_focus ();
 
-            return focus_preview_or_releases ();
+            var channel = focusable_inline_control (active_channel_button ());
+            return channel != null ? channel.grab_focus () : focus_first_release_target ();
         }
 
-        bool focus_preview_or_releases () {
-            var toggle = focusable_inline_control (preview_toggle);
-            return toggle != null ? toggle.grab_focus () : focus_first_release_target ();
+        Gtk.ToggleButton active_channel_button () {
+            return preview_button.active ? preview_button : stable_button;
         }
 
         bool focus_first_release_target () {
@@ -575,23 +596,30 @@ namespace ProtonPlus.Widgets.Tools {
                 if (direction == Utils.ControllerNavigationDirection.UP)
                     return focus_controller_up_target ();
                 if (direction == Utils.ControllerNavigationDirection.DOWN)
-                    return focus_preview_or_releases ();
+                    return focus_first_release_target ();
+                if (direction == Utils.ControllerNavigationDirection.RIGHT)
+                    return focusable_inline_control (stable_button)?.grab_focus () == true;
                 return false;
             }
 
-            if (focused == preview_toggle || focused.is_ancestor (preview_toggle)) {
-                if (direction == Utils.ControllerNavigationDirection.UP) {
-                    var target = focusable_inline_control (variant_dropdown);
-                    return target != null ? target.grab_focus () : focus_controller_up_target ();
-                }
+            if (focused.is_ancestor (channel_selector)) {
+                if (direction == Utils.ControllerNavigationDirection.UP)
+                    return focus_controller_up_target ();
                 if (direction == Utils.ControllerNavigationDirection.DOWN)
                     return focus_first_release_target ();
+                bool on_preview = focused == preview_button || focused.is_ancestor (preview_button);
+                if (direction == Utils.ControllerNavigationDirection.LEFT) {
+                    var target = on_preview ? (Gtk.Widget) stable_button : variant_dropdown;
+                    return focusable_inline_control (target)?.grab_focus () == true;
+                }
+                if (direction == Utils.ControllerNavigationDirection.RIGHT && !on_preview)
+                    return preview_button.grab_focus ();
                 return false;
             }
 
             if (focused == error_banner || ((!) focused).is_ancestor (error_banner)) {
                 if (direction == Utils.ControllerNavigationDirection.UP) {
-                    var target = focusable_inline_control (preview_toggle) ?? focusable_inline_control (variant_dropdown);
+                    var target = focusable_inline_control (active_channel_button ()) ?? focusable_inline_control (variant_dropdown);
                     return target != null
                         ? ((!) target).grab_focus ()
                         : focus_controller_up_target ();
@@ -613,7 +641,7 @@ namespace ProtonPlus.Widgets.Tools {
             if (focused == error_retry_button || ((!) focused).is_ancestor (error_retry_button) ||
                 focused == empty_action_button || ((!) focused).is_ancestor (empty_action_button)) {
                 if (direction == Utils.ControllerNavigationDirection.UP) {
-                    var target = focusable_inline_control (preview_toggle) ?? focusable_inline_control (variant_dropdown);
+                    var target = focusable_inline_control (active_channel_button ()) ?? focusable_inline_control (variant_dropdown);
                     return target != null
                         ? ((!) target).grab_focus ()
                         : focus_controller_up_target ();
@@ -705,7 +733,7 @@ namespace ProtonPlus.Widgets.Tools {
             reset_load_more_button ();
             load_more_button.sensitive = false;
 
-            var catalog = tool.release_catalog;
+            var catalog = browse_catalog (tool);
             if (catalog == null) {
                 set_request_in_progress (false);
                 update_empty_status ();
@@ -744,7 +772,6 @@ namespace ProtonPlus.Widgets.Tools {
             // Legacy installed-state fallback depends on the new release names.
             // Refresh once at this read boundary; list filters remain pure readers.
             tool.group.refresh_installed_state ();
-            stable_row_count = 0;
             var stable = catalog.latest_stable_release ();
             if (tool is Models.Tools.ProviderTool && stable != null)
                 add_release_row (stable, Services.InstallJob.Mode.LATEST);
@@ -916,13 +943,13 @@ namespace ProtonPlus.Widgets.Tools {
             var tooltip = refreshing
                 ? _("Refreshing…")
                 : _("Check for new releases");
-            if (current_tool == null || current_tool.release_catalog == null ||
-                current_tool.release_catalog.last_updated == "") {
+            var catalog = browse_catalog (current_tool);
+            if (catalog == null || catalog.last_updated == "") {
                 refresh_button.set_tooltip_text (tooltip);
                 return;
             }
 
-            var timestamp = Utils.format_timestamp (current_tool.release_catalog.last_updated);
+            var timestamp = Utils.format_timestamp (catalog.last_updated);
             if (timestamp != "")
                 tooltip = "%s\n%s".printf (
                     tooltip, _("Last updated: %s").printf (timestamp)
@@ -1047,10 +1074,7 @@ namespace ProtonPlus.Widgets.Tools {
             row.games_requested.connect ((selected_job) => {
                 games_requested (selected_job);
             });
-            if (job.release.is_preview)
-                list_box.append (row);
-            else
-                list_box.insert (row, stable_row_count++);
+            list_box.append (row);
         }
 
         public void refresh_installed_rows () {
@@ -1177,7 +1201,7 @@ namespace ProtonPlus.Widgets.Tools {
             load_more_button.set_label (_("Loading…"));
             announce_state (_("Loading releases"));
 
-            var catalog = tool.release_catalog;
+            var catalog = browse_catalog (tool);
             if (catalog == null) {
                 set_request_in_progress (false);
                 reset_load_more_button ();
@@ -1185,7 +1209,9 @@ namespace ProtonPlus.Widgets.Tools {
                 return;
             }
 
-            var result = yield catalog.load_more ();
+            var result = channel_selector.visible && tool.release_catalog?.preview_catalog == null
+                ? yield catalog.load_more_in_channel (preview_button.active)
+                : yield catalog.load_more ();
 
             if (!is_current_tool_request (tool, request_generation))
                 return;
@@ -1215,6 +1241,11 @@ namespace ProtonPlus.Widgets.Tools {
         void reset_load_more_button () {
             load_more_button.sensitive = true;
             load_more_button.set_label (_("Load More"));
+        }
+
+        private Models.ReleaseCatalog? browse_catalog (Models.Tool? tool) {
+            var catalog = tool?.release_catalog;
+            return preview_button.active ? catalog?.preview_catalog ?? catalog : catalog;
         }
 
         private bool is_current_tool_request (Models.Tool tool, uint request_generation) {
@@ -1260,23 +1291,6 @@ namespace ProtonPlus.Widgets.Tools {
             return false;
         }
 
-        void update_section_header (Gtk.ListBoxRow row, Gtk.ListBoxRow? before) {
-            var job = row.get_data<Services.InstallJob> ("job");
-            var previous = before != null ? before.get_data<Services.InstallJob> ("job") : null;
-            if (filter != Filter.INSTALLED && job != null && job.release.is_preview &&
-                (previous == null || !previous.release.is_preview)) {
-                row.set_header (new Gtk.Label (_("Preview")) {
-                    halign = Gtk.Align.START,
-                    margin_start = 12,
-                    margin_top = 8,
-                    margin_bottom = 8,
-                    css_classes = { "heading" }
-                });
-            } else {
-                row.set_header (null);
-            }
-        }
-
         bool filter_func (Gtk.ListBoxRow row) {
             var job = row.get_data<Services.InstallJob> ("job");
             if (job == null)
@@ -1288,8 +1302,7 @@ namespace ProtonPlus.Widgets.Tools {
             var provider_tool = current_tool as Models.Tools.ProviderTool;
             if (provider_tool != null && !provider_has_compatible_variants)
                 return false;
-            if (job.release.is_preview && !preview_toggle.active &&
-                (provider_tool == null || !provider_tool.definition.preview_only))
+            if (channel_selector.visible && job.release.is_preview != preview_button.active)
                 return false;
 
             if (filter == Filter.ALL)

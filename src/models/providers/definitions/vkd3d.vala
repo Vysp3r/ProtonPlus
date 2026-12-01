@@ -13,7 +13,10 @@ namespace ProtonPlus.Models.Providers {
                     sort_priority = 1,
                     variants = { new VariantDefinition ("standard", "default", "vkd3d-proton-$release_version", true) },
                     install_layouts = { InstallLayout.replace ("default", "$release_name", "v", "vkd3d-proton-") },
-                    single_archive_releases = true
+                    single_archive_releases = true,
+                    preview_feed = ProviderDefinition.actions_preview (
+                        Category.VKD3D, "vkd3d-proton", "VKD3D-Proton", "HansKristian-Work/vkd3d-proton", "vkd3d-proton"
+                    )
                 }),
                 new ProviderDefinition (new ProviderConfig () {
                     category = Category.VKD3D,
@@ -28,22 +31,6 @@ namespace ProtonPlus.Models.Providers {
                     install_layouts = { InstallLayout.template ("default", "$release_name") },
                     single_archive_releases = true,
                     legacy = true
-                }),
-                new ProviderDefinition (new ProviderConfig () {
-                    category = Category.VKD3D,
-                    source_type = SourceType.GITHUB_ACTIONS,
-                    provider_id = "vkd3d-proton-nightly",
-                    title = "VKD3D-Proton Nightly",
-                    description = N_ ("Development builds of VKD3D-Proton from upstream CI."),
-                    endpoint = "https://api.github.com/repos/HansKristian-Work/vkd3d-proton/actions/workflows/artifacts.yml/runs",
-                    repository_url = "https://github.com/HansKristian-Work/vkd3d-proton",
-                    sort_priority = 3,
-                    variants = { new VariantDefinition ("standard", "default", "vkd3d-proton-master-$release_name.zip", true) },
-                    install_layouts = { InstallLayout.template ("default", "vkd3d-proton-nightly-$release_name") },
-                    url_template = "https://nightly.link/HansKristian-Work/vkd3d-proton/actions/runs/{id}/vkd3d-proton-master-{sha}.zip",
-                    actions_branch = "master",
-                    archive_install_requirement = ArchiveInstallRequirement.FLAT_ARCHIVE,
-                    preview_only = true
                 })
             };
         }

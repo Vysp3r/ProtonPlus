@@ -289,7 +289,7 @@ void check_build_choices (Models.Group group) {
 
 void check_preview_section (Models.Group group) {
     var original_cpu = Globals.CPU_CAPABILITIES;
-    Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64, Models.X86_64Level.BASELINE);
+    Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64, Models.X86_64Level.V3);
     var tool = new PresentationCachyTool (group);
     var unsupported = new PresentationFixtureTool (group);
     group.tools = new Gee.LinkedList<Models.Tool> ();
@@ -308,29 +308,30 @@ void check_preview_section (Models.Group group) {
     var rows = new Gee.ArrayList<Widgets.Tools.ReleaseRow> ();
     collect_rows (box, rows);
     assert (loaded && rows.size == 3);
-    var toggle_label = find_label (box, "Show preview releases");
-    assert (toggle_label != null && toggle_label.get_mapped ());
-    var toggle = toggle_label.get_ancestor (typeof (Gtk.CheckButton)) as Gtk.CheckButton;
-    assert (toggle != null && !toggle.active);
+    var stable = find_toggle (box, "Stable");
+    var preview = find_toggle (box, "Preview");
+    assert (stable != null && preview != null && stable.active && !preview.active);
+    assert (stable.get_mapped () && preview.get_mapped ());
+    assert (stable.get_parent ().get_parent () == box.variant_box.get_parent ());
     assert (rows[0].title == "Latest (cachyos-11.0-20261201-base)");
-    assert (rows[0].get_child_visible () && rows[1].get_child_visible () && !rows[2].get_child_visible ());
-    assert (box.controller_activate (toggle));
+    assert (rows[0].get_child_visible () && !rows[1].get_child_visible () && rows[2].get_child_visible ());
+    assert (box.controller_activate (preview));
     settle ();
-    assert (toggle.active && rows[2].get_child_visible ());
-    assert (find_label (box, "Preview").get_mapped ());
-    assert (rows[2].title == "Preview (cachyos-11.0-20261201-nightly)");
-    var preview_job = rows[2].get_data<Services.InstallJob> ("job");
+    assert (preview.active && !stable.active);
+    assert (!rows[0].get_child_visible () && rows[1].get_child_visible () && !rows[2].get_child_visible ());
+    assert (rows[1].title == "Preview (cachyos-11.0-20261201-nightly)");
+    var preview_job = rows[1].get_data<Services.InstallJob> ("job");
     assert (preview_job.mode == Services.InstallJob.Mode.VERSIONED && preview_job.release.is_preview);
-    assert (find_button (rows[2], "Install") != null);
-    assert (box.controller_focus_direction (toggle, Utils.ControllerNavigationDirection.DOWN));
-    assert (window.get_focus () == rows[0]);
-    toggle.active = false;
+    assert (find_button (rows[1], "Install") != null);
+    assert (box.controller_focus_direction (preview, Utils.ControllerNavigationDirection.DOWN));
+    assert (window.get_focus () == rows[1]);
+    stable.active = true;
     settle ();
-    assert (!rows[2].get_child_visible () && rows[0].get_mapped ());
+    assert (!rows[1].get_child_visible () && rows[0].get_mapped ());
 
     box.set_selected_tool.begin (unsupported);
     settle ();
-    assert (!toggle.get_mapped ());
+    assert (!preview.get_mapped ());
     close_fixture_window (window);
     Globals.CPU_CAPABILITIES = original_cpu;
 }

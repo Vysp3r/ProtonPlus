@@ -100,8 +100,8 @@ namespace AppTests.ProviderRegistryTest {
     private void test_lookups_and_order () {
         var registry = new ProviderRegistry ();
         var expected_ids = new string[] {
-            "dxvk-doitsujin", "dxvk-gplasync-ph42on", "dxvk-sarek", "dxvk-nightly",
-            "vkd3d-proton", "vkd3d-lutris", "vkd3d-proton-nightly",
+            "dxvk-doitsujin", "dxvk-gplasync-ph42on", "dxvk-sarek",
+            "vkd3d-proton", "vkd3d-lutris",
             "proton-ge", "proton-cachyos", "dw-proton", "proton-ge-rtsp", "proton-tkg",
             "proton-em", "proton-cachyos-wineland", "luxtorpeda", "boxtron", "roberta", "proton-anime", "proton-hevc",
             "rosemary",
@@ -109,10 +109,10 @@ namespace AppTests.ProviderRegistryTest {
         };
 
         assert_provider_ids (registry.get_all (), expected_ids);
-        assert_provider_ids (registry.get (Category.DXVK), expected_ids[0:4]);
-        assert_provider_ids (registry.get (Category.VKD3D), expected_ids[4:7]);
-        assert_provider_ids (registry.get (Category.PROTON), expected_ids[7:20]);
-        assert_provider_ids (registry.get (Category.WINE), expected_ids[20:24]);
+        assert_provider_ids (registry.get (Category.DXVK), expected_ids[0:3]);
+        assert_provider_ids (registry.get (Category.VKD3D), expected_ids[3:5]);
+        assert_provider_ids (registry.get (Category.PROTON), expected_ids[5:18]);
+        assert_provider_ids (registry.get (Category.WINE), expected_ids[18:22]);
 
         foreach (var provider_id in expected_ids) {
             var definition = registry.get_by_id (provider_id);

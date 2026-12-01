@@ -35,7 +35,7 @@ namespace ProtonPlus.Providers.Sources {
         ) {
             var is_preview = object.get_boolean_member_with_default ("prerelease", false);
             if (object.get_boolean_member_with_default ("draft", false) ||
-                (is_preview && !definition.supports_previews) ||
+                (is_preview && (!definition.supports_previews || definition.preview_feed != null)) ||
                 (!is_preview && definition.preview_only))
                 return null;
 

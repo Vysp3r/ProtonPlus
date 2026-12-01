@@ -12,7 +12,10 @@ namespace ProtonPlus.Models.Providers {
                     repository_url = "https://github.com/doitsujin/dxvk",
                     sort_priority = 1,
                     variants = { new VariantDefinition ("standard", "default", "dxvk-$release_version", true) },
-                    install_layouts = { InstallLayout.replace ("default", "$release_name", "v", "dxvk-") }
+                    install_layouts = { InstallLayout.replace ("default", "$release_name", "v", "dxvk-") },
+                    preview_feed = ProviderDefinition.actions_preview (
+                        Category.DXVK, "dxvk-doitsujin", "DXVK (doitsujin)", "doitsujin/dxvk", "dxvk"
+                    )
                 }),
                 new ProviderDefinition (new ProviderConfig () {
                     category = Category.DXVK,
@@ -60,22 +63,6 @@ namespace ProtonPlus.Models.Providers {
                         })
                     },
                     install_layouts = { InstallLayout.template ("default", "sarek-$release_name") }
-                }),
-                new ProviderDefinition (new ProviderConfig () {
-                    category = Category.DXVK,
-                    source_type = SourceType.GITHUB_ACTIONS,
-                    provider_id = "dxvk-nightly",
-                    title = "DXVK Nightly",
-                    description = N_ ("Development builds of DXVK from upstream CI."),
-                    endpoint = "https://api.github.com/repos/doitsujin/dxvk/actions/workflows/artifacts.yml/runs",
-                    repository_url = "https://github.com/doitsujin/dxvk",
-                    sort_priority = 4,
-                    variants = { new VariantDefinition ("standard", "default", "dxvk-master-$release_name.zip", true) },
-                    install_layouts = { InstallLayout.template ("default", "dxvk-nightly-$release_name") },
-                    url_template = "https://nightly.link/doitsujin/dxvk/actions/runs/{id}/dxvk-master-{sha}.zip",
-                    actions_branch = "master",
-                    archive_install_requirement = ArchiveInstallRequirement.FLAT_ARCHIVE,
-                    preview_only = true
                 })
             };
         }

@@ -77,14 +77,12 @@ namespace AppTests.ProviderDefinitionTest {
     private string expected_repository_url (string provider_id) {
         switch (provider_id) {
         case "dxvk-doitsujin":
-        case "dxvk-nightly":
             return "https://github.com/doitsujin/dxvk";
         case "dxvk-gplasync-ph42on":
             return "https://gitlab.com/Ph42oN/dxvk-gplasync";
         case "dxvk-sarek":
             return "https://github.com/pythonlover02/DXVK-Sarek";
         case "vkd3d-proton":
-        case "vkd3d-proton-nightly":
             return "https://github.com/HansKristian-Work/vkd3d-proton";
         case "vkd3d-lutris":
             return "https://github.com/lutris/vkd3d";

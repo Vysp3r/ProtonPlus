@@ -5,9 +5,7 @@ namespace ProtonPlus.Services {
         private ArchiveWorkflowSupport archive_support = new ArchiveWorkflowSupport ();
 
         public override ReturnCode validate_install (InstallJob job, bool replace_existing) {
-            var provider = job.tool as Models.Tools.ProviderTool;
-            if (job.mode == InstallJob.Mode.LATEST &&
-                (job.release.is_preview || (provider != null && provider.definition.preview_only)))
+            if (job.mode == InstallJob.Mode.LATEST && job.release.is_preview)
                 return ReturnCode.INVALID_DATA;
             if (FileUtils.test (job.install_location, FileTest.IS_SYMLINK))
                 return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
@@ -17,6 +15,7 @@ namespace ProtonPlus.Services {
                 job.error_message = (!) target_error;
                 return ReturnCode.FILESYSTEM_ERROR;
             }
+            var provider = job.tool as Models.Tools.ProviderTool;
             if (provider != null && provider.definition.managed_steam_manifest) {
                 if (job.mode == InstallJob.Mode.VERSIONED &&
                     !Regex.match_simple (

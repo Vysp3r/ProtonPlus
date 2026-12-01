@@ -812,25 +812,39 @@ namespace AppTests.InstallerTransactionTest {
         var commit = "c5a1e6355114b03cea7782f9eb14abd129e218e3";
         var launcher = new Launcher ("Lutris fixture", Launcher.InstallationTypes.SYSTEM, "", { tools }, "lutris");
         launcher.directory = tools;
+        var stable_archive = fixture_archive (root);
         var archive_names = new string[] { "dxvk", "vkd3d-proton" };
         foreach (var name in archive_names) {
-            var definition = registry.get_by_id (name + "-nightly");
+            var definition = registry.get_by_id (name == "dxvk" ? "dxvk-doitsujin" : name);
             var directory = "/runtime/" + (name == "dxvk" ? "dxvk" : "vkd3d");
             var group = new Group (name, "", directory, launcher);
             var tool = ProviderCatalog.create_tool (definition, group);
             group.tools = new Gee.LinkedList<Tool> ();
             group.tools.add (tool);
+            var stable = provider_fixture_release (tool, "v2.0", name + "-stable");
+            var stable_job = new FixtureJob.for_release (tool, stable, stable_archive, InstallJob.Mode.LATEST);
+            assert (stable_job.archive_install_requirement == ArchiveInstallRequirement.STANDARD);
+            assert (install (stable_job) == ReturnCode.RUNNER_INSTALLED);
             var archive = fixture_archive_named (root, name + "-nightly.zip.base64");
             var release = provider_fixture_release (tool, commit, name + "-run", true);
             var job = new FixtureJob.for_release (tool, release, archive);
+            assert (job.archive_install_requirement == ArchiveInstallRequirement.FLAT_ARCHIVE);
             assert (install (job) == ReturnCode.RUNNER_INSTALLED);
             assert (job.install_location == Path.build_filename (tools, directory, name + "-nightly-" + commit));
             var dll = name == "dxvk" ? "d3d11.dll" : "d3d12.dll";
             var dir_32 = name == "dxvk" ? "x32" : "x86";
             foreach (var arch in new string[] { "x64", dir_32, "arm64x" })
                 assert (FileUtils.test (Path.build_filename (job.install_location, arch, dll), FileTest.IS_REGULAR));
-            assert (Utils.Metadata.load (job.install_location).tag == commit);
-            assert (Utils.Metadata.load (job.install_location).install_mode == "versioned");
+            var metadata = Utils.Metadata.load (job.install_location);
+            assert (metadata.tag == commit && metadata.install_mode == "versioned");
+            assert (metadata.provider_id == definition.provider_id && metadata.tool_id == tool.id);
+            assert (Utils.Metadata.load (stable_job.install_location).install_mode == "latest");
+            tool.release_catalog.preview_catalog.releases.add (release);
+            group.refresh_installed_state ();
+            var inventory = group.installed_tool_inventory;
+            var installed = inventory.get_installation_for_path (job.install_location);
+            assert (installed != null && inventory.find_installed_release (tool, installed) == release);
+            assert (inventory.get_latest_installation (tool)?.path == stable_job.install_location);
             assert (Utils.Filesystem.get_file_content (Path.build_filename (job.install_location, "archive.zip")) ==
                     "workspace collision fixture");
         }
@@ -1299,8 +1313,6 @@ namespace AppTests.InstallerTransactionTest {
         Globals.CPU_CAPABILITIES = new CpuCapabilities (CpuArchitecture.X86_64, X86_64Level.BASELINE);
 
         foreach (var definition in new ProviderRegistry ().get_all ()) {
-            if (definition.preview_only)
-                continue;
             var target_root = Path.build_filename (tools, definition.provider_id);
             var target = runner_for_definition (target_root, definition);
             var location = Path.build_filename (target_root, "Latest installation");

@@ -241,6 +241,7 @@ namespace ProtonPlus.Models.Providers {
         public bool single_archive_releases = false;
         public bool supports_previews = false;
         public bool preview_only = false;
+        public ProviderDefinition? preview_feed = null;
         // Optional release-notes pattern whose first capture gives the archive version.
         public string preview_version_pattern = "";
         public string[] legacy_endpoints = {};
@@ -281,6 +282,7 @@ namespace ProtonPlus.Models.Providers {
         public bool single_archive_releases { get; private set; }
         public bool supports_previews { get; private set; }
         public bool preview_only { get; private set; }
+        public ProviderDefinition? preview_feed { get; private set; }
         public string preview_version_pattern { get; private set; }
 
         public string[] asset_filters {
@@ -326,11 +328,31 @@ namespace ProtonPlus.Models.Providers {
             this.actions_branch = config.actions_branch;
             this.archive_install_requirement = config.archive_install_requirement;
             this.single_archive_releases = config.single_archive_releases;
-            this.supports_previews = config.supports_previews || config.preview_only;
+            this.preview_feed = config.preview_feed;
+            this.supports_previews = config.supports_previews || config.preview_only || preview_feed != null;
             this.preview_only = config.preview_only;
             this.preview_version_pattern = config.preview_version_pattern;
             this.legacy_endpoint_values = config.legacy_endpoints ?? new string[0];
             this.legacy_title_values = config.legacy_titles ?? new string[0];
+        }
+
+        internal static ProviderDefinition actions_preview (
+            Category category, string provider_id, string title, string repository, string artifact
+        ) {
+            return new ProviderDefinition (new ProviderConfig () {
+                category = category,
+                source_type = SourceType.GITHUB_ACTIONS,
+                provider_id = provider_id,
+                title = title,
+                endpoint = "https://api.github.com/repos/%s/actions/workflows/artifacts.yml/runs".printf (repository),
+                repository_url = "https://github.com/" + repository,
+                variants = { new VariantDefinition ("standard", "default", artifact + "-master-$release_name.zip", true) },
+                install_layouts = { InstallLayout.template ("default", artifact + "-nightly-$release_name") },
+                url_template = "https://nightly.link/" + repository + "/actions/runs/{id}/" + artifact + "-master-{sha}.zip",
+                actions_branch = "master",
+                archive_install_requirement = ArchiveInstallRequirement.FLAT_ARCHIVE,
+                preview_only = true
+            });
         }
 
         private static InstallLayout[] copy_install_layouts (InstallLayout[] values) {

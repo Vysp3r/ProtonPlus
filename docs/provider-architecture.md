@@ -112,18 +112,21 @@ set `preview_version_pattern` to capture it for the asset template's
 `$release_name` or `$release_version`. The normalized release keeps its
 original tag, ID, and title for versioned installation and metadata.
 
-Tools > Browse exposes previews through a per-selection opt-in. Preview rows
-create versioned installations. Latest discovery skips previews and continues
-through upstream pages until it finds a stable release or exhausts the feed.
+Tools > Browse defaults to Stable. Providers that expose both channels offer
+a Preview view, whose rows create versioned installations. Load More advances
+the single upstream cursor for mixed feeds until it finds a release in the
+selected channel or reaches the end. Both views reuse the shared cache. Latest
+discovery skips previews and continues through upstream pages until it finds
+a stable release or exhausts the feed.
 
-DXVK Nightly and VKD3D-Proton Nightly use separate `preview_only` provider
-definitions. Each checks the five most recent successful upstream GitHub
-Actions pushes on its configured branch and exposes matching, non-expired ZIPs
-by commit SHA. Like Proton-TKG, downloads use run-specific `nightly.link` URLs.
-The archive workflow installs the CI ZIP's flat contents as one versioned
-directory. Selecting the dedicated provider exposes the development builds in
-Browse and interactive CLI installs. Stable Latest and automatic updates keep
-using the stable providers.
+DXVK and VKD3D-Proton each declare a separate `preview_feed` under their
+existing provider definition. Opening the Preview view loads that feed on
+demand into a separate browse cache. Each feed checks the five most recent
+successful upstream GitHub Actions pushes and matches non-expired ZIPs by
+commit SHA. Like Proton-TKG, downloads use run-specific `nightly.link` URLs.
+The archive workflow installs flat CI ZIPs into versioned nightly directories
+under the existing provider identity. Latest and automatic updates read only
+the stable catalog.
 
 ### Release variant sets
 
