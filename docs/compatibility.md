@@ -37,7 +37,7 @@ Tools** under **Preferences → Tools** to browse those releases.
 - Luxtorpeda
 - Proton-Tkg
 - Proton-RTSP
-- TinkerGame for native Steam with native ProtonPlus outside SteamOS.
+- TinkerGame for native Steam outside SteamOS, with native or Flatpak ProtonPlus.
   [Supported setups and migration](integrations/tinkergame.md)
 - Rosemary for macOS games on x86-64 native and Flatpak Steam. Enable **Show
   Niche Tools** and install it, then restart Steam and select Rosemary in the

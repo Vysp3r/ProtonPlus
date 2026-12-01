@@ -38,10 +38,10 @@ can coexist and retain independent operation IDs and inventory entries.
 
 ## Managed installation
 
-The supported combination is **native ProtonPlus and native Steam outside
-SteamOS**. Flatpak Steam, Snap Steam, Flatpak ProtonPlus and SteamOS are rejected
-explicitly. Upstream has separate sandbox and Deck dependency/bootstrap paths;
-these are not claimed as supported by this integration.
+Native and Flatpak builds of ProtonPlus can manage TinkerGame for **native
+Steam outside SteamOS**. The selected Steam instance's compatibility tools
+directory must be writable from ProtonPlus. The required dependencies must be
+available on the host. Flatpak Steam, Snap Steam, and SteamOS are unsupported.
 
 ### Runtime and registration
 

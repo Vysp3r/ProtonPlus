@@ -72,9 +72,10 @@ namespace AppTests.TinkerGameTest {
         private string archive;
         public bool fail_promotion = false;
         public bool cancel_after_download = false;
-        public FixtureJob (Tool tool, string archive, string revision = "fixture-1") {
+        public FixtureJob (Tool tool, string archive, string revision = "fixture-1", string? destination = null) {
             base (new Release ("TinkerGame", "", "", new Models.Assets.Asset ("fixture.zip",
-                "https://fixtures.invalid/" + revision + ".zip"), "", 0, revision, revision, Release.Kind.TINKER_GAME), tool);
+                "https://fixtures.invalid/" + revision + ".zip"), "", 0, revision, revision, Release.Kind.TINKER_GAME),
+                tool, Mode.TINKER_GAME, destination);
             this.archive = archive;
         }
         public override async bool download_archive (string url, string path, out string? error_message) {
@@ -163,6 +164,7 @@ namespace AppTests.TinkerGameTest {
         Test.add_func ("/tinkergame/migration-collision-and-retry", () => run (7));
         Test.add_func ("/tinkergame/identities-and-dependencies", test_identities);
         Test.add_func ("/tinkergame/unsupported-targets", () => run (8));
+        Test.add_func ("/tinkergame/flatpak-protonplus-native-steam-lifecycle", () => run (0, true));
         Test.add_func ("/tinkergame/refuse-unowned-installation", () => run (9));
         Test.add_func ("/tinkergame/registration-symlink-cannot-write-outside-staging", () => run (10));
         Test.add_func ("/tinkergame/migration-cancel-and-retry", () => run (11));
@@ -173,17 +175,21 @@ namespace AppTests.TinkerGameTest {
         Test.add_func ("/tinkergame/recheck-ownership-before-removal", () => run (16));
     }
 
-    private void run (int scenario) {
+    private void run (int scenario, bool flatpak_protonplus = false) {
         var loop = new MainLoop ();
-        scenario_async.begin (scenario, (obj, res) => { scenario_async.end (res); loop.quit (); });
+        scenario_async.begin (scenario, flatpak_protonplus, (obj, res) => { scenario_async.end (res); loop.quit (); });
         loop.run ();
     }
 
-    private async void scenario_async (int scenario) {
+    private async void scenario_async (int scenario, bool flatpak_protonplus) {
         string root;
         try { root = DirUtils.make_tmp ("protonplus-tg-XXXXXX"); }
         catch (Error e) { assert_not_reached (); }
         var previous_cache = Globals.CACHE_PATH;
+        var previous_flatpak = Globals.IS_FLATPAK;
+        var previous_steam_os = Globals.HOST_IS_STEAM_OS;
+        Globals.IS_FLATPAK = flatpak_protonplus;
+        Globals.HOST_IS_STEAM_OS = false;
         Globals.CACHE_PATH = Path.build_filename (root, "cache");
         assert (Utils.Filesystem.create_directory (Globals.CACHE_PATH));
         var archive = Path.build_filename (root, "fixture.zip");
@@ -213,6 +219,13 @@ namespace AppTests.TinkerGameTest {
         var job = new FixtureJob (tool, archive);
         source.latest_release = job.release;
         assert (Utils.Filesystem.modify_file (Path.build_filename (tools, "untouched"), "outside"));
+        if (flatpak_protonplus) {
+            var blocked = new FixtureJob (tool, archive, "blocked",
+                Path.build_filename (tools, "untouched", "TinkerGame"));
+            assert ((yield blocked.install ()) == ReturnCode.FILESYSTEM_ERROR);
+            assert (blocked.error_message != null && blocked.error_message.contains ("untouched"));
+            assert (recorder.receipts.size == 0);
+        }
         if (scenario == 3 || scenario == 4 || scenario == 8 || scenario == 9 || scenario == 10 || scenario == 12) {
             workflow.incomplete = scenario == 3;
             workflow.unsafe_manifest = scenario == 10;
@@ -222,8 +235,15 @@ namespace AppTests.TinkerGameTest {
                 assert (Utils.Filesystem.modify_file (Path.build_filename (job.install_location, "external"), "external"));
             }
             job.cancel_after_download = scenario == 4;
-            if (scenario == 8)
+            if (scenario == 8) {
+                Globals.IS_FLATPAK = true;
+                Globals.HOST_IS_STEAM_OS = true;
+                assert ((yield job.install ()) == ReturnCode.UNSUPPORTED_OPERATION);
+                assert ((yield job.update ()) == ReturnCode.UNSUPPORTED_OPERATION);
+                assert (source.requests == 0);
+                Globals.HOST_IS_STEAM_OS = false;
                 launcher.installation_type = Launcher.InstallationTypes.FLATPAK;
+            }
             var result = yield job.install ();
             assert (result == (scenario == 3 || scenario == 10 ? ReturnCode.INVALID_DATA : scenario == 4 || scenario == 12
                 ? ReturnCode.EXTRACTION_FAILED : scenario == 9 ? ReturnCode.INVALID_CONFIGURATION : ReturnCode.UNSUPPORTED_OPERATION));
@@ -406,6 +426,8 @@ namespace AppTests.TinkerGameTest {
         service.reset_lifecycle_configuration ();
         assert (yield Utils.Filesystem.delete_directory (root));
         Globals.CACHE_PATH = previous_cache;
+        Globals.IS_FLATPAK = previous_flatpak;
+        Globals.HOST_IS_STEAM_OS = previous_steam_os;
     }
 
     private async void migration_scenario (InstallJob job, string root, bool collision, bool cancel) {

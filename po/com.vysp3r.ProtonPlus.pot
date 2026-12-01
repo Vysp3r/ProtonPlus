@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 10:40-0500\n"
+"POT-Creation-Date: 2026-12-01 14:18-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,7 +22,7 @@ msgstr ""
 msgid "ProtonPlus"
 msgstr ""
 
-#: data/com.vysp3r.ProtonPlus.desktop.in:5 src/widgets/application.vala:261
+#: data/com.vysp3r.ProtonPlus.desktop.in:5 src/widgets/application.vala:264
 msgid "A modern compatibility tools manager"
 msgstr ""
 
@@ -186,9 +186,9 @@ msgstr ""
 #: src/widgets/preferences/preferences-dialog.vala:487
 #: src/widgets/tools/tools-group-box.vala:698
 #: src/widgets/tools/tools-page.vala:132
-#: src/widgets/tools/tools-release-row.vala:1072
-#: src/widgets/tools/tools-release-row.vala:1076
-#: src/widgets/tools/tools-release-row.vala:1082
+#: src/widgets/tools/tools-release-row.vala:1081
+#: src/widgets/tools/tools-release-row.vala:1085
+#: src/widgets/tools/tools-release-row.vala:1091
 msgid "Installed"
 msgstr ""
 
@@ -483,139 +483,139 @@ msgstr ""
 msgid "ETA: --"
 msgstr ""
 
-#: src/cli/cli.vala:1233 src/widgets/tools/tools-release-row.vala:1089
+#: src/cli/cli.vala:1233 src/widgets/tools/tools-release-row.vala:1098
 msgid "Updating"
 msgstr ""
 
 #: src/cli/cli.vala:1233 src/services/installation/download-failure.vala:70
 #: src/widgets/header/header-downloads-indicator.vala:529
-#: src/widgets/tools/tools-release-row.vala:1085
+#: src/widgets/tools/tools-release-row.vala:1094
 msgid "Installing"
 msgstr ""
 
 #: src/cli/cli.vala:1246 src/widgets/header/header-downloads-indicator.vala:549
-#: src/widgets/tools/tools-release-row.vala:1225
+#: src/widgets/tools/tools-release-row.vala:1237
 #, c-format
 msgid "%dh %dm %ds"
 msgstr ""
 
 #: src/cli/cli.vala:1248 src/widgets/header/header-downloads-indicator.vala:551
-#: src/widgets/tools/tools-release-row.vala:1229
+#: src/widgets/tools/tools-release-row.vala:1241
 #, c-format
 msgid "%dm %ds"
 msgstr ""
 
 #: src/cli/cli.vala:1250 src/widgets/header/header-downloads-indicator.vala:552
-#: src/widgets/tools/tools-release-row.vala:1230
+#: src/widgets/tools/tools-release-row.vala:1242
 #, c-format
 msgid "%ds"
 msgstr ""
 
-#: src/globals.vala:36 src/widgets/preferences/preferences-theme-row.vala:15
+#: src/globals.vala:38 src/widgets/preferences/preferences-theme-row.vala:15
 msgid "System"
 msgstr ""
 
-#: src/globals.vala:37
+#: src/globals.vala:39
 msgid "Arabic"
 msgstr ""
 
-#: src/globals.vala:38
+#: src/globals.vala:40
 msgid "Belarusian"
 msgstr ""
 
-#: src/globals.vala:39
+#: src/globals.vala:41
 msgid "Bosnian"
 msgstr ""
 
-#: src/globals.vala:40
+#: src/globals.vala:42
 msgid "Czech"
 msgstr ""
 
-#: src/globals.vala:41
+#: src/globals.vala:43
 msgid "German"
 msgstr ""
 
-#: src/globals.vala:42
+#: src/globals.vala:44
 msgid "English"
 msgstr ""
 
-#: src/globals.vala:43
+#: src/globals.vala:45
 msgid "Greek"
 msgstr ""
 
-#: src/globals.vala:44
+#: src/globals.vala:46
 msgid "Spanish"
 msgstr ""
 
-#: src/globals.vala:45
+#: src/globals.vala:47
 msgid "Finnish"
 msgstr ""
 
-#: src/globals.vala:46
+#: src/globals.vala:48
 msgid "French"
 msgstr ""
 
-#: src/globals.vala:47
+#: src/globals.vala:49
 msgid "Croatian"
 msgstr ""
 
-#: src/globals.vala:48
+#: src/globals.vala:50
 msgid "Indonesian"
 msgstr ""
 
-#: src/globals.vala:49
+#: src/globals.vala:51
 msgid "Italian"
 msgstr ""
 
-#: src/globals.vala:50
+#: src/globals.vala:52
 msgid "Japanese"
 msgstr ""
 
-#: src/globals.vala:51
+#: src/globals.vala:53
 msgid "Georgian"
 msgstr ""
 
-#: src/globals.vala:52
+#: src/globals.vala:54
 msgid "Dutch"
 msgstr ""
 
-#: src/globals.vala:53
+#: src/globals.vala:55
 msgid "Polish"
 msgstr ""
 
-#: src/globals.vala:54
+#: src/globals.vala:56
 msgid "Portuguese (Portugal)"
 msgstr ""
 
-#: src/globals.vala:55
+#: src/globals.vala:57
 msgid "Russian"
 msgstr ""
 
-#: src/globals.vala:56
+#: src/globals.vala:58
 msgid "Serbian (Latin)"
 msgstr ""
 
-#: src/globals.vala:57
+#: src/globals.vala:59
 msgid "Slovak"
 msgstr ""
 
-#: src/globals.vala:58
+#: src/globals.vala:60
 msgid "Swedish"
 msgstr ""
 
-#: src/globals.vala:59
+#: src/globals.vala:61
 msgid "Ukrainian"
 msgstr ""
 
-#: src/globals.vala:60
+#: src/globals.vala:62
 msgid "Vietnamese"
 msgstr ""
 
-#: src/globals.vala:61
+#: src/globals.vala:63
 msgid "Chinese"
 msgstr ""
 
-#: src/globals.vala:62
+#: src/globals.vala:64
 msgid "Chinese (Traditional)"
 msgstr ""
 
@@ -883,7 +883,7 @@ msgstr ""
 #: src/launch-options/launch-option-catalog.vala:1735
 #: src/launch-options/launch-option-catalog.vala:1736
 #: src/launch-options/launch-option-catalog.vala:1750
-#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:51
+#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:55
 #: src/widgets/preferences/preferences-dialog.vala:455
 msgid "Gamescope"
 msgstr ""
@@ -896,7 +896,7 @@ msgstr ""
 #: src/launch-options/launch-option-catalog.vala:1755
 #: src/launch-options/launch-option-catalog.vala:1756
 #: src/launch-options/launch-option-catalog.vala:1764
-#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:56
+#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:60
 #: src/widgets/preferences/preferences-dialog.vala:458
 msgid "ScopeBuddy"
 msgstr ""
@@ -1436,7 +1436,7 @@ msgstr ""
 
 #. Display & launch tools
 #: src/launch-options/launch-option-catalog.vala:1723
-#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:21
+#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:25
 msgid "Launch backend"
 msgstr ""
 
@@ -2721,7 +2721,7 @@ msgid "Runner probe failed: %s"
 msgstr ""
 
 #: src/models/games/lutris.vala:147
-#: src/widgets/games/lutris-options-view.vala:440
+#: src/widgets/games/lutris-options-view.vala:444
 msgid "Lutris default"
 msgstr ""
 
@@ -3207,7 +3207,7 @@ msgstr ""
 
 #: src/services/installation/download-failure.vala:62
 #: src/widgets/header/header-downloads-indicator.vala:525
-#: src/widgets/tools/tools-release-row.vala:1135
+#: src/widgets/tools/tools-release-row.vala:1147
 msgid "Checking for a release"
 msgstr ""
 
@@ -3223,13 +3223,13 @@ msgstr ""
 
 #: src/services/installation/download-failure.vala:68
 #: src/widgets/header/header-downloads-indicator.vala:527
-#: src/widgets/tools/tools-release-row.vala:1139
+#: src/widgets/tools/tools-release-row.vala:1151
 msgid "Extracting"
 msgstr ""
 
 #: src/services/installation/download-failure.vala:72
 #: src/widgets/header/header-downloads-indicator.vala:531
-#: src/widgets/tools/tools-release-row.vala:1145
+#: src/widgets/tools/tools-release-row.vala:1157
 msgid "Finalizing the update"
 msgstr ""
 
@@ -3310,24 +3310,27 @@ msgstr ""
 msgid "Failed to initialize SteamTinkerLaunch"
 msgstr ""
 
-#: src/services/installation/tinker-game-workflow.vala:9
-msgid ""
-"TinkerGame currently requires native Steam and native ProtonPlus outside "
-"SteamOS."
-msgstr ""
-
-#: src/services/installation/tinker-game-workflow.vala:13
+#: src/services/installation/tinker-game-workflow.vala:14
 msgid "This TinkerGame installation is not managed by ProtonPlus."
 msgstr ""
 
-#: src/services/installation/tinker-game-workflow.vala:69
+#: src/services/installation/tinker-game-workflow.vala:26
+msgid "TinkerGame requires native Steam outside SteamOS."
+msgstr ""
+
+#: src/services/installation/tinker-game-workflow.vala:77
+#, c-format
+msgid "Cannot write to the Steam compatibility tools directory: %s"
+msgstr ""
+
+#: src/services/installation/tinker-game-workflow.vala:82
 #, c-format
 msgid ""
 "Missing TinkerGame dependencies:\n"
 "%s"
 msgstr ""
 
-#: src/services/installation/tinker-game-workflow.vala:90
+#: src/services/installation/tinker-game-workflow.vala:123
 msgid "The TinkerGame archive is invalid or incomplete."
 msgstr ""
 
@@ -3385,7 +3388,7 @@ msgid "Lutris System"
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:511
-#: src/widgets/games/lutris-options-view.vala:441
+#: src/widgets/games/lutris-options-view.vala:445
 #: src/widgets/header/header-downloads-indicator.vala:279
 #: src/widgets/header/header-launchers-button.vala:126
 #, c-format
@@ -3499,67 +3502,67 @@ msgstr ""
 msgid "The Proton-Autogen profile requires an absolute executable path."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:208
+#: src/services/steam/steam-configuration-service.vala:219
 msgid "A Steam compatibility key repair is in progress."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:275
+#: src/services/steam/steam-configuration-service.vala:287
 msgid "Unable to create shortcuts.vdf."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:284
+#: src/services/steam/steam-configuration-service.vala:296
 msgid "Configuration file is missing."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:289
+#: src/services/steam/steam-configuration-service.vala:301
 msgid "Configuration file could not be parsed."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:292
+#: src/services/steam/steam-configuration-service.vala:304
 msgid "The targeted Steam setting changed externally."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:294
+#: src/services/steam/steam-configuration-service.vala:306
 msgid "Unable to apply a pending Steam setting."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:390
-#: src/services/steam/steam-configuration-service.vala:395
+#: src/services/steam/steam-configuration-service.vala:402
+#: src/services/steam/steam-configuration-service.vala:407
 msgid "Steam compatibility mappings could not be read."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:408
+#: src/services/steam/steam-configuration-service.vala:420
 msgid "Steam compatibility mappings contain an invalid or repeated AppID."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:414
+#: src/services/steam/steam-configuration-service.vala:426
 msgid "A Steam compatibility mapping has an ambiguous tool name."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:428
+#: src/services/steam/steam-configuration-service.vala:440
 #, c-format
 msgid "Steam configuration has an ambiguous %s section."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:436
+#: src/services/steam/steam-configuration-service.vala:448
 msgid "A Steam compatibility mapping changed since the preview."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:439
+#: src/services/steam/steam-configuration-service.vala:451
 msgid "A Steam compatibility mapping could not be rewritten."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:458
+#: src/services/steam/steam-configuration-service.vala:470
 #, c-format
 msgid "The Steam mapping for AppID %u changed during the repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:490
+#: src/services/steam/steam-configuration-service.vala:502
 #: src/services/steam/steam-key-repair.vala:343
 msgid "Exit Steam completely before applying or resuming this repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:492
+#: src/services/steam/steam-configuration-service.vala:504
 msgid "Steam config.vdf changed during the repair."
 msgstr ""
 
@@ -3733,11 +3736,11 @@ msgstr ""
 msgid "Download recovery time limit reached. Retry to continue."
 msgstr ""
 
-#: src/widgets/application.vala:267
+#: src/widgets/application.vala:270
 msgid "translator-credits"
 msgstr ""
 
-#: src/widgets/application.vala:268
+#: src/widgets/application.vala:271
 msgid "Special thanks to"
 msgstr ""
 
@@ -3882,7 +3885,7 @@ msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:75
 #: src/widgets/tools/tools-release-row.vala:284
-#: src/widgets/tools/tools-release-row.vala:726
+#: src/widgets/tools/tools-release-row.vala:729
 #, c-format
 msgid "Actions for %s"
 msgstr ""
@@ -3928,7 +3931,7 @@ msgid "Denied"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:168
-#: src/widgets/tools/tools-releases-box.vala:1140
+#: src/widgets/tools/tools-releases-box.vala:1139
 msgid "Loading…"
 msgstr ""
 
@@ -4110,7 +4113,7 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:651
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:888
 #: src/widgets/games/launch-options-editor/launch-options-presentation-registry.vala:69
-#: src/widgets/tools/tools-release-row.vala:1044
+#: src/widgets/tools/tools-release-row.vala:1053
 #, c-format
 msgid "%s — %s"
 msgstr ""
@@ -4159,8 +4162,8 @@ msgstr ""
 #: src/widgets/games/games-page.vala:119 src/widgets/games/games-page.vala:184
 #: src/widgets/header/header-downloads-indicator.vala:289
 #: src/widgets/header/header-downloads-indicator.vala:334
-#: src/widgets/tools/tools-release-row.vala:909
-#: src/widgets/tools/tools-release-row.vala:973
+#: src/widgets/tools/tools-release-row.vala:918
+#: src/widgets/tools/tools-release-row.vala:982
 #: src/widgets/tools/tools-releases-box.vala:194
 #: src/widgets/tools/tools-releases-box.vala:206
 msgid "Retry"
@@ -4423,8 +4426,8 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:58
 #: src/widgets/games/lutris-options-view.vala:268
 #: src/widgets/games/lutris-options-view.vala:342
-#: src/widgets/games/lutris-options-view.vala:430
-#: src/widgets/games/lutris-options-view.vala:431
+#: src/widgets/games/lutris-options-view.vala:434
+#: src/widgets/games/lutris-options-view.vala:435
 msgid "Off"
 msgstr ""
 
@@ -4445,9 +4448,9 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:58
 #: src/widgets/games/lutris-options-view.vala:268
 #: src/widgets/games/lutris-options-view.vala:342
-#: src/widgets/games/lutris-options-view.vala:430
-#: src/widgets/games/lutris-options-view.vala:431
-#: src/widgets/games/lutris-options-view.vala:441
+#: src/widgets/games/lutris-options-view.vala:434
+#: src/widgets/games/lutris-options-view.vala:435
+#: src/widgets/games/lutris-options-view.vala:445
 msgid "On"
 msgstr ""
 
@@ -4543,13 +4546,13 @@ msgstr ""
 msgid "VKD3D Logging Level"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:22
+#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:26
 msgid ""
 "Choose System default, Gamescope, or ScopeBuddy for display and launch "
 "options."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:48
+#: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:52
 msgid "System default"
 msgstr ""
 
@@ -5278,37 +5281,37 @@ msgstr ""
 msgid "Uses MangoApp with Gamescope."
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:377
+#: src/widgets/games/lutris-options-view.vala:381
 msgid "Availability could not be checked"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:378
+#: src/widgets/games/lutris-options-view.vala:382
 msgid "Available in this Lutris installation"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:379
+#: src/widgets/games/lutris-options-view.vala:383
 msgid "Unavailable in this Lutris installation"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:395
+#: src/widgets/games/lutris-options-view.vala:399
 msgid "Inherit Lutris default"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:396
+#: src/widgets/games/lutris-options-view.vala:400
 #, c-format
 msgid "Inherit Lutris default (%s)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:405
+#: src/widgets/games/lutris-options-view.vala:409
 #, c-format
 msgid "%s (Current setting)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:408
+#: src/widgets/games/lutris-options-view.vala:412
 msgid "DXVK version"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:408
+#: src/widgets/games/lutris-options-view.vala:412
 msgid "VKD3D version"
 msgstr ""
 
@@ -5391,27 +5394,27 @@ msgstr ""
 #: src/widgets/header/header-downloads-indicator.vala:488
 #: src/widgets/header/header-downloads-indicator.vala:490
 #: src/widgets/header/header-downloads-indicator.vala:492
-#: src/widgets/tools/tools-release-row.vala:706
-#: src/widgets/tools/tools-release-row.vala:1132
+#: src/widgets/tools/tools-release-row.vala:709
+#: src/widgets/tools/tools-release-row.vala:1144
 msgid "Cancelling"
 msgstr ""
 
 #: src/widgets/header/header-downloads-indicator.vala:512
-#: src/widgets/tools/tools-release-row.vala:1213
+#: src/widgets/tools/tools-release-row.vala:1225
 #, c-format
 msgid "Remaining time: %s"
 msgstr ""
 
 #: src/widgets/header/header-downloads-indicator.vala:512
 #: src/widgets/tools/tools-release-row.vala:220
-#: src/widgets/tools/tools-release-row.vala:1216
+#: src/widgets/tools/tools-release-row.vala:1228
 msgid "Remaining time: --"
 msgstr ""
 
 #: src/widgets/header/header-downloads-indicator.vala:533
-#: src/widgets/tools/tools-release-row.vala:1093
-#: src/widgets/tools/tools-release-row.vala:1143
-#: src/widgets/tools/tools-release-row.vala:1150
+#: src/widgets/tools/tools-release-row.vala:1102
+#: src/widgets/tools/tools-release-row.vala:1155
+#: src/widgets/tools/tools-release-row.vala:1162
 msgid "Removing"
 msgstr ""
 
@@ -5930,7 +5933,7 @@ msgid "Download canceled"
 msgstr ""
 
 #: src/widgets/main/main-box.vala:373
-#: src/widgets/tools/tools-release-row.vala:1349
+#: src/widgets/tools/tools-release-row.vala:1361
 msgid "Download failed"
 msgstr ""
 
@@ -6894,190 +6897,190 @@ msgstr ""
 msgid "Copy Settings"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:343
+#: src/widgets/tools/tools-release-row.vala:346
 msgid ""
 "Settings copied. Review custom commands and paths before playing. Select "
 "TinkerGame for individual games in Games when ready; SteamTinkerLaunch "
 "remains installed."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:345
+#: src/widgets/tools/tools-release-row.vala:348
 msgid ""
 "TinkerGame settings already exist. Nothing was overwritten. Review and merge "
 "your settings manually."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:346
+#: src/widgets/tools/tools-release-row.vala:349
 msgid ""
 "Settings could not be copied. The original settings were preserved. You can "
 "retry after resolving the problem."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:347
+#: src/widgets/tools/tools-release-row.vala:350
 msgid "TinkerGame Migration"
-msgstr ""
-
-#: src/widgets/tools/tools-release-row.vala:687
-#, c-format
-msgid "Step: %s"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:690
 #, c-format
+msgid "Step: %s"
+msgstr ""
+
+#: src/widgets/tools/tools-release-row.vala:693
+#, c-format
 msgid "%s for %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:695
+#: src/widgets/tools/tools-release-row.vala:698
 #, c-format
 msgid "Progress for %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:778
+#: src/widgets/tools/tools-release-row.vala:787
 #, c-format
 msgid "Latest (%s)"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:778
+#: src/widgets/tools/tools-release-row.vala:787
 msgid "Latest"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:803
+#: src/widgets/tools/tools-release-row.vala:812
 msgid "Eligible for ProtonPlus updates."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:805
+#: src/widgets/tools/tools-release-row.vala:814
 msgid "ProtonPlus updates this installation in place."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:807
+#: src/widgets/tools/tools-release-row.vala:816
 msgid "Update this installation from its Release Actions."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:809
+#: src/widgets/tools/tools-release-row.vala:818
 msgid "Stays on this version."
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:900
+#: src/widgets/tools/tools-release-row.vala:909
 msgid "Install"
-msgstr ""
-
-#: src/widgets/tools/tools-release-row.vala:901
-#: src/widgets/tools/tools-release-row.vala:904
-#, c-format
-msgid "Install %s"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:910
 #: src/widgets/tools/tools-release-row.vala:913
 #, c-format
+msgid "Install %s"
+msgstr ""
+
+#: src/widgets/tools/tools-release-row.vala:919
+#: src/widgets/tools/tools-release-row.vala:922
+#, c-format
 msgid "Retry %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:924
+#: src/widgets/tools/tools-release-row.vala:933
 #, c-format
 msgid "Cancelling %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:925
+#: src/widgets/tools/tools-release-row.vala:934
 #, c-format
 msgid "Cancel %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:952
+#: src/widgets/tools/tools-release-row.vala:961
 msgid "_Changelog"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:955
+#: src/widgets/tools/tools-release-row.vala:964
 msgid "Open Release Page"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:960
+#: src/widgets/tools/tools-release-row.vala:969
 msgid "_Games with this tool selected"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:968
+#: src/widgets/tools/tools-release-row.vala:977
 msgid "Copy SteamTinkerLaunch Settings…"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:975
-#: src/widgets/tools/tools-release-row.vala:1050
+#: src/widgets/tools/tools-release-row.vala:984
+#: src/widgets/tools/tools-release-row.vala:1059
 msgid "Update"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:976
+#: src/widgets/tools/tools-release-row.vala:985
 msgid "_Check for Updates"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:980
+#: src/widgets/tools/tools-release-row.vala:989
 msgid "_Open Folder"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:982
+#: src/widgets/tools/tools-release-row.vala:991
 msgid "_Delete…"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1049
+#: src/widgets/tools/tools-release-row.vala:1058
 #, c-format
 msgid "Update to %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1066
+#: src/widgets/tools/tools-release-row.vala:1075
 msgid "Failed"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1078
+#: src/widgets/tools/tools-release-row.vala:1087
 msgid "Update available"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1098
+#: src/widgets/tools/tools-release-row.vala:1110
 msgid "Unavailable for the selected variant"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1100
+#: src/widgets/tools/tools-release-row.vala:1112
 #, c-format
 msgid "Update available: %s"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1105
+#: src/widgets/tools/tools-release-row.vala:1117
 #, c-format
 msgid "Selected by %i game"
 msgid_plural "Selected by %i games"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/tools/tools-release-row.vala:1124
+#: src/widgets/tools/tools-release-row.vala:1136
 #, c-format
 msgid "%s. Open Release Details"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1124
+#: src/widgets/tools/tools-release-row.vala:1136
 #, c-format
 msgid "%s. Open Tool Actions"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1125
+#: src/widgets/tools/tools-release-row.vala:1137
 msgid "Open Release Details"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1125
+#: src/widgets/tools/tools-release-row.vala:1137
 #: src/widgets/tools/tools-releases-box.vala:234
 #: src/widgets/tools/tools-releases-box.vala:253
 msgid "Tool Actions"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1141
+#: src/widgets/tools/tools-release-row.vala:1153
 msgid "Moving"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1148
+#: src/widgets/tools/tools-release-row.vala:1160
 msgid "Preparing update"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1151
+#: src/widgets/tools/tools-release-row.vala:1163
 msgid "Preparing installation"
 msgstr ""
 
-#: src/widgets/tools/tools-release-row.vala:1207
+#: src/widgets/tools/tools-release-row.vala:1219
 #, c-format
 msgid "Speed: %s/s"
 msgstr ""
@@ -7099,14 +7102,14 @@ msgid "Choose which architecture or build variant to show."
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:133
-#: src/widgets/tools/tools-releases-box.vala:1181
+#: src/widgets/tools/tools-releases-box.vala:1180
 msgid "Load More"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:172
 #: src/widgets/tools/tools-releases-box.vala:323
 #: src/widgets/tools/tools-releases-box.vala:666
-#: src/widgets/tools/tools-releases-box.vala:1141
+#: src/widgets/tools/tools-releases-box.vala:1140
 msgid "Loading releases"
 msgstr ""
 
@@ -7164,7 +7167,7 @@ msgid "No compatible variants are available for this system."
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:720
-#: src/widgets/tools/tools-releases-box.vala:1176
+#: src/widgets/tools/tools-releases-box.vala:1175
 msgid "Releases loaded"
 msgstr ""
 

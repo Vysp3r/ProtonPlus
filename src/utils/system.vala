@@ -579,6 +579,19 @@ printf '%s\n' "$instances" | awk -v app="$1" -v runtime="$runtime_dir" '
             return get_gpu_vendor_from_pci_devices (result.stdout);
         }
 
+        internal static string get_flatpak_host_os_id () {
+            try {
+                string contents;
+                FileUtils.get_contents ("/run/host/os-release", out contents);
+                foreach (var line in contents.split ("\n"))
+                    if (line.has_prefix ("ID="))
+                        return line.substring (3).strip ().replace ("\"", "").replace ("'", "");
+            } catch (Error e) {
+                debug ("Could not read host OS identification: %s", e.message);
+            }
+            return "";
+        }
+
         public static string get_distribution_name () {
             string distro_name = "Unknown";
             try {

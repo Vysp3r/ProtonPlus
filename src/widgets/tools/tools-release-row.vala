@@ -334,7 +334,10 @@ namespace ProtonPlus.Widgets.Tools {
 
         static async void migrate_settings (ReleaseRow owner, Services.InstallJob job) {
             var owner_ref = WeakRef (owner);
-            var result = yield Services.TinkerGameMigration.copy_configuration (job, Environment.get_user_config_dir ());
+            var config_root = Globals.IS_FLATPAK
+                ? Environment.get_variable ("HOST_XDG_CONFIG_HOME") ?? Path.build_filename (Environment.get_home_dir (), ".config")
+                : Environment.get_user_config_dir ();
+            var result = yield Services.TinkerGameMigration.copy_configuration (job, config_root);
             var row = owner_ref.get () as ReleaseRow;
             if (row == null || row.row_disposed)
                 return;
@@ -754,10 +757,16 @@ namespace ProtonPlus.Widgets.Tools {
                 job.canceled,
                 job.mode != Services.InstallJob.Mode.VERSIONED,
                 usage_count () > 0,
-                release_action_available,
+                release_action_available && tinker_game_platform_error () == null,
                 retry_action,
                 installed_entry != null
             );
+        }
+
+        string? tinker_game_platform_error () {
+            return job.mode == Services.InstallJob.Mode.TINKER_GAME
+                ? Services.TinkerGameWorkflow.get_platform_error (job.tool.group.launcher)
+                : null;
         }
 
         public static string release_display_title (Services.InstallJob job, Models.Release? release_details = null) {
@@ -1094,7 +1103,10 @@ namespace ProtonPlus.Widgets.Tools {
                 break;
             }
 
-            if (presentation.unavailable)
+            var platform_error = tinker_game_platform_error ();
+            if (platform_error != null)
+                details.add ((!) platform_error);
+            else if (presentation.unavailable)
                 details.add (_("Unavailable for the selected variant"));
             if (available_version != null && available_version != "")
                 details.add (_("Update available: %s").printf (available_version));
