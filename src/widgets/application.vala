@@ -10,9 +10,10 @@ namespace ProtonPlus.Widgets {
         ProtonPlus.Services.SteamRestartOrchestrator? steam_restart_orchestrator = null;
         bool show_introduction = false;
 
-        construct {
-            application_id = Config.APP_ID;
-            flags |= ApplicationFlags.FLAGS_NONE;
+        public Application (bool dev_mode = false) {
+            Object (application_id: Config.APP_ID,
+                flags: dev_mode ? ApplicationFlags.NON_UNIQUE : ApplicationFlags.FLAGS_NONE);
+            Globals.DEV_MODE = dev_mode;
 
             ActionEntry[] action_entries = {
                 { "report", this.on_report_action },
@@ -46,6 +47,8 @@ namespace ProtonPlus.Widgets {
             }
 
             window = new Window (((!) steam_lifecycle).restarts, (!) steam_restart_orchestrator);
+            if (Globals.DEV_MODE)
+                window.add_css_class ("devel");
             var preferences_action = (SimpleAction) lookup_action ("preferences");
             preferences_action.set_enabled (!window.launchers_loading);
             weak Window observed_window = window;

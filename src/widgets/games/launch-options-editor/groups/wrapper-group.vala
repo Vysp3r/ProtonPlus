@@ -11,12 +11,16 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
         Wrappers.None none { get; set; }
 
         bool refreshing_controls;
+        bool gamescope_available;
+        bool scopebuddy_available;
         string backend_title;
         string backend_description;
 
         public WrapperGroup (LaunchOptionsList launch_option_handlers, LaunchOptionPresentationRegistry? presentation_registry = null) {
             base (launch_option_handlers, false, presentation_registry, false);
             refreshing_controls = true;
+            gamescope_available = Globals.DEV_MODE || Globals.GAMESCOPE_INSTALLED;
+            scopebuddy_available = Globals.DEV_MODE || Globals.SCOPEBUDDY_INSTALLED;
 
             backend_title = _("Launch backend");
             backend_description = _("Choose System default, Gamescope, or ScopeBuddy for display and launch options.");
@@ -47,12 +51,12 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
 
             stack.add_titled (none_page, "none", _("System default"));
 
-            if (Globals.GAMESCOPE_INSTALLED)
+            if (gamescope_available)
                 stack.add_titled (gamescope_page, "gamescope", _("Gamescope"));
             else
                 stack.add_named (gamescope_page, "gamescope");
 
-            if (Globals.SCOPEBUDDY_INSTALLED)
+            if (scopebuddy_available)
                 stack.add_titled (scopebuddy_page, "scopebuddy", _("ScopeBuddy"));
             else
                 stack.add_named (scopebuddy_page, "scopebuddy");
@@ -62,7 +66,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
             switcher.set_halign (Gtk.Align.START);
             switcher.set_tooltip_text (this.description);
 
-            if (!Globals.GAMESCOPE_INSTALLED && !Globals.SCOPEBUDDY_INSTALLED)
+            if (!gamescope_available && !scopebuddy_available)
                 switcher.visible = false;
 
             this.add (switcher);
@@ -192,8 +196,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
 
         public void set_presentation_visible (bool visible) {
             var show_chrome = should_show_backend_chrome (
-                Globals.GAMESCOPE_INSTALLED,
-                Globals.SCOPEBUDDY_INSTALLED,
+                gamescope_available,
+                scopebuddy_available,
                 has_active_non_default_backend ()
             );
             this.title = show_chrome ? backend_title : "";

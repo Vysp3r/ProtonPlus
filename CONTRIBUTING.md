@@ -61,6 +61,18 @@ The [local manifest](com.vysp3r.ProtonPlus.local.yml) builds your checkout. The
 Use `BUILD_DIR` to override the native build directory. Run `make help` for
 all commands, including packaging, icon generation, and build cleanup.
 
+Run `protonplus --dev` (or `flatpak run com.vysp3r.ProtonPlus --dev`) to
+test Steam and Lutris editor controls for optional software such as
+Gamescope, ScopeBuddy, and MangoHud. The striped header identifies the
+development window. Apply still saves real game settings, so use a disposable
+profile when testing writes.
+
+After `make native`, launch the checkout directly.
+
+```bash
+GSETTINGS_SCHEMA_DIR=build/data/glib-2.0/schemas build/src/protonplus --dev
+```
+
 ## Test changes
 
 ```bash

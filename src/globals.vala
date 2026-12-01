@@ -2,6 +2,7 @@ namespace ProtonPlus.Globals {
     public static Settings SETTINGS;
     public static bool IS_STEAM_OS;
     public static bool IS_FLATPAK;
+    internal static bool DEV_MODE;
     public static Models.CpuCapabilities CPU_CAPABILITIES;
     public static List<string> HWCAPS;
     public static string CACHE_PATH;
