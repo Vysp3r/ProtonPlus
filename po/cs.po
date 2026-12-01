@@ -1,13 +1,15 @@
 # Daniel Rusek <mail@asciiwolf.com>, 2023, 2025, 2026.
 # "M.M." <martin.miscikms@gmail.com>, 2025.
 # Valentin Ljuba <7fnndt50@anonaddy.me>, 2026.
+# Valentin Ljuba <circulate@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-08-13 21:34+0200\n"
-"Last-Translator: Daniel Rusek <mail@asciiwolf.com>\n"
+"PO-Revision-Date: 2026-12-01 19:23+0000\n"
+"Last-Translator: Valentin Ljuba <circulate@users.noreply.hosted.weblate.org>"
+"\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/protonplus/"
 "protonplus/cs/>\n"
 "Language: cs\n"
@@ -15,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=((n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2);\n"
-"X-Generator: Poedit 3.9\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #: data/com.vysp3r.ProtonPlus.desktop.in:2
 msgid "ProtonPlus"
@@ -82,23 +84,24 @@ msgstr "Varování: %s\n"
 
 #: src/cli/cli.vala:323
 msgid "Select a Steam launcher for this repair.\n"
-msgstr ""
+msgstr "Vybrat Steam launcher pro tuto opravu.\n"
 
 #: src/cli/cli.vala:349
-#, fuzzy
 msgid "Steam compatibility key repair completed.\n"
-msgstr "Použít nástroj kompatibility"
+msgstr "Oprava klíče Steam kompatibility dokončena.\n"
 
 #: src/cli/cli.vala:352
-#, fuzzy, c-format
+#, c-format
 msgid "Steam compatibility key repair: %s\n"
-msgstr "Použít nástroj kompatibility"
+msgstr "Oprava klíče Steam kompatibilty:%s\n"
 
 #: src/cli/cli.vala:359
 msgid ""
 "An interrupted repair is available. Exit Steam and run this command with "
 "resume.\n"
 msgstr ""
+"Přerušená oprava je dostupná. Opustit Steam a spustit tento příkaz s "
+"obnovením.\n"
 
 #: src/cli/cli.vala:372
 #, c-format
@@ -106,6 +109,8 @@ msgid ""
 "\n"
 "Shared Steam key %s\n"
 msgstr ""
+"\n"
+"Sdílený Steam klíč %s\n"
 
 #: src/cli/cli.vala:377
 #, c-format
