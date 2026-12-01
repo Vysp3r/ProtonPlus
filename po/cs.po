@@ -7,7 +7,7 @@ msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-12-01 19:23+0000\n"
+"PO-Revision-Date: 2026-12-01 21:08+0000\n"
 "Last-Translator: Valentin Ljuba <circulate@users.noreply.hosted.weblate.org>"
 "\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/protonplus/"
@@ -115,21 +115,21 @@ msgstr ""
 #: src/cli/cli.vala:377
 #, c-format
 msgid "  %s (external or ownership uncertain)\n"
-msgstr ""
+msgstr "  %s (externí nebo vlastnictví nejisté)\n"
 
 #: src/cli/cli.vala:381
 #, c-format
 msgid "  %s (fresh key %s)\n"
-msgstr ""
+msgstr "  %s (čerstvý klíč %s)\n"
 
 #: src/cli/cli.vala:384
 msgid "    Can retain the historical key.\n"
-msgstr ""
+msgstr "    Může ponechat historický klič.\n"
 
 #: src/cli/cli.vala:386
 #, c-format
 msgid "    Cannot retain the historical key: %s\n"
-msgstr ""
+msgstr "    Nemůže ponechat historický klíč: %s\n"
 
 #: src/cli/cli.vala:395
 msgid "  AppID 0 (global default, also used by games that inherit it)\n"
