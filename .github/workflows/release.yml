@@ -1,19 +1,20 @@
 name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v[0-9]*']
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read
 
 jobs:
   source:
+    if: github.event.deleted != true
     name: Source archive
     runs-on: ubuntu-24.04
     outputs:
@@ -76,27 +77,54 @@ jobs:
             "ProtonPlus-$VERSION/.github/actions/package-appimage"
       - uses: ./.github/actions/package-appimage
 
-  publish:
-    if: github.event_name == 'release'
-    name: Publish
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    name: Sign and stage draft release
     needs: [source, native, appimage]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      SIGNER_IDENTITY: https://github.com/${{ github.workflow_ref }}
+      SIGNER_ISSUER: https://token.actions.githubusercontent.com
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: assets
           merge-multiple: true
 
-      - name: Generate SHA-256 checksums
-        working-directory: assets
-        run: LC_ALL=C sha256sum -- ProtonPlus-* > SHA256SUMS
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Upload assets to the published release
+      - name: Sign and verify SHA-256 checksums
         working-directory: assets
+        shell: bash
+        run: |
+          LC_ALL=C sha256sum -- ProtonPlus-* > SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "$SIGNER_IDENTITY" \
+            --certificate-oidc-issuer "$SIGNER_ISSUER" SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Create draft release with signed assets
+        working-directory: assets
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" ProtonPlus-* SHA256SUMS --clobber
+        run: |
+          existing_release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -r --arg tag "$RELEASE_TAG" '.[] | select(.tag_name == $tag) | .id')
+          if [[ -n "$existing_release" ]]; then
+            echo "A release already exists for $RELEASE_TAG. Review it before retrying." >&2
+            exit 1
+          fi
+
+          release_flags=(--draft --verify-tag --generate-notes)
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            release_flags+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" "${release_flags[@]}" \
+            ProtonPlus-* SHA256SUMS SHA256SUMS.sigstore.json
