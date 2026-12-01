@@ -10,6 +10,7 @@ namespace ProtonPlus.Widgets.Games {
         SimpleAction open_protontricks_action;
         SimpleAction open_protondb_action;
         SimpleAction open_anticheat_action;
+        SimpleAction optiscaler_action;
         ulong awacy_status_handler = 0;
         ulong awacy_lookup_complete_handler = 0;
         bool bound = false;
@@ -36,6 +37,9 @@ namespace ProtonPlus.Widgets.Games {
             );
             open_anticheat_action = create_action (
                 action_group, "open-anticheat", open_anticheat_from_popover
+            );
+            optiscaler_action = create_action (
+                action_group, "optiscaler", () => manage_optiscaler.begin ()
             );
             button.insert_action_group ("game", action_group);
 
@@ -117,6 +121,8 @@ namespace ProtonPlus.Widgets.Games {
             open_protontricks_action.set_enabled (current.show_protontricks);
             open_protondb_action.set_enabled (current.show_protondb);
             open_anticheat_action.set_enabled (current.enable_anticheat);
+            var show_optiscaler = supports_optiscaler ((!) item);
+            optiscaler_action.set_enabled (show_optiscaler);
 
             var menu = new Menu ();
             if (current.show_custom_executable)
@@ -131,9 +137,131 @@ namespace ProtonPlus.Widgets.Games {
                 menu.append (_("Open Proton_DB"), "game.open-protondb");
             if (current.show_anticheat)
                 menu.append (anticheat_label (current.anticheat_state), "game.open-anticheat");
+            if (show_optiscaler)
+                menu.append (_("Manage _OptiScaler…"), "game.optiscaler");
             actions_popover.set_menu_model (menu);
-            button.set_sensitive (current.has_secondary_actions);
-            button.set_visible (current.has_secondary_actions);
+            button.set_sensitive (current.has_secondary_actions || show_optiscaler);
+            button.set_visible (current.has_secondary_actions || show_optiscaler);
+        }
+
+        static bool supports_optiscaler (GameListItem item) {
+            if (!item.has_install_directory)
+                return false;
+            if (item.game is Models.Games.Steam)
+                return !item.is_non_steam && (!item.is_native || Services.GameOptiScaler.has_receipt (item.game.installdir));
+            var lutris = item.game as Models.Games.Lutris;
+            return lutris != null && lutris.can_edit_compatibility_tool;
+        }
+
+        async void manage_optiscaler () {
+            var item = target.item;
+            var root = button.get_root () as Gtk.Window;
+            if (item == null || root == null || !supports_optiscaler ((!) item))
+                return;
+            var game = ((!) item).game;
+            try {
+                var lutris = game as Models.Games.Lutris;
+                Services.GameOptiScaler service = lutris != null ? lutris.optiscaler_service ()
+                    : new Services.SteamOptiScaler ((Models.Games.Steam) game);
+                var removing = Services.GameOptiScaler.has_receipt (game.installdir);
+                string? executable = null;
+                var dll = "dxgi";
+                Services.OptiScalerSettings? settings = null;
+                var confirm = new Adw.AlertDialog (_("Remove OptiScaler?"),
+                    _("Close the launcher and game before removing OptiScaler. ProtonPlus keeps files that have been modified, including your settings."));
+                if (!removing) {
+                    var filter = new Gtk.FileFilter () { name = _("Windows executables") };
+                    filter.add_suffix ("exe");
+                    var filters = new ListStore (typeof (Gtk.FileFilter));
+                    filters.append (filter);
+                    var picker = new Gtk.FileDialog () {
+                        title = _("Select the game executable"),
+                        initial_folder = File.new_for_path (game.installdir),
+                        filters = filters
+                    };
+                    if (lutris != null && Path.is_absolute (lutris.configured_executable)
+                        && lutris.configured_executable.ascii_down ().has_suffix (".exe"))
+                        picker.set_initial_file (File.new_for_path (lutris.configured_executable));
+                    var file = yield picker.open ((!) root, null);
+                    executable = file.get_path ();
+                    if (executable == null || !still_selected ((!) item, (!) root))
+                        return;
+                    var choices = Services.GameOptiScaler.DLLS;
+                    var loader = new Adw.AlertDialog (_("Choose the OptiScaler DLL"),
+                        _("Use dxgi.dll unless the game's OptiScaler compatibility notes specify another DLL."));
+                    var names = new Gtk.StringList (null);
+                    foreach (var choice in choices)
+                        names.append (choice + ".dll");
+                    var dropdown = new Gtk.DropDown (names, null);
+                    loader.set_extra_child (dropdown);
+                    if (!(yield confirm_optiscaler (loader, (!) root, _("Continue")))
+                        || !still_selected ((!) item, (!) root))
+                        return;
+                    dll = choices[dropdown.get_selected ()];
+                    settings = yield service.prepare_settings (dll);
+                    if (!still_selected ((!) item, (!) root))
+                        return;
+                    confirm = new Adw.AlertDialog (_("Install OptiScaler %s?").printf (Services.GameOptiScaler.RELEASE),
+                        _("This installs %s alongside the selected executable. Close the launcher and game before applying. OptiScaler can trigger anti-cheat and cause bans in online games.").printf (dll + ".dll"));
+                    var details = new Gtk.Label (Path.get_dirname ((!) executable) + "\n\n" + ((!) settings).summary);
+                    details.set_wrap (true);
+                    details.set_selectable (true);
+                    confirm.set_extra_child (details);
+                }
+                var accepted = yield confirm_optiscaler (confirm, (!) root, removing ? _("Remove") : _("Install"));
+                if (!accepted || !still_selected ((!) item, (!) root))
+                    return;
+                var cancellable = new Cancellable ();
+                var progress = new Adw.AlertDialog (removing ? _("Removing OptiScaler…") : _("Installing OptiScaler…"), null);
+                var spinner = new Gtk.Spinner ();
+                spinner.start ();
+                progress.set_extra_child (spinner);
+                if (!removing) {
+                    progress.add_response ("cancel", _("Cancel"));
+                    progress.set_close_response ("cancel");
+                    progress.response.connect (() => cancellable.cancel ());
+                } else {
+                    progress.set_can_close (false);
+                }
+                Window.present_dialog_for_controller (progress, (!) root);
+                try {
+                    if (removing)
+                        yield service.remove ();
+                    else
+                        yield service.install ((!) executable, dll, (!) settings, cancellable);
+                } finally {
+                    progress.force_close ();
+                }
+                var done = new Adw.AlertDialog (removing ? _("OptiScaler removed") : _("OptiScaler installed"),
+                    removing ? null : _("Launch the game and use Insert to open the OptiScaler overlay."));
+                done.add_response ("close", _("Close"));
+                done.set_close_response ("close");
+                Window.present_dialog_for_controller (done, (!) root);
+            } catch (Error error) {
+                if (error is Gtk.DialogError.DISMISSED || error is Gtk.DialogError.CANCELLED || error is IOError.CANCELLED)
+                    return;
+                present_error_dialog ((!) root, new Main.ErrorDialog (_("Could Not Manage OptiScaler"), game.name, error.message));
+            }
+        }
+
+        bool still_selected (GameListItem item, Gtk.Window root) {
+            return bound && target.item == item && button.get_root () == root;
+        }
+
+        static async bool confirm_optiscaler (Adw.AlertDialog dialog, Gtk.Window root, string action) {
+            dialog.add_response ("cancel", _("Cancel"));
+            dialog.add_response ("apply", action);
+            dialog.set_close_response ("cancel");
+            dialog.set_default_response ("cancel");
+            bool confirmed = false;
+            SourceFunc resume = confirm_optiscaler.callback;
+            dialog.response.connect ((response) => {
+                confirmed = response == "apply";
+                Idle.add ((owned) resume);
+            });
+            Window.present_dialog_for_controller (dialog, root);
+            yield;
+            return confirmed;
         }
 
         static SimpleAction create_action (SimpleActionGroup group, string name,

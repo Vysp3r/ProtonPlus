@@ -1,5 +1,6 @@
 sources += files(
     'proton-autogen-game-launch-service.vala',
+    'game-optiscaler.vala',
 )
 
 subdir('installation')

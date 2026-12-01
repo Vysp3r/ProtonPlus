@@ -275,6 +275,118 @@ namespace ProtonPlus.LaunchOptions {
                 retain_placeholder_for_arguments_only, preserve_unedited_custom_arguments));
         }
 
+        public string prepare_optiscaler_override (string source, string dll) throws Error {
+            if (!Regex.match_simple ("\\A[a-z0-9]+\\z", dll))
+                throw new IOError.INVALID_ARGUMENT (_("Choose a supported OptiScaler DLL name."));
+            var parsed = parser.parse (source);
+            validate_optiscaler_source (parsed);
+
+            var assignment = "WINEDLLOVERRIDES=";
+            var override_index = -1;
+            var raw_offset = 0;
+            var override_offset = 0;
+            for (var i = 0; i < parsed.tokens.size; i++) {
+                var token = parsed.tokens[i];
+                var offset = source.index_of (token.raw, raw_offset);
+                raw_offset = offset + token.raw.length;
+                if (i >= (parsed.command_boundaries.size == 0 ? 0 : parsed.command_boundary_indexes[0]))
+                    break;
+                if (token.value.has_prefix ("PROTON_USE_OPTISCALER=")
+                    && token.value != "PROTON_USE_OPTISCALER=0")
+                    throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
+                if (token.value.has_prefix ("PROTON_ADD_CONFIG=")) {
+                    foreach (var config in token.value.substring ("PROTON_ADD_CONFIG=".length).split (",")) {
+                        if (config == "optiscaler" || config.has_prefix ("optiscaler="))
+                            throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
+                    }
+                }
+                if (!token.value.has_prefix (assignment))
+                    continue;
+                if (override_index >= 0 || !token.raw.has_prefix (assignment) || offset < 0)
+                    throw new IOError.INVALID_DATA (_("The game's Wine DLL overrides are ambiguous."));
+                override_index = i;
+                override_offset = offset;
+            }
+            if (override_index < 0) {
+                var command = source;
+                if (parsed.command_boundaries.size == 0)
+                    command = source == "" ? "%command%" : "%command% " + source;
+                return assignment + dll + "=n,b " + command;
+            }
+
+            var word = parsed.tokens[override_index];
+            var value = word.value.substring (assignment.length);
+            var found = false;
+            foreach (var entry in value.split (";")) {
+                var parts = entry.split ("=", 2);
+                foreach (var name in parts[0].split (",")) {
+                    var stem = name.strip ().ascii_down ();
+                    if (stem.has_suffix (".dll"))
+                        stem = stem.substring (0, stem.length - 4);
+                    if (stem != dll && stem != "*" + dll && stem != "*")
+                        continue;
+                    if (found || stem != dll || parts.length != 2 || parts[1] != "n,b")
+                        throw new IOError.BUSY (_("The selected DLL conflicts with an existing Wine override."));
+                    found = true;
+                }
+            }
+            if (found)
+                return source;
+            var end = override_offset + word.raw.length;
+            return source.substring (0, end) + Shell.quote ((value == "" ? "" : ";") + dll + "=n,b")
+                + source.substring (end);
+        }
+
+        public string remove_optiscaler_override (string current, string before, string after, string dll) throws Error {
+            if (before == after || current == before)
+                return current;
+            if (current == after)
+                return before;
+
+            int ignored;
+            var before_word = wine_override_word (parser.parse (before), out ignored);
+            var after_word = wine_override_word (parser.parse (after), out ignored);
+            int offset;
+            var current_word = wine_override_word (parser.parse (current), out offset);
+            if (current_word == null)
+                return current;
+            if (after_word != null && current_word == after_word) {
+                var end = offset + current_word.length;
+                if (before_word == null && end < current.length && current[end] == ' ')
+                    end++;
+                return current.substring (0, offset) + (before_word ?? "") + current.substring (end);
+            }
+            if (prepare_optiscaler_override (current, dll) != current)
+                return current;
+            throw new IOError.BUSY (_("The OptiScaler Wine override was edited. Remove it from Steam launch options before uninstalling."));
+        }
+
+        static string? wine_override_word (LaunchCommandParseResult parsed, out int offset) throws Error {
+            offset = 0;
+            validate_optiscaler_source (parsed);
+            if (parsed.command_boundary_indexes.size == 0)
+                return null;
+            string? result = null;
+            var next = 0;
+            for (var i = 0; i < parsed.command_boundary_indexes[0]; i++) {
+                var token = parsed.tokens[i];
+                var start = parsed.original_input.index_of (token.raw, next);
+                next = start + token.raw.length;
+                if (!token.value.has_prefix ("WINEDLLOVERRIDES="))
+                    continue;
+                if (start < 0 || result != null)
+                    throw new IOError.INVALID_DATA (_("The game's Wine DLL overrides are ambiguous."));
+                result = token.raw;
+                offset = start;
+            }
+            return result;
+        }
+
+        static void validate_optiscaler_source (LaunchCommandParseResult parsed) throws Error {
+            if (parsed.diagnostics.size > 0 || parsed.original_input.contains ("\n") || parsed.original_input.contains ("\r"))
+                throw new IOError.INVALID_DATA (_("The game's launch options cannot be changed safely."));
+        }
+
         bool requires_context (LaunchCommandSelection[] selections) {
             foreach (var selection in selections) {
                 var metadata = catalog.lookup (selection.option_id);

@@ -89,6 +89,7 @@ src/return-code.vala
 src/services/bottles/bottles-library.vala
 src/services/faugus/faugus-backend.vala
 src/services/faugus/faugus-configuration-service.vala
+src/services/game-optiscaler.vala
 src/services/heroic/heroic-launch-service.vala
 src/services/heroic/heroic-library.vala
 src/services/installation/archive-workflow-support.vala
@@ -105,6 +106,7 @@ src/services/installation/tinker-game-migration.vala
 src/services/installation/tinker-game-workflow.vala
 src/services/lutris/lutris-backend.vala
 src/services/lutris/lutris-configuration-service.vala
+src/services/lutris/lutris-optiscaler.vala
 src/services/migrations/imigration.vala
 src/services/migrations/manager.vala
 src/services/migrations/versions/v0.6.0.vala
@@ -115,6 +117,7 @@ src/services/steam/steam-configuration-service.vala
 src/services/steam/steam-game-launch-service.vala
 src/services/steam/steam-key-repair.vala
 src/services/steam/steam-lifecycle.vala
+src/services/steam/steam-optiscaler.vala
 src/services/steam/steam-restart-backend.vala
 src/services/steam/steam-restart-manager.vala
 src/services/steam/steam-restart-orchestrator.vala

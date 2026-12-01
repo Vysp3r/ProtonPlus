@@ -24,6 +24,17 @@ namespace ProtonPlus.Models.Games {
         public override bool can_edit_compatibility_tool { get { return Services.LutrisConfigurationService.can_edit (record); } }
         public override string? compatibility_edit_error { get { return edit_error; } }
 
+        internal string configured_executable { get { return record.executable; } }
+
+        public Services.GameOptiScaler optiscaler_service () {
+            return new Services.LutrisOptiScaler (this, record, configuration);
+        }
+
+        internal void refresh_optiscaler_record (Services.LutrisGameRecord expected, Services.LutrisGameRecord updated) {
+            if (record == expected)
+                record = updated;
+        }
+
         internal Lutris (Services.LutrisGameRecord record, Launchers.Lutris launcher,
             Services.LutrisConfigurationService configuration,
             Gee.List<CompatibilityTool>? choices, bool probe_failed) {

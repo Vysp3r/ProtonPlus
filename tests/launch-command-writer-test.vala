@@ -4,6 +4,7 @@ namespace AppTests.LaunchCommandWriterTest {
 
     public void register_tests () {
         Test.add_func ("/launch-command-writer/runtime-values", test_runtime_values);
+        Test.add_func ("/launch-command-writer/optiscaler-override", test_optiscaler_override);
         Test.add_func ("/launch-command-writer/corrected-flags-and-wrapper-order", test_corrected_flags_and_wrapper_order);
         Test.add_func ("/launch-command-writer/pristine-and-clear", test_pristine_and_clear);
         Test.add_func ("/launch-command-writer/quoted-source-survives-no-op", test_quoted_source_survives_no_op);
@@ -39,6 +40,40 @@ namespace AppTests.LaunchCommandWriterTest {
         Test.add_func ("/launch-command-writer/custom-wrapper-lifecycle", test_custom_wrapper_lifecycle);
         Test.add_func ("/launch-command-writer/custom-wrapper-preserves-backends", test_custom_wrapper_preserves_backends);
         Test.add_func ("/launch-command-writer/custom-wrapper-batch", test_custom_wrapper_batch);
+    }
+
+    private void test_optiscaler_override () {
+        var writer = new LaunchCommandWriter ();
+        try {
+            assert (writer.prepare_optiscaler_override ("--flag --flag", "dxgi")
+                == "WINEDLLOVERRIDES=dxgi=n,b %command% --flag --flag");
+            var before = "KEEP=\"two words\"  WINEDLLOVERRIDES=\"wined3d=b\" %command% --old --old";
+            var after = writer.prepare_optiscaler_override (before, "dxgi");
+            assert (after == before.replace ("\"wined3d=b\"", "\"wined3d=b\"';dxgi=n,b'"));
+            assert (writer.prepare_optiscaler_override (after, "dxgi") == after);
+            assert (writer.remove_optiscaler_override (after, before, after, "dxgi") == before);
+            assert (writer.remove_optiscaler_override (after + " --new", before, after, "dxgi") == before + " --new");
+            var new_override = writer.prepare_optiscaler_override ("%command%", "dxgi");
+            assert (writer.remove_optiscaler_override (new_override + " --new", "%command%", new_override, "dxgi")
+                == "%command% --new");
+        } catch (Error error) {
+            Test.message (error.message);
+            assert_not_reached ();
+        }
+        foreach (var conflict in new string[] {
+            "WINEDLLOVERRIDES='dxgi=b' %command%",
+            "WINEDLLOVERRIDES='dxgi=n,b' WINEDLLOVERRIDES='dxgi=b' %command%",
+            "PROTON_USE_OPTISCALER=1 %command%",
+            "PROTON_ADD_CONFIG='wow64,optiscaler=v0.9.5' %command%",
+            "echo nope && %command%"
+        }) {
+            try {
+                writer.prepare_optiscaler_override (conflict, "dxgi");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.BUSY || error is IOError.INVALID_DATA);
+            }
+        }
     }
 
     private LaunchCommandWriteResult write (string source, LaunchCommandSelection[] selections,

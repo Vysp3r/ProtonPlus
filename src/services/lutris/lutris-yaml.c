@@ -271,21 +271,21 @@ static void append_quoted(GString *output, const char *value)
     g_string_append_c(output, '"');
 }
 
-/* Settings edited as NAME=value lines require a plain map of scalar strings. */
-char *lutris_yaml_get_environment(LutrisYaml *yaml)
+/* The settings editor can address plain maps of scalar strings. */
+char *lutris_yaml_get_mapping(LutrisYaml *yaml, const char *section, const char *setting)
 {
-    guint system_key = lookup(yaml, 2, "system");
-    if (!section_editable(yaml, system_key))
+    guint section_key = lookup(yaml, 2, section);
+    if (!section_editable(yaml, section_key))
         return NULL;
-    guint env = system_key ? lookup(yaml, system_key + 1, "env") : 0;
-    if (!env)
+    guint item = section_key ? lookup(yaml, section_key + 1, setting) : 0;
+    if (!item)
         return g_strdup("{}");
-    if (at(yaml, env)->event.data.scalar.anchor || !addressable_mapping(yaml, env + 1) ||
-        at(yaml, env + 1)->event.data.mapping_start.anchor)
+    if (at(yaml, item)->event.data.scalar.anchor || !addressable_mapping(yaml, item + 1) ||
+        at(yaml, item + 1)->event.data.mapping_start.anchor)
         return NULL;
 
     GString *output = g_string_new("{");
-    for (guint i = env + 2; i < at(yaml, env + 1)->next - 1; i += 2) {
+    for (guint i = item + 2; i < at(yaml, item + 1)->next - 1; i += 2) {
         yaml_event_t *key = &at(yaml, i)->event;
         yaml_event_t *value = &at(yaml, i + 1)->event;
         if (value->type != YAML_SCALAR_EVENT || key->data.scalar.anchor || value->data.scalar.anchor ||
@@ -298,7 +298,7 @@ char *lutris_yaml_get_environment(LutrisYaml *yaml)
             (value->data.scalar.plain_implicit &&
                 (!*text || !g_ascii_strcasecmp(text, "null") || !strcmp(text, "~"))))
             return g_string_free(output, TRUE);
-        if (i > env + 2)
+        if (i > item + 2)
             g_string_append_c(output, ',');
         append_quoted(output, name);
         g_string_append_c(output, ':');
@@ -306,6 +306,11 @@ char *lutris_yaml_get_environment(LutrisYaml *yaml)
     }
     g_string_append_c(output, '}');
     return g_string_free(output, FALSE);
+}
+
+char *lutris_yaml_get_environment(LutrisYaml *yaml)
+{
+    return lutris_yaml_get_mapping(yaml, "system", "env");
 }
 
 static yaml_event_t *value_end(LutrisYaml *yaml, guint index)
@@ -546,10 +551,15 @@ char *lutris_yaml_set_setting(LutrisYaml *yaml, const char *section, const char 
     return updated;
 }
 
-char *lutris_yaml_set_environment(LutrisYaml *yaml, const char *mapping_json)
+char *lutris_yaml_set_mapping(LutrisYaml *yaml, const char *section, const char *setting, const char *mapping_json)
 {
-    g_autofree char *existing = lutris_yaml_get_environment(yaml);
+    g_autofree char *existing = lutris_yaml_get_mapping(yaml, section, setting);
     if (!existing)
         return NULL;
-    return set_node(yaml, "system", "env", mapping_json);
+    return set_node(yaml, section, setting, mapping_json);
+}
+
+char *lutris_yaml_set_environment(LutrisYaml *yaml, const char *mapping_json)
+{
+    return lutris_yaml_set_mapping(yaml, "system", "env", mapping_json);
 }

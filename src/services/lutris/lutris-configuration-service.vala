@@ -103,6 +103,7 @@ namespace ProtonPlus.Services {
         public int64 installed_at;
         public string config_path = "";
         public string game_directory = "";
+        public string executable = "";
         public string prefix = "";
         public string accessible_prefix = "";
         public string? custom_path;
@@ -461,6 +462,7 @@ namespace ProtonPlus.Services {
                 exe = Path.build_filename (record.game_directory, exe);
             if (record.game_directory == "" && Path.is_absolute (exe))
                 record.game_directory = accessible_directory (Path.get_dirname (exe));
+            record.executable = exe;
             if (record.runner == "wine") {
                 record.arch = yaml?.get ("game", "arch") ?? defaults?.get_setting ("game", "arch") ?? "";
                 var configured_prefix = yaml?.get ("game", "prefix") ?? defaults?.get_setting ("game", "prefix");
@@ -874,18 +876,186 @@ namespace ProtonPlus.Services {
                 record.config.writable && record.config.yaml.setting_editable ("wine", "version");
         }
 
+        internal OptiScalerSettings preview_optiscaler_settings (LutrisGameRecord expected, string dll) throws Error {
+            return prepare_optiscaler_settings (revalidate_optiscaler (expected), dll);
+        }
+
+        internal string read_optiscaler_settings (LutrisGameRecord expected) throws Error {
+            require_closed ();
+            return optiscaler_mapping (revalidate_optiscaler (expected).config.yaml);
+        }
+
+        private LutrisGameRecord revalidate_optiscaler (LutrisGameRecord expected) throws Error {
+            var current = revalidate (expected, false);
+            if (current.game_directory != expected.game_directory || current.executable != expected.executable ||
+                current.prefix != expected.prefix)
+                throw new IOError.WRONG_ETAG (_("The Lutris game paths changed. Reload the Games list and try again."));
+            return current;
+        }
+
+        private OptiScalerSettings prepare_optiscaler_settings (LutrisGameRecord current, string dll) throws Error {
+            if (current.arch == "win32")
+                throw new IOError.NOT_SUPPORTED (_("OptiScaler requires a 64-bit Windows game."));
+            var before = optiscaler_mapping (current.config.yaml);
+            if (current.config_error != null)
+                throw new IOError.INVALID_DATA (current.config_error);
+            check_optiscaler_environment (current);
+            var inherited = current.wine_defaults == null ? "" : optiscaler_mapping (current.wine_defaults.yaml);
+            // Lutris cascades the whole wine.overrides mapping. Seed an absent
+            // game mapping with the runner's values so they stay effective.
+            var overrides = parse_override_mapping (before == "" ? inherited : before);
+            var existing = find_optiscaler_override (overrides, dll);
+            var summary = _("Lutris DLL override %s").printf (dll + "=n,b");
+            if (existing != null) {
+                if (existing != dll || overrides.get_string_member (existing) != "n,b")
+                    throw new IOError.BUSY (_("The selected DLL conflicts with an existing Lutris override."));
+                return new OptiScalerSettings (before, before, summary);
+            }
+            overrides.set_string_member (dll, "n,b");
+            return new OptiScalerSettings (before, serialize_override_mapping (overrides), summary);
+        }
+
+        private void check_optiscaler_environment (LutrisGameRecord current) throws Error {
+            LutrisGameConfig? system = null;
+            try {
+                system = new LutrisGameConfig (Path.build_filename (resolve_paths ().config, "system.yml"));
+            } catch (IOError.NOT_FOUND error) {
+                // An absent system file supplies no user environment variables.
+            }
+            var effective = new Gee.HashMap<string, string> ();
+            foreach (var config in new LutrisGameConfig?[] { system, current.wine_defaults, current.config }) {
+                if (config == null)
+                    continue;
+                var env = read_environment_mapping (config.yaml);
+                if (env == null)
+                    throw new IOError.INVALID_DATA (_("The Lutris environment variables could not be read."));
+                foreach (var key in env.get_members ())
+                    effective[key] = env.get_string_member (key);
+            }
+            if (effective.has_key ("WINEDLLOVERRIDES"))
+                throw new IOError.BUSY (_("Remove WINEDLLOVERRIDES from the Lutris environment settings before installing OptiScaler."));
+            var runner_flag = effective["PROTON_USE_OPTISCALER"];
+            if (runner_flag != null && runner_flag != "" && runner_flag != "0")
+                throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
+            foreach (var config in (effective["PROTON_ADD_CONFIG"] ?? "").split (",")) {
+                if (config == "optiscaler" || config.has_prefix ("optiscaler="))
+                    throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
+            }
+        }
+
+        internal LutrisGameRecord? write_optiscaler_settings (LutrisGameRecord expected, string dll, bool installing,
+            string before, string after) throws Error {
+            var lock_fd = lock_game_configuration (expected.config_path);
+            try {
+                require_closed ();
+                var current = revalidate_optiscaler (expected);
+                if (optiscaler_mapping (current.config.yaml) != before ||
+                    (installing && prepare_optiscaler_settings (current, dll).after != after))
+                    throw new IOError.WRONG_ETAG (_("The Lutris DLL overrides changed. Review them and try again."));
+                if (before == after)
+                    return current;
+                var updated = current.config.yaml.set_mapping ("wine", "overrides", after == "" ? null : after);
+                var yaml = updated == null ? null : LutrisYaml.parse (updated);
+                if (yaml == null || optiscaler_mapping (yaml) != after)
+                    throw new IOError.INVALID_DATA (_("The Lutris DLL overrides could not be saved."));
+                require_closed ();
+                File.new_for_path (current.config_path).replace_contents ((!) updated.data, current.config.etag,
+                    false, FileCreateFlags.NONE, null);
+                try {
+                    return revalidate_optiscaler (expected);
+                } catch (Error error) {
+                    // The write succeeded even if the library changed before the refresh.
+                    return null;
+                }
+            } finally {
+                Posix.close (lock_fd);
+            }
+        }
+
+        internal static string restore_optiscaler_settings (string current, string before, string after, string dll) throws Error {
+            if (before == after || current == before)
+                return current;
+            var installed = parse_override_mapping (after);
+            if (!installed.has_member (dll) || installed.get_string_member (dll) != "n,b")
+                throw new IOError.INVALID_DATA (_("The OptiScaler installation record is invalid."));
+            parse_override_mapping (before);
+            var overrides = parse_override_mapping (current);
+            if (current == after || (current != "" && overrides.equal (installed)))
+                return before;
+            var existing = find_optiscaler_override (overrides, dll);
+            if (existing == null)
+                return current;
+            if (existing != dll || overrides.get_string_member (existing) != "n,b")
+                throw new IOError.BUSY (_("The OptiScaler Lutris override was edited. Remove it before uninstalling."));
+            overrides.remove_member (dll);
+            return overrides.get_size () == 0 && before == "" ? "" : serialize_override_mapping (overrides);
+        }
+
+        private static string optiscaler_mapping (LutrisYaml yaml) throws Error {
+            var value = yaml.get_mapping ("wine", "overrides");
+            if (value == null)
+                throw new IOError.INVALID_DATA (_("The Lutris DLL overrides could not be read."));
+            return yaml.has_setting ("wine", "overrides") ? (!) value : "";
+        }
+
+        private static Json.Object parse_override_mapping (string value) throws Error {
+            var parser = new Json.Parser ();
+            parser.load_from_data (value == "" ? "{}" : value);
+            var root = parser.get_root ();
+            if (root == null || root.get_node_type () != Json.NodeType.OBJECT)
+                throw new IOError.INVALID_DATA (_("The Lutris DLL overrides could not be read."));
+            var object = root.get_object ();
+            foreach (var key in object.get_members ()) {
+                var entry = object.get_member (key);
+                if (entry.get_node_type () != Json.NodeType.VALUE || entry.get_value_type () != typeof (string))
+                    throw new IOError.INVALID_DATA (_("The Lutris DLL overrides could not be read."));
+            }
+            return object;
+        }
+
+        private static string serialize_override_mapping (Json.Object overrides) {
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (overrides);
+            var generator = new Json.Generator ();
+            generator.set_root (node);
+            return generator.to_data (null);
+        }
+
+        private static string? find_optiscaler_override (Json.Object overrides, string dll) throws Error {
+            string? found = null;
+            foreach (var key in overrides.get_members ()) {
+                foreach (var entry in key.split (",")) {
+                    var stem = Path.get_basename (entry.strip ().ascii_down ().replace ("\\", "/"));
+                    if (stem.has_suffix (".dll"))
+                        stem = stem.substring (0, stem.length - 4);
+                    if (stem != dll && stem != "*" + dll && stem != "*")
+                        continue;
+                    if (found != null)
+                        throw new IOError.INVALID_DATA (_("The Lutris DLL overrides are ambiguous."));
+                    found = key;
+                }
+            }
+            return found;
+        }
+
+        private static int lock_game_configuration (string path) throws Error {
+            var fd = Posix.open (Path.get_dirname (path), Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_DIRECTORY | Posix.O_NOFOLLOW);
+            if (fd < 0)
+                throw new IOError.PERMISSION_DENIED (_("The Lutris game configuration is read-only."));
+            if (flock (fd, 2 | 4) != 0) {
+                Posix.close (fd);
+                throw new IOError.BUSY (_("Another Lutris configuration change is in progress."));
+            }
+            return fd;
+        }
+
         internal void save_settings (LutrisGameRecord expected, bool change_runner, string? version,
             Gee.Map<string, string?>? runner_settings, Gee.Map<string, string?>? system_settings,
             Cancellable? cancellable, string? confirmed_conversion = null) throws Error {
             var current = revalidate (expected);
             // Lock the existing configuration directory across ProtonPlus processes.
-            var lock_fd = Posix.open (Path.get_dirname (current.config_path),
-                Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_DIRECTORY | Posix.O_NOFOLLOW);
-            if (lock_fd < 0)
-                throw new IOError.PERMISSION_DENIED (_("The Lutris game configuration is read-only."));
+            var lock_fd = lock_game_configuration (current.config_path);
             try {
-                if (flock (lock_fd, 2 | 4) != 0)
-                    throw new IOError.BUSY (_("Another Lutris configuration change is in progress."));
                 require_closed ();
                 var check_runner = change_runner || (runner_settings != null && !runner_settings.is_empty);
                 var candidates = check_runner ? runners_for (current) : null;

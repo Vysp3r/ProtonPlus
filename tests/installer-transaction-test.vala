@@ -158,7 +158,77 @@ namespace AppTests.InstallerTransactionTest {
         }
     }
 
+    private void test_optiscaler_collisions_and_owned_removal () {
+        string root = "";
+        try {
+            root = DirUtils.make_tmp ("protonplus-optiscaler-test-XXXXXX");
+            var payload = Path.build_filename (root, "payload");
+            var game = Path.build_filename (root, "game");
+            assert (DirUtils.create_with_parents (Path.build_filename (payload, "D3D12_Optiscaler"), 0700) == 0);
+            assert (DirUtils.create_with_parents (Path.build_filename (payload, "Licenses"), 0700) == 0);
+            assert (DirUtils.create_with_parents (Path.build_filename (game, "Licenses"), 0700) == 0);
+            foreach (var name in new string[] {
+                "OptiScaler.dll", "OptiScaler.ini", "fakenvapi.ini", "D3D12_Optiscaler/D3D12Core.dll",
+                "Licenses/DirectX_LICENSE.txt", "Licenses/FidelityFX_v1_LICENSE.md",
+                "Licenses/FidelityFX_v2_LICENSE.md", "Licenses/XeSS_LICENSE.txt",
+                "amd_fidelityfx_dx12.dll", "amd_fidelityfx_vk.dll", "amd_fidelityfx_framegeneration_dx12.dll",
+                "amd_fidelityfx_framegeneration_vk.dll", "amd_fidelityfx_upscaler_dx12.dll",
+                "amd_fidelityfx_upscaler_vk.dll", "dlssg_to_fsr3_amd_is_better.dll", "fakenvapi.dll",
+                "libxell.dll", "libxess.dll", "libxess_dx11.dll", "libxess_fg.dll"
+            })
+                FileUtils.set_contents (Path.build_filename (payload, name), name);
+            var receipt = new KeyFile ();
+            var receipt_path = Path.build_filename (game, ".protonplus-optiscaler");
+            var conflict = Path.build_filename (game, "DXGI.DLL");
+            FileUtils.set_contents (conflict, "existing mod");
+            try {
+                GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.EXISTS);
+            }
+            assert (!FileUtils.test (receipt_path, FileTest.EXISTS));
+            assert (FileUtils.unlink (conflict) == 0);
+            var user_file = Path.build_filename (game, "Licenses", "game-license.txt");
+            FileUtils.set_contents (user_file, "keep");
+            GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+            GameOptiScaler.promote_install (receipt, receipt_path, game, "dxgi");
+            var installed = Path.build_filename (game, "dxgi.dll");
+            var ini = Path.build_filename (game, "OptiScaler.ini");
+            assert (FileUtils.test (installed, FileTest.IS_REGULAR));
+            FileUtils.set_contents (ini, "edited");
+            GameOptiScaler.clean_install (receipt, receipt_path, game, "dxgi");
+            assert (!FileUtils.test (installed, FileTest.EXISTS));
+            assert (!FileUtils.test (Path.build_filename (game, "D3D12_Optiscaler"), FileTest.EXISTS));
+            assert (FileUtils.test (ini, FileTest.IS_REGULAR));
+            assert (FileUtils.test (user_file, FileTest.IS_REGULAR));
+
+            assert (FileUtils.unlink (receipt_path) == 0);
+            assert (FileUtils.unlink (ini) == 0);
+            receipt = new KeyFile ();
+            GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+            // Another writer created this file after staging. Even matching
+            // bytes do not make it ours if promotion never moved our copy.
+            FileUtils.set_contents (installed, "OptiScaler.dll");
+            try {
+                GameOptiScaler.promote_install (receipt, receipt_path, game, "dxgi");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.EXISTS);
+            }
+            GameOptiScaler.clean_install (receipt, receipt_path, game, "dxgi");
+            assert (FileUtils.test (installed, FileTest.IS_REGULAR));
+            assert (!FileUtils.test (ini, FileTest.EXISTS));
+            assert (FileUtils.test (user_file, FileTest.IS_REGULAR));
+        } catch (Error error) {
+            Test.message (error.message);
+            assert_not_reached ();
+        }
+        assert (delete_directory (root));
+    }
+
     public void register_tests () {
+        Test.add_func ("/installer-transaction/optiscaler-collisions-and-owned-removal", test_optiscaler_collisions_and_owned_removal);
         Test.add_func ("/installer-transaction/stages-promotes-cleans-and-writes-metadata", test_stages_promotes_and_writes_metadata);
         Test.add_func ("/installer-transaction/canceled-download-cleans-private-workspace", test_canceled_download_cleans_workspace);
         Test.add_func ("/installer-transaction/download-failure-retained-and-retried", test_download_failure_retained_and_retried);

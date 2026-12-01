@@ -991,7 +991,44 @@ namespace AppTests.SteamConfigurationServiceTest {
         reopened.stop ();
     }
 
+    private void test_optiscaler_configuration_requires_stopped_and_current_options () {
+        var root = temporary_root (); string config; string localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var target = launcher.get_steam_restart_target ();
+        var backend = new SessionFixture ();
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+        var desired = "WINEDLLOVERRIDES=dxgi=n,b %command% --flag";
+        set_running (backend, target);
+        try {
+            service.stopped_game_launch_options (target, localconfig, 42, "", desired);
+            assert_not_reached ();
+        } catch (Error error) {
+            assert (error is IOError.BUSY);
+        }
+        assert (read (localconfig) == LOCALCONFIG);
+        assert (manager.get_pending_changes ().size == 0);
+        backend.native_query = new NativeProcessQuery (true);
+        try {
+            service.stopped_game_launch_options (target, localconfig, 42, "", desired);
+            assert (service.stopped_game_launch_options (target, localconfig, 42) == desired);
+            try {
+                service.stopped_game_launch_options (target, localconfig, 42, "", "stale");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.BUSY);
+            }
+            service.stopped_game_launch_options (target, localconfig, 42, desired, "");
+            assert (read (localconfig) == LOCALCONFIG);
+        } catch (Error error) {
+            Test.message (error.message);
+            assert_not_reached ();
+        }
+    }
+
     public void register_tests () {
+        Test.add_func ("/steam-configuration/optiscaler-requires-stopped-and-current", test_optiscaler_configuration_requires_stopped_and_current_options);
         Test.add_func ("/steam-configuration/shared-lifecycle-preserves-pending-edits", test_shared_lifecycle_preserves_pending_edits);
         Test.add_func ("/steam-configuration/tinkergame-reassignment-preserves-launch-options", test_tinkergame_reassignment_preserves_launch_options);
         Test.add_func ("/steam-configuration/stopped-edit-replaces-pending", test_stopped_edit_replaces_pending_configuration);

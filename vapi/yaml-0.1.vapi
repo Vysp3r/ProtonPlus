@@ -11,6 +11,8 @@ namespace ProtonPlus.Services {
         public int get_toggle (string section, string setting);
         public bool toggle_editable (string section, string setting);
         public string? set_setting (string section, string setting, string? value, bool boolean = false);
+        public string? get_mapping (string section, string setting);
+        public string? set_mapping (string section, string setting, string? mapping_json);
         public string? get_environment ();
         public string? set_environment (string? mapping_json);
     }

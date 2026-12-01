@@ -97,6 +97,56 @@ namespace ProtonPlus.Services {
                     value, current != ABSENT, value != ""), content);
         }
 
+        // Game files and launch options are committed as one recoverable operation.
+        // A pending Steam edit would outlive that operation, so require a stopped
+        // session and an unchanged source at the final write boundary.
+        public string stopped_game_launch_options (SteamRestartTarget target, string localconfig_path,
+            uint appid, string? expected = null, string? replacement = null) throws Error {
+            string value = "";
+            manager.with_configuration_lock (() => {
+                value = stopped_game_launch_options_locked (target, localconfig_path, appid, expected, replacement);
+            });
+            return value;
+        }
+
+        private string stopped_game_launch_options_locked (SteamRestartTarget target, string localconfig_path,
+            uint appid, string? expected, string? replacement) throws Error {
+            var snapshot = sessions.inspect (target);
+            if (snapshot.state != SteamSessionState.STOPPED || snapshot.state_confidence != SteamEvidenceLevel.CONFIRMED)
+                throw new IOError.BUSY (_("Exit Steam completely and try again."));
+
+            var path = target.resolve_configuration_path (localconfig_path, SteamConfigurationFile.LOCALCONFIG);
+            if (path == null)
+                throw new IOError.NOT_FOUND (_("The Steam profile configuration is unavailable."));
+            var key = "%s#%u/LaunchOptions".printf (path, appid);
+            if (manager.get_pending_configuration_intent (target, key) != null)
+                throw new IOError.BUSY (_("Apply the pending Steam launch-options change before managing OptiScaler."));
+
+            Posix.Stat info;
+            if (Posix.lstat (path, out info) != 0 || !Posix.S_ISREG (info.st_mode))
+                throw new IOError.NOT_FOUND (_("The Steam profile configuration is unavailable."));
+            var file = File.new_for_path (path);
+            uint8[] bytes;
+            string? etag;
+            file.load_contents (null, out bytes, out etag);
+            var content = (string) bytes;
+            if (content.length != bytes.length)
+                throw new IOError.INVALID_DATA (_("The Steam profile configuration could not be read."));
+            var current = launch_value (content, appid);
+            if (current == null)
+                throw new IOError.INVALID_DATA (_("The Steam profile configuration could not be read."));
+            var value = current == ABSENT ? "" : (!) current;
+            if (expected != null && value != expected)
+                throw new IOError.BUSY (_("The game's Steam launch options changed. Review them and try again."));
+            if (replacement != null && replacement != value) {
+                var modified = mutate_launch (content, appid, (!) replacement, replacement != "");
+                if (modified == null || etag == null)
+                    throw new IOError.FAILED (_("The Steam launch options could not be saved."));
+                file.replace_contents ((!) modified.data, etag, false, FileCreateFlags.NONE, null);
+            }
+            return value;
+        }
+
         public bool protonplus_shortcut_is_effectively_installed (SteamProfile profile) {
             var target = profile.launcher.get_steam_restart_target ();
             if (target != null) {

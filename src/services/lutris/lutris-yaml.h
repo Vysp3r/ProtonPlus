@@ -15,3 +15,5 @@ gboolean lutris_yaml_setting_editable(LutrisYaml *yaml, const char *section, con
 char *lutris_yaml_set_setting(LutrisYaml *yaml, const char *section, const char *setting, const char *value, gboolean boolean);
 char *lutris_yaml_get_environment(LutrisYaml *yaml);
 char *lutris_yaml_set_environment(LutrisYaml *yaml, const char *mapping_json);
+char *lutris_yaml_get_mapping(LutrisYaml *yaml, const char *section, const char *setting);
+char *lutris_yaml_set_mapping(LutrisYaml *yaml, const char *section, const char *setting, const char *mapping_json);
