@@ -241,6 +241,15 @@ namespace AppTests.TinkerGameTest {
             assert (tool.is_installed () && legacy.is_installed ());
             assert (job.get_usage_identifier () == "Proton-tg");
             assert (recorder.receipts.size == 1);
+            if (scenario == 0) {
+                var misc = Path.build_filename (job.install_location, "misc");
+                assert (FileUtils.test (Path.build_filename (misc, "tg-one.css"), FileTest.IS_REGULAR));
+                assert (FileUtils.test (Path.build_filename (misc, "tg-one-main.css"), FileTest.IS_REGULAR));
+                assert (!FileUtils.test (Path.build_filename (misc, "tg-tabs.css"), FileTest.EXISTS));
+                // The same-release check validates the runtime and both generated manifests.
+                assert ((yield job.update ()) == ReturnCode.NOTHING_TO_UPDATE);
+                assert (recorder.receipts.size == 1);
+            }
             if (scenario == 21 || scenario == 22) {
                 var replacement = new FixtureJob (tool, archive, "fixture-2");
                 source.latest_release = replacement.release;
