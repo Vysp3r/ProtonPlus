@@ -15,7 +15,7 @@ msgid ""
 msgstr ""
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-11-30 06:51+0000\n"
+"PO-Revision-Date: 2026-12-01 17:04+0000\n"
 "Last-Translator: Cirnos <cirnos@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Portuguese <https://hosted.weblate.org/projects/protonplus/"
 "protonplus/pt/>\n"
@@ -92,17 +92,16 @@ msgstr "Aviso"
 
 #: src/cli/cli.vala:323
 msgid "Select a Steam launcher for this repair.\n"
-msgstr ""
+msgstr "Selecione um inicializador Steam para este reparo.\n"
 
 #: src/cli/cli.vala:349
-#, fuzzy
 msgid "Steam compatibility key repair completed.\n"
-msgstr "Ferramenta de compatibilidade"
+msgstr "Reparo de chave de compatibilidade Steam concluído.\n"
 
 #: src/cli/cli.vala:352
-#, fuzzy, c-format
+#, c-format
 msgid "Steam compatibility key repair: %s\n"
-msgstr "Ferramenta de compatibilidade"
+msgstr "Reparo de chave de compatibilidade Steam: %s\n"
 
 #: src/cli/cli.vala:359
 msgid ""
