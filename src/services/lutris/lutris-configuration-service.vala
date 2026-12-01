@@ -633,21 +633,32 @@ namespace ProtonPlus.Services {
             if (key == LutrisGameOptions.GAMESCOPE_FLAGS) {
                 if (value.contains ("\n") || value.contains ("\r"))
                     return _("Gamescope flags must fit on one line.");
-                try {
-                    string[] arguments;
-                    Shell.parse_argv (value, out arguments);
-                } catch (ShellError.BAD_QUOTING error) {
-                    return _("Check the quotes and escapes in Gamescope flags.");
-                } catch (ShellError error) {
-                    // Whitespace is accepted as an empty argument list.
-                }
-                return null;
+                return gamescope_flags_have_balanced_quoting (value) ? null :
+                    _("Check the quotes and escapes in Gamescope flags.");
             }
             if (key == LutrisGameOptions.GAMESCOPE_FRAME_LIMIT)
                 return positive_gamescope_number (value) ? null : _("Enter a positive Gamescope frame limit in FPS.");
             var dimensions = value.down ().split ("x");
             return dimensions.length == 2 && positive_gamescope_number (dimensions[0]) &&
                 positive_gamescope_number (dimensions[1]) ? null : _("Enter a Gamescope resolution as width × height, for example 1920x1080.");
+        }
+
+        private static bool gamescope_flags_have_balanced_quoting (string flags) {
+            // Lutris uses Python's shlex.split with comments disabled.
+            char quote = '\0';
+            bool escaped = false;
+            for (var i = 0; i < flags.length; i++) {
+                var character = flags[i];
+                if (escaped)
+                    escaped = false;
+                else if (character == '\\' && quote != '\'')
+                    escaped = true;
+                else if (quote != '\0' && character == quote)
+                    quote = '\0';
+                else if (quote == '\0' && (character == '\'' || character == '"'))
+                    quote = character;
+            }
+            return quote == '\0' && !escaped;
         }
 
         private static bool positive_gamescope_number (string text) {

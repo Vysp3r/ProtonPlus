@@ -1,5 +1,6 @@
 using ProtonPlus;
 using ProtonPlus.Models;
+using ProtonPlus.Models.Providers;
 using ProtonPlus.Services;
 
 namespace AppTests.LutrisTest {
@@ -13,6 +14,7 @@ namespace AppTests.LutrisTest {
         public bool explicit_latest = true;
         public bool probe_failed;
         public string proton_path = "";
+        public string? installed_runner_root;
         public string[] arguments = {};
         public string? last_custom_path;
         public bool system_tools_checked_flatpak;
@@ -43,6 +45,16 @@ namespace AppTests.LutrisTest {
             if (custom_present && custom_path != null)
                 tools.add (new CompatibilityTool ("Custom test", "custom", custom_path,
                     CompatibilityToolRuntimeKind.WINE) { is_assignable = false });
+            if (installed_runner_root != null) {
+                var directory = Dir.open (installed_runner_root);
+                string? version;
+                while ((version = directory.read_name ()) != null) {
+                    var root = Path.build_filename (installed_runner_root, version);
+                    var path = Path.build_filename (root, "proton");
+                    if (FileUtils.test (path, FileTest.IS_REGULAR) && FileUtils.test (path, FileTest.IS_EXECUTABLE))
+                        tools.add (new CompatibilityTool (version, version, path, CompatibilityToolRuntimeKind.PROTON));
+                }
+            }
             return tools;
         }
 
@@ -692,11 +704,16 @@ namespace AppTests.LutrisTest {
             settings["gamescope_fps_limiter"] = "";
             settings["gamescope_flags"] = "--filter 'fsr";
             assert (!save_options (game, false, null, settings));
+            settings["gamescope_flags"] = "--filter fsr # \"";
+            assert (!save_options (game, false, null, settings));
+            settings["gamescope_flags"] = "--filter fsr \\";
+            assert (!save_options (game, false, null, settings));
             string persisted;
             FileUtils.get_contents (fixture.profile, out persisted);
             assert (persisted == original);
 
-            settings["gamescope_flags"] = "--filter 'fsr' --sharpness 5";
+            var flags = "--filter 'fsr' --sharpness 5 --example '#literal\\' --label \"quoted\\\"text\"";
+            settings["gamescope_flags"] = flags;
             assert (save_options (game, true, null, settings, "proton-test"));
             assert (choices (game) != null);
             assert (game.game_options.get_toggle ("gamescope") == "true");
@@ -705,7 +722,7 @@ namespace AppTests.LutrisTest {
             assert (game.game_options.get_gamescope_setting ("gamescope_game_res") == "1600x900");
             assert (game.game_options.get_gamescope_setting ("gamescope_output_res") == "1920x1080");
             assert (game.game_options.get_gamescope_setting ("gamescope_fps_limiter") == "");
-            assert (game.game_options.get_gamescope_setting ("gamescope_flags") == "--filter 'fsr' --sharpness 5");
+            assert (game.game_options.get_gamescope_setting ("gamescope_flags") == flags);
             FileUtils.get_contents (fixture.profile, out persisted);
             assert (persisted.contains ("terminal: true") && persisted.contains ("gamescope_force_grab_cursor: true"));
 
@@ -766,6 +783,91 @@ namespace AppTests.LutrisTest {
             FileUtils.set_contents (fixture.profile, "wine: {version: wine-test}\n");
             assert (!validate_repair (game, version));
         } finally {
+            fixture.close ();
+        }
+    }
+
+    private async void install_exact_runner () throws Error {
+        var fixture = new Fixture (false, true);
+        var server = new Soup.Server ("server-header", "ProtonPlus Test", null);
+        var previous_capabilities = Globals.CPU_CAPABILITIES;
+        var previous_cache = Globals.CACHE_PATH;
+        var installation = InstallationService.instance;
+        try {
+            var tag = "GE-Proton11-7";
+            var version = tag + "-aarch64";
+            var original = "wine: {version: %s}\n".printf (version);
+            fixture.add (7, "Game", "wine", "one");
+            FileUtils.set_contents (fixture.profile, original);
+            string encoded;
+            FileUtils.get_contents ("fixtures/archives/lutris-ge-proton-aarch64.tar.gz.base64", out encoded);
+            var archive = Base64.decode (encoded);
+            server.listen_local (0, Soup.ServerListenOptions.IPV4_ONLY);
+            var base_url = server.get_uris ().data.to_string ();
+            var response = """{"tag_name":"%s","assets":[
+                {"name":"%s-x86_64.tar.gz","browser_download_url":"%sx86.tar.gz"},
+                {"name":"%s-aarch64.tar.gz","browser_download_url":"%sarm.tar.gz","size":%d}
+            ]}""".printf (tag, tag, base_url, tag, base_url, archive.length);
+            var tag_requests = 0;
+            var arm_requests = 0;
+            server.add_handler ("/releases/tags/" + tag, (server, message, path, query) => {
+                tag_requests++;
+                message.set_status (Soup.Status.OK, null);
+                message.set_response ("application/json", Soup.MemoryUse.COPY, response.data);
+            });
+            server.add_handler ("/arm.tar.gz", (server, message, path, query) => {
+                arm_requests++;
+                message.set_status (Soup.Status.OK, null);
+                message.set_response ("application/gzip", Soup.MemoryUse.COPY, archive);
+            });
+
+            var built_in = new ProviderRegistry ().get_by_id ("proton-ge");
+            var definition = new ProviderDefinition (new ProviderConfig () {
+                category = built_in.category, source_type = built_in.source_type,
+                provider_id = built_in.provider_id, title = built_in.title,
+                endpoint = base_url + "releases", repository_url = built_in.repository_url,
+                variants = built_in.get_fallback_variants (),
+                install_layouts = built_in.get_install_layouts ()
+            });
+            var launcher = new Launchers.Lutris (Launcher.InstallationTypes.SYSTEM, fixture.service);
+            var launchers = new Gee.LinkedList<Launcher> ();
+            launchers.add (launcher);
+            assert (yield Launcher.initialize_launchers (launchers, new ProviderRegistry ({ definition })));
+            var runner_root = Path.build_filename (fixture.home, "custom runners", "wine");
+            fixture.backend.installed_runner_root = runner_root;
+            Globals.CPU_CAPABILITIES = new CpuCapabilities (CpuArchitecture.X86_64, X86_64Level.BASELINE);
+            Globals.CACHE_PATH = Path.build_filename (fixture.home, "cache");
+            assert (DirUtils.create (Globals.CACHE_PATH, 0700) == 0);
+            installation.configure_compatibility_process_guard (new CompatibilityProcessGuard (new EmptyProcessBackend ()));
+            assert (yield launcher.load_profile_library ());
+            var game = (Games.Lutris) launcher.games.nth_data (0);
+            var available_runners = yield game.load_game_tool_choices ();
+            assert (available_runners != null);
+            assert (game.repairable_runner == version);
+            var destination = Path.build_filename (runner_root, version);
+            try {
+                yield game.repair_runner (version, new Cancellable ());
+                assert_not_reached ();
+            } catch (IOError.NOT_SUPPORTED error) {
+                assert (!FileUtils.test (destination, FileTest.EXISTS));
+                assert (arm_requests == 0);
+            }
+
+            Globals.CPU_CAPABILITIES = new CpuCapabilities (CpuArchitecture.AARCH64, X86_64Level.UNKNOWN, Aarch64Level.V8_1);
+            yield game.repair_runner (version, new Cancellable ());
+            assert (tag_requests == 2 && arm_requests == 1);
+            assert (FileUtils.test (Path.build_filename (destination, "proton"), FileTest.IS_EXECUTABLE));
+            var metadata = Utils.Metadata.load (destination);
+            assert (metadata.provider_id == "proton-ge" && metadata.variant_id == "aarch64" && metadata.tag == tag);
+            assert (game.repairable_runner == null && game.compatibility_tool == version);
+            string persisted;
+            FileUtils.get_contents (fixture.profile, out persisted);
+            assert (persisted == original);
+        } finally {
+            server.disconnect ();
+            installation.configure_compatibility_process_guard (null);
+            Globals.CPU_CAPABILITIES = previous_capabilities;
+            Globals.CACHE_PATH = previous_cache;
             fixture.close ();
         }
     }
@@ -1089,6 +1191,18 @@ def get_wine_path_for_version(version):
             } catch (Error error) {
                 GLib.error ("%s", error.message);
             }
+        });
+        Test.add_func ("/lutris/runner-repair-install", () => {
+            var loop = new MainLoop ();
+            install_exact_runner.begin ((source, result) => {
+                try {
+                    install_exact_runner.end (result);
+                } catch (Error error) {
+                    GLib.error ("%s", error.message);
+                }
+                loop.quit ();
+            });
+            loop.run ();
         });
         Test.add_func ("/lutris/common-options", () => {
             try {

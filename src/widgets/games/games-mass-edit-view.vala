@@ -344,7 +344,6 @@ namespace ProtonPlus.Widgets.Games {
             var version = game?.repairable_runner;
             if (game == null || version == null || apply_request != null)
                 return;
-            var launcher = (Models.Launchers.Lutris) game.launcher;
             var item = items[0];
             var generation = load_generation;
             var request = new Cancellable ();
@@ -353,36 +352,17 @@ namespace ProtonPlus.Widgets.Games {
             lutris_repair_button.label = _("Installing…");
             refresh ();
             try {
-                var job = yield launcher.prepare_runner_repair (version, request);
-                request.set_error_if_cancelled ();
-                yield game.validate_runner_repair (version);
-                request.set_error_if_cancelled ();
-                var cancellation_handler = request.cancelled.connect (() => job.canceled = true);
-                var result = yield job.install ();
-                request.disconnect (cancellation_handler);
-                request.set_error_if_cancelled ();
-                if (result != ReturnCode.RUNNER_INSTALLED && result != ReturnCode.RUNNER_ALREADY_INSTALLED)
-                    throw new IOError.FAILED (job.error_message ?? get_return_code_message (result));
-                var choices = yield game.load_game_tool_choices ();
-                request.set_error_if_cancelled ();
-                if (generation != load_generation || get_root () == null)
+                yield game.repair_runner (version, request);
+                if (request.is_cancelled () || generation != load_generation || get_root () == null)
                     return;
                 item.refresh_tool_title ();
-                if (choices == null)
-                    throw new IOError.FAILED (game.compatibility_edit_error ?? _("Could not verify the installed Lutris runner."));
-                if (!game.runner_is_available (version)) {
-                    var message = launcher.installation_type == Models.Launcher.InstallationTypes.FLATPAK
-                        ? _("Lutris Flatpak could not use the installed runner. Check that its sandbox can access %s.")
-                        : _("Lutris could not use the runner installed at %s. Check the configured runner directory and umu.");
-                    throw new IOError.NOT_FOUND (message.printf (job.install_location));
-                }
-                if (!game.uses_runner (version))
-                    throw new IOError.WRONG_ETAG (_("The runner was installed. The game's assignment changed while the installation was in progress."));
                 back_requested ();
             } catch (Error error) {
-                if (!request.is_cancelled () && generation == load_generation && get_root () != null)
+                if (!request.is_cancelled () && generation == load_generation && get_root () != null) {
+                    item.refresh_tool_title ();
                     Window.present_dialog_for_controller (new Main.ErrorDialog (
                         _("Could Not Repair the Lutris Runner"), version, error.message), (Gtk.Window) get_root ());
+                }
             } finally {
                 apply_request = null;
                 content_box.sensitive = true;

@@ -229,6 +229,32 @@ namespace ProtonPlus.Models.Games {
             return saved;
         }
 
+        public async void repair_runner (string version, Cancellable request) throws Error {
+            var lutris = (Launchers.Lutris) launcher;
+            var job = yield lutris.prepare_runner_repair (version, request);
+            request.set_error_if_cancelled ();
+            yield validate_runner_repair (version);
+            request.set_error_if_cancelled ();
+            var cancellation_handler = request.cancelled.connect (() => job.canceled = true);
+            var result = yield job.install ();
+            request.disconnect (cancellation_handler);
+            request.set_error_if_cancelled ();
+            if (result != ReturnCode.RUNNER_INSTALLED && result != ReturnCode.RUNNER_ALREADY_INSTALLED)
+                throw new IOError.FAILED (job.error_message ?? get_return_code_message (result));
+            var loaded = yield load_game_tool_choices ();
+            request.set_error_if_cancelled ();
+            if (loaded == null)
+                throw new IOError.FAILED (compatibility_edit_error ?? _("Could not verify the installed Lutris runner."));
+            if (!runner_is_available (version)) {
+                var message = lutris.installation_type == Launcher.InstallationTypes.FLATPAK
+                    ? _("Lutris Flatpak could not use the installed runner. Check that its sandbox can access %s.")
+                    : _("Lutris could not use the runner installed at %s. Check the configured runner directory and umu.");
+                throw new IOError.NOT_FOUND (message.printf (job.install_location));
+            }
+            if (Services.LutrisConfigurationService.effective_runner (record, override_version, choices) != version)
+                throw new IOError.WRONG_ETAG (_("The runner was installed. The game's assignment changed while the installation was in progress."));
+        }
+
         public async void validate_runner_repair (string version) throws Error {
             Error? failure = null;
             var expected = record;
@@ -248,14 +274,10 @@ namespace ProtonPlus.Models.Games {
                 throw new IOError.WRONG_ETAG (_("The Lutris runner assignment or availability changed. Reopen the editor and try again."));
         }
 
-        internal bool runner_is_available (string version) {
+        private bool runner_is_available (string version) {
             var tool = Services.LutrisConfigurationService.find_runner (choices, version);
             return !probe_failed && tool != null && tool.runtime_kind == CompatibilityToolRuntimeKind.PROTON &&
                 Services.LutrisConfigurationService.runner_diagnostic (record, tool) == null;
-        }
-
-        internal bool uses_runner (string version) {
-            return Services.LutrisConfigurationService.effective_runner (record, override_version, choices) == version;
         }
 
         public override async Subprocess? launch_external () throws Error {
