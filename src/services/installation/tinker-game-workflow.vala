@@ -487,7 +487,6 @@ namespace ProtonPlus.Services {
                 "misc/sbstweaks/71340.conf",
                 "misc/sbstweaks/750920.conf",
                 "misc/steamworks-shared.txt",
-                "misc/tg-tabs.css",
                 "misc/tinkergame-steamdeck-control.vdf",
                 "misc/tinkergame-vr-patch",
                 "misc/tinkergame.desktop",
