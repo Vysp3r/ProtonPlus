@@ -338,8 +338,8 @@ namespace ProtonPlus.Widgets.Games {
         private void refresh_gamescope () {
             var enabled = gamescope_enabled ();
             gamescope.visible = system_toggles.has_key (LutrisGameOptions.GAMESCOPE);
-            var detected = (baseline.system_tools & LutrisSystemTools.GAMESCOPE) != 0;
-            gamescope.subtitle = detected ? (enabled ? _("On") : _("Off")) : system_tool_status (LutrisSystemTools.GAMESCOPE);
+            gamescope.subtitle = system_tool_available (LutrisSystemTools.GAMESCOPE)
+                ? (enabled ? _("On") : _("Off")) : system_tool_status (LutrisSystemTools.GAMESCOPE);
             if (gamescope_window_mode != null)
                 gamescope_window_mode.visible = enabled;
             foreach (var row in gamescope_entries.values)
@@ -372,10 +372,14 @@ namespace ProtonPlus.Widgets.Games {
             return edits;
         }
 
+        private bool system_tool_available (LutrisSystemTools tool) {
+            return Globals.DEV_MODE || (baseline.system_tools & tool) != 0;
+        }
+
         private string system_tool_status (LutrisSystemTools tool) {
-            if ((baseline.system_tools & LutrisSystemTools.CHECKED) == 0)
+            if (!system_tool_available (LutrisSystemTools.CHECKED))
                 return _("Availability could not be checked");
-            return (baseline.system_tools & tool) != 0 ? _("Available in this Lutris installation") :
+            return system_tool_available (tool) ? _("Available in this Lutris installation") :
                 _("Unavailable in this Lutris installation");
         }
 
@@ -451,7 +455,7 @@ namespace ProtonPlus.Widgets.Games {
             LaunchOptionCapability[] capabilities = {};
             if (proton)
                 capabilities += LaunchOptionCapability.PROTON;
-            if ((baseline.system_tools & LutrisSystemTools.MANGOHUD) != 0)
+            if (system_tool_available (LutrisSystemTools.MANGOHUD))
                 capabilities += LaunchOptionCapability.MANGOHUD;
             if (dxvk) {
                 capabilities += LaunchOptionCapability.DXVK;

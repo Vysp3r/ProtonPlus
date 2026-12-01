@@ -11,7 +11,8 @@ namespace ProtonPlus {
             }
         }
 
-        if (args.length > 1) {
+        var dev_mode = args.length == 2 && args[1] == "--dev";
+        if (args.length > 1 && !dev_mode) {
             var changes_tools = CLI.changes_installed_tools (args);
             Globals.load (changes_tools);
             Globals.setupLanguage ();
@@ -38,8 +39,8 @@ namespace ProtonPlus {
             return result;
         }
 
-        var application = new Widgets.Application ();
-        int status = application.run (args);
+        var application = new Widgets.Application (dev_mode);
+        int status = application.run (dev_mode ? args[0:1] : args);
         return status;
     }
 }

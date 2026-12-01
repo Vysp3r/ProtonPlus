@@ -31,6 +31,7 @@ namespace AppTests.SteamSessionTest {
         Test.add_func ("/steam-session/steamos-gaming-mode-detection", test_steamos_gaming_mode_detection);
         Test.add_func ("/steam-session/native-ambiguity-and-blocker-evidence", test_native_ambiguity_and_blockers);
         Test.add_func ("/steam-session/flatpak-exact-match-and-unavailable", test_flatpak_states);
+        Test.add_func ("/steam-session/flatpak-runtime-only-rows", test_flatpak_runtime_only_rows);
         Test.add_func ("/steam-session/generation-and-monitor-lifecycle", test_generation_and_monitor_lifecycle);
     }
 
@@ -252,6 +253,23 @@ namespace AppTests.SteamSessionTest {
         var unavailable = service.inspect (target);
         assert (unavailable.state == SteamSessionState.UNKNOWN);
         assert (unavailable.blockers[0].blocker == SteamSessionBlocker.UNKNOWN_PROCESS_STATE);
+    }
+
+    private void test_flatpak_runtime_only_rows () {
+        var backend = new FakeBackend ();
+        var service = new SteamSessionService (backend);
+        var target = SteamRestartTarget.for_flatpak ("/fixture/FlatpakSteam");
+        var runtime_row = "1000\t\t10\t11\torg.gnome.Platform\n";
+        var steam_row = "2000\tcom.valvesoftware.Steam\t20\t21\torg.freedesktop.Platform\n";
+        backend.flatpak_query = FlatpakProcessQuery.from_command_result (new ProtonPlus.Utils.CommandResult (
+            runtime_row + steam_row, "", 0));
+        assert (service.inspect (target).flatpak_instance_id == "2000");
+        backend.flatpak_query = FlatpakProcessQuery.from_command_result (new ProtonPlus.Utils.CommandResult (
+            runtime_row, "", 0));
+        assert (service.inspect (target).state == SteamSessionState.STOPPED);
+        backend.flatpak_query = FlatpakProcessQuery.from_command_result (new ProtonPlus.Utils.CommandResult (
+            "3000\t\t30\t31\n", "", 0));
+        assert (service.inspect (target).state == SteamSessionState.UNKNOWN);
     }
 
     private void test_generation_and_monitor_lifecycle () {

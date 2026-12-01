@@ -71,39 +71,48 @@ namespace ProtonPlus.Services {
             if (target == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
             if (game.is_non_steam) {
                 if (launcher.profile == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam profile.");
-                var path = Path.build_filename (launcher.profile.userdata_path, "config", "shortcuts.vdf");
-                if (!FileUtils.test (path, FileTest.IS_REGULAR)) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "shortcuts.vdf is missing.");
+                var path = resolve_shortcuts_path (target, launcher.profile);
+                if (path == null || !FileUtils.test (path, FileTest.IS_REGULAR)) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "shortcuts.vdf is missing.");
                 try {
                     var shortcuts = Utils.VDF.Shortcuts.load (path);
                     var current = shortcuts.get_launch_options (game.appid);
                     if (current == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Shortcut was not found.");
                     return submit (target, SteamChangeKind.NON_STEAM_GAME_LAUNCH_OPTIONS_CHANGED,
-                        "%s#shortcut/%u/LaunchOptions".printf (Filename.canonicalize (path, null), game.appid),
+                        "%s#shortcut/%u/LaunchOptions".printf (path, game.appid),
                         new SteamConfigurationIntent (SteamConfigurationFile.SHORTCUTS, SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS,
-                            Filename.canonicalize (path, null), game.appid.to_string (), current,
+                            path, game.appid.to_string (), current,
                             value.replace ("\"", "\\\"")), "");
                 } catch (Error e) { return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "shortcuts.vdf could not be parsed."); }
             }
-            if (!FileUtils.test (localconfig_path, FileTest.IS_REGULAR))
+            var localconfig = target.resolve_configuration_path (localconfig_path, SteamConfigurationFile.LOCALCONFIG);
+            if (localconfig == null || !FileUtils.test (localconfig, FileTest.IS_REGULAR))
                 return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "localconfig.vdf is missing.");
-            var content = Utils.Filesystem.get_file_content (localconfig_path);
+            var content = Utils.Filesystem.get_file_content (localconfig);
             var current = launch_value (content, game.appid);
             if (current == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Malformed localconfig.vdf.");
             return submit (target, SteamChangeKind.STEAM_GAME_LAUNCH_OPTIONS_CHANGED,
-                "%s#%s/LaunchOptions".printf (Filename.canonicalize (localconfig_path, null), game.appid.to_string ()),
+                "%s#%u/LaunchOptions".printf (localconfig, game.appid),
                 new SteamConfigurationIntent (SteamConfigurationFile.LOCALCONFIG, SteamConfigurationOperation.LAUNCH_OPTIONS,
-                    Filename.canonicalize (localconfig_path, null), game.appid.to_string (), current == ABSENT ? "" : (!) current,
+                    localconfig, game.appid.to_string (), current == ABSENT ? "" : (!) current,
                     value, current != ABSENT, value != ""), content);
         }
 
         public bool protonplus_shortcut_is_effectively_installed (SteamProfile profile) {
             var target = profile.launcher.get_steam_restart_target ();
-            if (target == null) return profile.shortcuts != null && ((!) profile.shortcuts).get_installed_status ();
-            var path = Filename.canonicalize (Path.build_filename (profile.userdata_path, "config", "shortcuts.vdf"), null);
-            var intent = manager.get_pending_configuration_intent (target, "%s#ProtonPlus".printf (path));
-            if (intent != null)
-                return ((!) intent).desired_present;
+            if (target != null) {
+                var path = resolve_shortcuts_path (target, profile);
+                if (path != null) {
+                    var intent = manager.get_pending_configuration_intent (target, "%s#ProtonPlus".printf (path));
+                    if (intent != null)
+                        return intent.desired_present;
+                }
+            }
             return profile.shortcuts != null && ((!) profile.shortcuts).get_installed_status ();
+        }
+
+        private string? resolve_shortcuts_path (SteamRestartTarget target, SteamProfile profile) {
+            return target.resolve_configuration_path (
+                Path.build_filename (profile.userdata_path, "config", "shortcuts.vdf"), SteamConfigurationFile.SHORTCUTS);
         }
 
         /* Loading Steam data must never write Steam-owned files.  These
@@ -133,8 +142,8 @@ namespace ProtonPlus.Services {
         public void overlay_profile_effective_state (SteamProfile profile) {
             var target = profile.launcher.get_steam_restart_target ();
             if (target == null || profile.launch_options_hashtable == null) return;
-            var localconfig = Filename.canonicalize (profile.localconfig_path, null);
-            var shortcuts = Filename.canonicalize (Path.build_filename (profile.userdata_path, "config", "shortcuts.vdf"), null);
+            var localconfig = target.resolve_configuration_path (profile.localconfig_path, SteamConfigurationFile.LOCALCONFIG);
+            var shortcuts = resolve_shortcuts_path (target, profile);
             foreach (var record in manager.get_pending_changes_for_target (target)) {
                 var intent = record.receipt.configuration_intent;
                 if (intent == null) continue;
@@ -171,7 +180,9 @@ namespace ProtonPlus.Services {
         private SteamConfigurationMutation change_protonplus_shortcut (SteamProfile profile, bool desired_present) {
             var target = profile.launcher.get_steam_restart_target ();
             if (target == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
-            var path = Filename.canonicalize (Path.build_filename (profile.userdata_path, "config", "shortcuts.vdf"), null);
+            var path = resolve_shortcuts_path (target, profile);
+            if (path == null)
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Unable to change ProtonPlus shortcut.");
             Utils.VDF.Shortcuts shortcuts;
             try {
                 shortcuts = load_shortcuts_or_empty (path);
@@ -217,17 +228,18 @@ namespace ProtonPlus.Services {
             SteamChangeKind kind) {
             var target = steam.get_steam_restart_target ();
             if (target == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
-            var path = Path.build_filename (steam.directory, "config", "config.vdf");
-            if (!FileUtils.test (path, FileTest.IS_REGULAR))
+            var path = target.resolve_configuration_path (
+                Path.build_filename (steam.directory, "config", "config.vdf"), SteamConfigurationFile.CONFIG);
+            if (path == null || !FileUtils.test (path, FileTest.IS_REGULAR))
                 return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "config.vdf is missing.");
             var content = Utils.Filesystem.get_file_content (path);
             var current = compatibility_value (content, appid);
             if (current == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Malformed config.vdf.");
             var desired_absent = appid != 0 && value == "Default";
             var desired = desired_absent ? "" : value;
-            return submit (target, kind, "%s#CompatToolMapping/%u".printf (Filename.canonicalize (path, null), appid),
+            return submit (target, kind, "%s#CompatToolMapping/%u".printf (path, appid),
                 new SteamConfigurationIntent (SteamConfigurationFile.CONFIG, SteamConfigurationOperation.COMPATIBILITY_MAPPING,
-                    Filename.canonicalize (path, null), appid.to_string (), current == ABSENT ? "" : (!) current, desired,
+                    path, appid.to_string (), current == ABSENT ? "" : (!) current, desired,
                     current != ABSENT, !desired_absent), content);
         }
 

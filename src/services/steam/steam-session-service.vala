@@ -191,6 +191,32 @@ namespace ProtonPlus.Services {
             this.processes = processes ?? new Gee.ArrayList<FlatpakProcessRecord> ();
             this.diagnostic = diagnostic;
         }
+
+        public static FlatpakProcessQuery from_command_result (Utils.CommandResult result) {
+            if (result.exit_status != 0)
+                return new FlatpakProcessQuery (false, null, "flatpak ps is unavailable (%d).".printf (result.exit_status));
+            var processes = new Gee.ArrayList<FlatpakProcessRecord> ();
+            foreach (var line in result.stdout.split ("\n")) {
+                if (line.strip () == "")
+                    continue;
+                var fields = line.split ("\t");
+                var wrapper_pid = 0;
+                var child_pid = 0;
+                if (fields.length < 4 || fields.length > 5 || fields[0] == ""
+                    || !int.try_parse (fields[2], out wrapper_pid)
+                    || !int.try_parse (fields[3], out child_pid))
+                    return new FlatpakProcessQuery (false, processes, "flatpak ps returned incomplete process metadata.");
+
+                // Runtime-only sandboxes have a runtime ID and no application ID.
+                if (fields[1] == "") {
+                    if (fields.length == 5 && fields[4] != "")
+                        continue;
+                    return new FlatpakProcessQuery (false, processes, "flatpak ps returned a sandbox with no application or runtime ID.");
+                }
+                processes.add (new FlatpakProcessRecord (fields[0], fields[1], wrapper_pid, child_pid));
+            }
+            return new FlatpakProcessQuery (true, processes);
+        }
     }
 
     public class SteamDesktopEntry : Object {
@@ -284,25 +310,8 @@ namespace ProtonPlus.Services {
         }
 
         public FlatpakProcessQuery query_flatpak_processes () {
-            var result = Utils.System.run_command_sync_result ("flatpak ps --columns=instance,application,pid,child-pid");
-            if (result.exit_status != 0)
-                return new FlatpakProcessQuery (false, null, "flatpak ps is unavailable (%d).".printf (result.exit_status));
-            var processes = new Gee.ArrayList<FlatpakProcessRecord> ();
-            foreach (var line in result.stdout.split ("\n")) {
-                var stripped = line.strip ();
-                if (stripped == "")
-                    continue;
-                var fields = stripped.split ("\t");
-                int wrapper_pid = 0;
-                int child_pid = 0;
-                if (fields.length != 4 || fields[0] == "" || fields[1] == ""
-                    || !int.try_parse (fields[2], out wrapper_pid)
-                    || !int.try_parse (fields[3], out child_pid)) {
-                    return new FlatpakProcessQuery (false, processes, "flatpak ps returned incomplete process metadata.");
-                }
-                processes.add (new FlatpakProcessRecord (fields[0], fields[1], wrapper_pid, child_pid));
-            }
-            return new FlatpakProcessQuery (true, processes);
+            return FlatpakProcessQuery.from_command_result (Utils.System.run_command_sync_result (
+                "flatpak ps --columns=instance,application,pid,child-pid,runtime"));
         }
 
         public SteamDesktopEntry? find_desktop_entry (string? id) {

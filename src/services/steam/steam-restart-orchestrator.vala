@@ -71,20 +71,32 @@ namespace ProtonPlus.Services {
             var preflight = observe (target);
             var steamos_handoff = preflight.session_mode == SteamSessionMode.STEAMOS_GAMING_MODE;
             var preflight_reason = reject_preflight (target, preflight, steamos_handoff);
-            if (preflight_reason != SteamRestartFailureReason.NONE)
-                return fail (target, preflight_reason, shutdown_sent, stopped, launch_sent, started, "Restart preflight rejected the current Steam observation.");
+            if (preflight_reason != SteamRestartFailureReason.NONE) {
+                var detail = "Restart preflight rejected the current Steam observation (%s). %s".printf (
+                    preflight_reason.to_string (), string.joinv (" ", preflight.diagnostics.to_array ()));
+                return fail (target, preflight_reason, shutdown_sent, stopped, launch_sent, started, detail);
+            }
             if (steamos_handoff)
                 return yield request_steamos_handoff (target, preflight, cancellable);
             var original_identity = identity (target, preflight) ?? pending_identity (target);
 
-            /* Resolve a policy-approved relaunch capability before we ask a
-             * running client to exit.  Dispatch validates it again. */
-            if (!has_relaunch_strategy (target))
+            /* Check that relaunch is available before asking Steam to exit. */
+            var use_host_flatpak = target.installation_kind == SteamInstallationKind.FLATPAK && ProtonPlus.Globals.IS_FLATPAK;
+            var relaunch_available = use_host_flatpak
+                ? target.flatpak_application_id == SteamRestartTarget.FLATPAK_APPLICATION_ID
+                    && (yield backend.has_host_flatpak_steam (cancellable))
+                : has_relaunch_strategy (target);
+            if (cancelled (cancellable))
+                return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Cancelled while checking Steam relaunch availability.");
+            if (!relaunch_available)
                 return fail (target, SteamRestartFailureReason.RELAUNCH_UNAVAILABLE, shutdown_sent, stopped, launch_sent, started, "No validated target-specific relaunch strategy is currently available.");
 
             /* The stopped path intentionally persists the stop observation then
              * launches only through the narrow installation-kind policy. */
             if (is_confirmed_stopped (preflight)) {
+                if (use_host_flatpak && !is_confirmed_stopped (observe (target)))
+                    return fail (target, SteamRestartFailureReason.TARGET_SNAPSHOT_MISMATCH,
+                        shutdown_sent, stopped, launch_sent, started, "Steam state changed during the host relaunch check.");
                 stopped = true;
                 return yield reconcile_and_launch (target, original_identity, shutdown_sent, stopped, cancellable);
             }
@@ -304,6 +316,8 @@ namespace ProtonPlus.Services {
                     launch = yield backend.launch_native_fallback (cancellable);
                 return launch;
             case SteamInstallationKind.FLATPAK:
+                if (ProtonPlus.Globals.IS_FLATPAK)
+                    return yield backend.launch_host_flatpak_steam (cancellable);
                 return yield backend.launch_desktop_application ("com.valvesoftware.Steam.desktop", cancellable);
             default:
                 return new SteamRestartCommandResult (SteamRestartCommandStatus.UNAVAILABLE, null,
@@ -371,7 +385,8 @@ namespace ProtonPlus.Services {
             case SteamInstallationKind.NATIVE:
                 return backend.has_desktop_application ("steam.desktop") || backend.has_native_fallback ();
             case SteamInstallationKind.FLATPAK:
-                return backend.has_desktop_application ("com.valvesoftware.Steam.desktop");
+                return target.flatpak_application_id == SteamRestartTarget.FLATPAK_APPLICATION_ID
+                    && backend.has_desktop_application ("com.valvesoftware.Steam.desktop");
             default:
                 return false;
             }

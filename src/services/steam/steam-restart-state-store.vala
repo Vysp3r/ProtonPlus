@@ -225,7 +225,7 @@ namespace ProtonPlus.Services {
             if (intent_node != null) {
                 if (intent_node.get_node_type () != Json.NodeType.OBJECT)
                     return null;
-                intent = intent_from_json (intent_node.get_object (), schema_version, target, resource_key, kind);
+                intent = intent_from_json (intent_node.get_object (), schema_version, target, ref resource_key, kind);
                 if (intent == null)
                     return null;
             }
@@ -265,7 +265,7 @@ namespace ProtonPlus.Services {
         }
 
         private SteamConfigurationIntent? intent_from_json (Json.Object object, int schema_version,
-            SteamRestartTarget target, string resource_key, SteamChangeKind kind) {
+            SteamRestartTarget target, ref string resource_key, SteamChangeKind kind) {
             SteamConfigurationFile file = SteamConfigurationFile.CONFIG;
             SteamConfigurationOperation operation = SteamConfigurationOperation.COMPATIBILITY_MAPPING;
             if (schema_version == 1) {
@@ -281,11 +281,16 @@ namespace ProtonPlus.Services {
                 || !SteamConfigurationIntent.try_operation_from_identifier (object.get_string_member_with_default ("operation", ""), out operation)) {
                 return null;
             }
-            var path = object.get_string_member_with_default ("path", "");
+            var stored_path = object.get_string_member_with_default ("path", "");
+            var path = target.resolve_configuration_path (stored_path, file);
             var field_id = object.get_string_member_with_default ("field_id", "");
-            if (path == "" || field_id == "" || !object.has_member ("desired")
-                || !is_valid_intent (target, kind, file, operation, path, field_id, resource_key))
+            if (path == null || field_id == "" || !object.has_member ("desired")
+                || !resource_key.has_prefix (stored_path + "#"))
                 return null;
+            var resource_suffix = resource_key.substring (stored_path.length);
+            if (!is_valid_intent (kind, file, operation, field_id, resource_suffix))
+                return null;
+            resource_key = path + resource_suffix;
             var desired = object.get_string_member ("desired");
             if (schema_version == 1) {
                 if (!object.has_member ("baseline")) return null;
@@ -304,55 +309,28 @@ namespace ProtonPlus.Services {
                 object.get_boolean_member_with_default ("desired_present", true), fingerprint);
         }
 
-        private bool is_valid_intent (SteamRestartTarget target, SteamChangeKind kind,
+        private bool is_valid_intent (SteamChangeKind kind,
             SteamConfigurationFile file, SteamConfigurationOperation operation,
-            string path, string field_id, string resource_key) {
-            var canonical = Filename.canonicalize (path, null);
-            if (canonical != path) return false;
-            var config = Path.build_filename (target.data_root, "config", "config.vdf");
+            string field_id, string resource_suffix) {
             if (file == SteamConfigurationFile.CONFIG)
                 return operation == SteamConfigurationOperation.COMPATIBILITY_MAPPING
-                    && canonical == config && path_resolves_inside (path, config)
                     && is_uint (field_id)
-                    && resource_key == "%s#CompatToolMapping/%s".printf (path, field_id)
+                    && resource_suffix == "#CompatToolMapping/" + field_id
                     && (kind == SteamChangeKind.DEFAULT_COMPATIBILITY_TOOL_CHANGED
                         || kind == SteamChangeKind.GAME_COMPATIBILITY_TOOL_CHANGED);
-            var prefix = Path.build_filename (target.data_root, "userdata") + "/";
-            if (!canonical.has_prefix (prefix)) return false;
-            var tail = canonical.substring (prefix.length);
-            var parts = tail.split ("/");
-            if (parts.length != 3 || !is_uint (parts[0]) || parts[1] != "config") return false;
-            var profile_config = Path.build_filename (target.data_root, "userdata", parts[0], "config");
-            /* The target normalizes its data root with realpath().  Resolve
-             * the existing config directory too: a textual path below it is
-             * not safe when a profile component is a symlink to elsewhere. */
-            if (!directory_is_expected_or_missing (Path.get_dirname (path), profile_config)) return false;
             if (file == SteamConfigurationFile.LOCALCONFIG)
-                return operation == SteamConfigurationOperation.LAUNCH_OPTIONS && parts[2] == "localconfig.vdf"
-                    && is_uint (field_id) && resource_key == "%s#%s/LaunchOptions".printf (path, field_id)
+                return operation == SteamConfigurationOperation.LAUNCH_OPTIONS
+                    && is_uint (field_id) && resource_suffix == "#%s/LaunchOptions".printf (field_id)
                     && kind == SteamChangeKind.STEAM_GAME_LAUNCH_OPTIONS_CHANGED;
-            if (file != SteamConfigurationFile.SHORTCUTS || parts[2] != "shortcuts.vdf") return false;
             if (operation == SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS)
-                return is_uint (field_id) && resource_key == "%s#shortcut/%s/LaunchOptions".printf (path, field_id)
+                return is_uint (field_id) && resource_suffix == "#shortcut/%s/LaunchOptions".printf (field_id)
                     && kind == SteamChangeKind.NON_STEAM_GAME_LAUNCH_OPTIONS_CHANGED;
             if (operation == SteamConfigurationOperation.SHORTCUTS_FILE_PRESENT)
-                return field_id == "shortcuts.vdf" && resource_key == "%s#shortcuts.vdf".printf (path)
+                return field_id == "shortcuts.vdf" && resource_suffix == "#shortcuts.vdf"
                     && kind == SteamChangeKind.SHORTCUTS_VDF_CREATED;
             return operation == SteamConfigurationOperation.SHORTCUT_PRESENCE && field_id == "ProtonPlus"
-                && resource_key == "%s#ProtonPlus".printf (path)
+                && resource_suffix == "#ProtonPlus"
                 && (kind == SteamChangeKind.PROTONPLUS_SHORTCUT_CREATED || kind == SteamChangeKind.PROTONPLUS_SHORTCUT_REMOVED);
-        }
-
-        private bool path_resolves_inside (string path, string expected) {
-            var resolved = Posix.realpath (path);
-            /* A missing file is valid only for shortcuts.vdf; its containing
-             * directory was checked separately. */
-            return resolved == null || resolved == expected;
-        }
-
-        private bool directory_is_expected_or_missing (string path, string expected) {
-            var resolved = Posix.realpath (path);
-            return resolved == null || resolved == expected;
         }
 
         private bool is_uint (string value) {

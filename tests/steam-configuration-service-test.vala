@@ -262,6 +262,67 @@ namespace AppTests.SteamConfigurationServiceTest {
         assert (read (config).contains ("unrelated edit"));
     }
 
+    private void test_flatpak_root_alias_preserves_staged_configuration () {
+        var root = temporary_root ();
+        var physical = Path.build_filename (root, ".local", "share", "Steam");
+        var alias = Path.build_filename (root, "data", "Steam");
+        string config, localconfig;
+        prepare_text_files (physical, out config, out localconfig);
+        assert (Posix.symlink (".local/share", Path.build_filename (root, "data")) == 0);
+        var launcher = new Launchers.Steam (Launcher.InstallationTypes.FLATPAK);
+        launcher.directory = alias;
+        var target = launcher.get_steam_restart_target ();
+        assert (target.data_root == physical);
+        var profile = new SteamProfile (launcher, "Fixture", "76561197960265729",
+            Path.build_filename (alias, "userdata", "1"));
+        var game = new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
+
+        var backend = new SessionFixture ();
+        var processes = new Gee.ArrayList<FlatpakProcessRecord> ();
+        processes.add (new FlatpakProcessRecord ("steam-instance", "com.valvesoftware.Steam", 100, 101));
+        backend.flatpak_query = new FlatpakProcessQuery (true, processes);
+        var state_path = Path.build_filename (root, "restart-state.json");
+        var store = new SteamRestartStateStore (state_path);
+        var shortcut_mutator = new ShortcutFixture ();
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager, shortcut_mutator, store);
+        assert (service.change_game_compatibility_tool (game, "proton-b").result == SteamConfigurationMutationResult.STAGED);
+        assert (service.change_game_launch_options (game, "TEST=1 %command%", profile.localconfig_path).result
+            == SteamConfigurationMutationResult.STAGED);
+        assert (run_shortcut_install (service, profile).result == SteamConfigurationMutationResult.STAGED);
+        assert (read (config) == CONFIG && read (localconfig) == LOCALCONFIG);
+        var canonical_state = read (state_path);
+        assert (!canonical_state.contains (alias));
+        var legacy_state = canonical_state.replace (physical + "/", alias + "/");
+        assert (legacy_state != canonical_state);
+        write (state_path, legacy_state);
+
+        service = service_for (root, backend, out manager, shortcut_mutator, store);
+        assert (manager.last_load_error == null && manager.pending_count () == 3);
+        service.overlay_profile_effective_state (profile);
+        assert (profile.launch_options_hashtable.get (42) == "TEST=1 %command%");
+        assert (service.protonplus_shortcut_is_effectively_installed (profile));
+        assert (service.change_game_launch_options (game, "TEST=2 %command%", profile.localconfig_path).result
+            == SteamConfigurationMutationResult.STAGED);
+        assert (manager.pending_count () == 3 && !read (state_path).contains (alias));
+        assert (service.reconcile_target (target).result == SteamConfigurationMutationResult.STAGED);
+        assert (read (config) == CONFIG && read (localconfig) == LOCALCONFIG);
+
+        backend.flatpak_query = new FlatpakProcessQuery (true);
+        assert (service.reconcile_target (target).result == SteamConfigurationMutationResult.CHANGED);
+        assert (read (config).contains ("proton-b") && read (localconfig).contains ("TEST=2 %command%"));
+        assert (service.verify_target_after_session (target));
+
+        var outside = Path.build_filename (root, "outside");
+        assert (FileUtils.rename (Path.get_dirname (localconfig), outside) == 0);
+        assert (Posix.symlink (outside, Path.get_dirname (localconfig)) == 0);
+        write (state_path, legacy_state);
+        var rejected = store.load ();
+        assert (rejected.error != null && rejected.records.size == 1);
+        assert (!service.change_game_launch_options (game, "TEST=3 %command%", profile.localconfig_path).accepted);
+        assert (read (Path.build_filename (outside, "localconfig.vdf")).contains ("TEST=2 %command%"));
+    }
+
     private void test_stopped_edit_replaces_pending_configuration () {
         foreach (var same_selection in new bool[] { false, true }) {
             var root = temporary_root (); string config; string localconfig;
@@ -940,6 +1001,7 @@ namespace AppTests.SteamConfigurationServiceTest {
         Test.add_func ("/steam-configuration/default-and-game-compatibility-lifecycle", test_default_and_game_compatibility_lifecycle);
         Test.add_func ("/steam-configuration/macos-tool-only-per-game", test_macos_tool_can_only_be_assigned_per_game);
         Test.add_func ("/steam-configuration/staged-reconciliation-and-conflict", test_staged_configuration_reconciles_or_detects_conflict);
+        Test.add_func ("/steam-configuration/flatpak-root-alias-preserves-staged-configuration", test_flatpak_root_alias_preserves_staged_configuration);
         Test.add_func ("/steam-configuration/replaced-executable-keeps-changes-staged", test_replaced_executable_keeps_changes_staged);
         Test.add_func ("/steam-configuration/unconfirmed-states-never-apply", test_unconfirmed_states_never_apply_pending_configuration);
         Test.add_func ("/steam-configuration/missing-and-unconfigured-entry-points-do-not-write", test_missing_and_unconfigured_entry_points_do_not_write);

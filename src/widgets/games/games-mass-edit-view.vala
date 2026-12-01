@@ -645,6 +645,7 @@ namespace ProtonPlus.Widgets.Games {
             var obs_vkcapture = items.length > 0;
             var obs_gamecapture = items.length > 0;
             var native_steam = items.length > 0;
+            var dev = Globals.DEV_MODE;
             var steam_tool_roots = new Gee.HashSet<string> ();
             foreach (var item in items) {
                 var steam = item.game.launcher as Models.Launchers.Steam;
@@ -653,10 +654,10 @@ namespace ProtonPlus.Widgets.Games {
                 if (steam != null && steam.installation_type == Models.Launcher.InstallationTypes.SYSTEM)
                     steam_tool_roots.add (steam.get_managed_compatibility_tools_root ());
                 var flatpak_capture = steam?.installation_type == Models.Launcher.InstallationTypes.FLATPAK
-                    && Globals.OBS_VKCAPTURE_FLATPAK_INSTALLED;
+                    && (dev || Globals.OBS_VKCAPTURE_FLATPAK_INSTALLED);
                 var host_capture = steam?.installation_type == Models.Launcher.InstallationTypes.SYSTEM;
-                obs_vkcapture &= flatpak_capture || (host_capture && Globals.OBS_VKCAPTURE_INSTALLED);
-                obs_gamecapture &= flatpak_capture || (host_capture && Globals.OBS_GAMECAPTURE_INSTALLED);
+                obs_vkcapture &= flatpak_capture || (host_capture && (dev || Globals.OBS_VKCAPTURE_INSTALLED));
+                obs_gamecapture &= flatpak_capture || (host_capture && (dev || Globals.OBS_GAMECAPTURE_INSTALLED));
             }
 
             var selected_tool = compatibility_tool_row?.get_selected_item () as Models.CompatibilityTool;
@@ -689,13 +690,13 @@ namespace ProtonPlus.Widgets.Games {
             }
 
             var components = new LaunchOptions.LaunchOptionInstalledComponents (
-                Globals.MANGOHUD_INSTALLED || Globals.MANGOHUD_FLATPAK_INSTALLED,
-                Globals.GAMEMODE_INSTALLED, Globals.GAMESCOPE_INSTALLED,
-                Globals.SCOPEBUDDY_INSTALLED, Globals.VKBASALT_INSTALLED,
-                Globals.GAME_PERFORMANCE_INSTALLED,
+                dev || Globals.MANGOHUD_INSTALLED || Globals.MANGOHUD_FLATPAK_INSTALLED,
+                dev || Globals.GAMEMODE_INSTALLED, dev || Globals.GAMESCOPE_INSTALLED,
+                dev || Globals.SCOPEBUDDY_INSTALLED, dev || Globals.VKBASALT_INSTALLED,
+                dev || Globals.GAME_PERFORMANCE_INSTALLED,
                 obs_vkcapture, obs_gamecapture,
-                native_steam && Globals.AMD_VULKAN_SWITCHER_INSTALLED,
-                native_steam && Globals.MANGOAPP_INSTALLED, Globals.SCOPEBUDDY_COMMAND ?? ""
+                native_steam && (dev || Globals.AMD_VULKAN_SWITCHER_INSTALLED),
+                native_steam && (dev || Globals.MANGOAPP_INSTALLED), Globals.SCOPEBUDDY_COMMAND ?? ""
             );
             Models.CompatibilityTool[] tools = all_tools_known
                 ? selected_tools.to_array () : new Models.CompatibilityTool[0];

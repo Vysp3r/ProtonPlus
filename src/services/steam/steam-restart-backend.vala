@@ -26,10 +26,12 @@ namespace ProtonPlus.Services {
     public interface SteamRestartBackend : Object {
         public abstract bool has_desktop_application (string desktop_id);
         public abstract bool has_native_fallback ();
+        public abstract async bool has_host_flatpak_steam (Cancellable? cancellable);
         public abstract async SteamRestartCommandResult request_native_shutdown (bool through_flatpak_host, Cancellable? cancellable);
         public abstract async SteamRestartCommandResult request_flatpak_shutdown (bool through_flatpak_host, Cancellable? cancellable);
         public abstract async SteamRestartCommandResult launch_desktop_application (string desktop_id, Cancellable? cancellable);
         public abstract async SteamRestartCommandResult launch_native_fallback (Cancellable? cancellable);
+        public abstract async SteamRestartCommandResult launch_host_flatpak_steam (Cancellable? cancellable);
         public abstract async bool delay (uint milliseconds, Cancellable? cancellable);
     }
 
@@ -66,6 +68,17 @@ namespace ProtonPlus.Services {
             return FileUtils.test (NATIVE_STEAM_EXECUTABLE, FileTest.IS_EXECUTABLE);
         }
 
+        public async bool has_host_flatpak_steam (Cancellable? cancellable) {
+            try {
+                var process = new Subprocess.newv (
+                    { "flatpak-spawn", "--host", "flatpak", "info", SteamRestartTarget.FLATPAK_APPLICATION_ID },
+                    SubprocessFlags.STDOUT_SILENCE | SubprocessFlags.STDERR_SILENCE);
+                return yield process.wait_check_async (cancellable);
+            } catch (Error e) {
+                return false;
+            }
+        }
+
         public async SteamRestartCommandResult request_native_shutdown (bool through_flatpak_host, Cancellable? cancellable) {
             return yield spawn (build_native_shutdown_argv (through_flatpak_host), cancellable);
         }
@@ -92,7 +105,7 @@ namespace ProtonPlus.Services {
             }
             argv.add ("flatpak");
             argv.add ("run");
-            argv.add ("com.valvesoftware.Steam");
+            argv.add (SteamRestartTarget.FLATPAK_APPLICATION_ID);
             argv.add ("-shutdown");
             return yield spawn (argv, cancellable);
         }
@@ -131,6 +144,12 @@ namespace ProtonPlus.Services {
         public async SteamRestartCommandResult launch_native_fallback (Cancellable? cancellable) {
             var argv = new Gee.ArrayList<string> ();
             argv.add (NATIVE_STEAM_EXECUTABLE);
+            return yield spawn_detached (argv, cancellable);
+        }
+
+        public async SteamRestartCommandResult launch_host_flatpak_steam (Cancellable? cancellable) {
+            var argv = new Gee.ArrayList<string> ();
+            argv.add_all_array ({ "flatpak-spawn", "--host", "flatpak", "run", SteamRestartTarget.FLATPAK_APPLICATION_ID });
             return yield spawn_detached (argv, cancellable);
         }
 
