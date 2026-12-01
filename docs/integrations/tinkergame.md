@@ -43,6 +43,9 @@ Steam outside SteamOS**. The selected Steam instance's compatibility tools
 directory must be writable from ProtonPlus. The required dependencies must be
 available on the host. Flatpak Steam, Snap Steam, and SteamOS are unsupported.
 
+Browse shows TinkerGame on supported setups. Existing installations remain
+visible in Installed so users can inspect or remove them.
+
 ### Runtime and registration
 
 ProtonPlus installs the source runtime under the selected Steam instance's

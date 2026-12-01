@@ -568,7 +568,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         public bool expand_tool (Models.Tool tool) {
-            if (!tool.is_visible_in_catalog (Globals.SETTINGS))
+            if (!is_visible_in_browse (tool))
                 return false;
 
             var child = list_box.get_first_child ();
@@ -714,12 +714,17 @@ namespace ProtonPlus.Widgets.Tools {
             row.update_property (Gtk.AccessibleProperty.DESCRIPTION, description.str, -1);
         }
 
+        bool is_visible_in_browse (Models.Tool tool) {
+            return tool.is_visible_in_catalog (Globals.SETTINGS) &&
+                (!(tool is Models.Tools.TinkerGame) || Services.TinkerGameWorkflow.is_supported_on (group.launcher));
+        }
+
         bool filter_func (Gtk.ListBoxRow row) {
             var tool = row.get_data<Models.Tool> ("tool");
             if (tool == null)
             return true;
 
-            if (!tool.is_visible_in_catalog (Globals.SETTINGS))
+            if (!is_visible_in_browse (tool))
                 return false;
 
             if (filter == Filter.INSTALLED)
