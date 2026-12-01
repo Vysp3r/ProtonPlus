@@ -4,13 +4,14 @@
 # SPDX-FileCopyrightText: 2026 Markson Hosben <marksonhosben@proton.me>
 # Silence <1059022187@qq.com>, 2026.
 # EdgeArcher129840 <RimacC2EV@outlook.com>, 2026.
+# Origuchi <tobiichioriguchi@gmail.com>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-09-10 16:26+0000\n"
-"Last-Translator: EdgeArcher129840 <RimacC2EV@outlook.com>\n"
+"PO-Revision-Date: 2026-11-30 06:51+0000\n"
+"Last-Translator: Origuchi <tobiichioriguchi@gmail.com>\n"
 "Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
 "projects/protonplus/protonplus/zh_Hans/>\n"
 "Language: zh_CN\n"
@@ -18,7 +19,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Generator: Weblate 2026.9.1\n"
+"X-Generator: Weblate 2026.12.dev0\n"
 
 #: data/com.vysp3r.ProtonPlus.desktop.in:2
 msgid "ProtonPlus"
@@ -39,13 +40,11 @@ msgid "Show Shortcuts"
 msgstr "显示快捷方式"
 
 #: data/ui/gtk/help-overlay.ui:20
-#, fuzzy
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr "偏好设置(_P)"
+msgstr "偏好设置"
 
 #: data/ui/gtk/help-overlay.ui:26
-#, fuzzy
 msgctxt "shortcut window"
 msgid "Help"
 msgstr "帮助"
@@ -58,16 +57,14 @@ msgstr "退出"
 #: data/ui/gtk/help-overlay.ui:40
 msgctxt "shortcut window"
 msgid "Navigation"
-msgstr ""
+msgstr "导航"
 
 #: data/ui/gtk/help-overlay.ui:43
-#, fuzzy
 msgctxt "shortcut window"
 msgid "Go Back"
 msgstr "返回"
 
 #: data/ui/gtk/help-overlay.ui:51
-#, fuzzy
 msgctxt "shortcut window"
 msgid "Search"
 msgstr "搜索"
@@ -75,7 +72,7 @@ msgstr "搜索"
 #: data/ui/gtk/help-overlay.ui:54
 msgctxt "shortcut window"
 msgid "Search Current View"
-msgstr ""
+msgstr "在当前视图中搜索"
 
 #: src/cli/cli.vala:275
 #, c-format
@@ -89,23 +86,22 @@ msgstr "警告：%s\n"
 
 #: src/cli/cli.vala:323
 msgid "Select a Steam launcher for this repair.\n"
-msgstr ""
+msgstr "选择一个 Steam 启动器以进行此项修复。\n"
 
 #: src/cli/cli.vala:349
-#, fuzzy
 msgid "Steam compatibility key repair completed.\n"
-msgstr "应用兼容性工具"
+msgstr "Steam 兼容性 key 修复已完成。\n"
 
 #: src/cli/cli.vala:352
-#, fuzzy, c-format
+#, c-format
 msgid "Steam compatibility key repair: %s\n"
-msgstr "应用兼容性工具"
+msgstr "Steam 兼容性 key 修复：%s\n"
 
 #: src/cli/cli.vala:359
 msgid ""
 "An interrupted repair is available. Exit Steam and run this command with "
 "resume.\n"
-msgstr ""
+msgstr "一个中断修复可用。退出 Steam 并运行此命令以恢复。\n"
 
 #: src/cli/cli.vala:372
 #, c-format
@@ -113,64 +109,66 @@ msgid ""
 "\n"
 "Shared Steam key %s\n"
 msgstr ""
+"\n"
+"共享的 Steam key %s\n"
 
 #: src/cli/cli.vala:377
 #, c-format
 msgid "  %s (external or ownership uncertain)\n"
-msgstr ""
+msgstr "  %s (外部或所有者未知)\n"
 
 #: src/cli/cli.vala:381
 #, c-format
 msgid "  %s (fresh key %s)\n"
-msgstr ""
+msgstr "  %s (刷新 key %s)\n"
 
 #: src/cli/cli.vala:384
 msgid "    Can retain the historical key.\n"
-msgstr ""
+msgstr "    可以保留历史 key。\n"
 
 #: src/cli/cli.vala:386
 #, c-format
 msgid "    Cannot retain the historical key: %s\n"
-msgstr ""
+msgstr "    无法保留历史 key：%s\n"
 
 #: src/cli/cli.vala:395
 msgid "  AppID 0 (global default, also used by games that inherit it)\n"
-msgstr ""
+msgstr "  AppID 0 (全局默认值，也被继承自它的游戏使用)\n"
 
 #: src/cli/cli.vala:397
 #, c-format
 msgid "  AppID %u\n"
-msgstr ""
+msgstr "  AppID %u\n"
 
 #: src/cli/cli.vala:404
 #, c-format
 msgid "  Pending ProtonPlus edit for AppID %s: %s\n"
-msgstr ""
+msgstr "  AppID %s 的待定 ProtonPlus 编辑：%s\n"
 
 #: src/cli/cli.vala:405
-#, fuzzy
 msgid "inherit default"
-msgstr "默认隐藏"
+msgstr "继承默认值"
 
 #: src/cli/cli.vala:409
 msgid "No duplicate Steam compatibility keys were found.\n"
-msgstr ""
+msgstr "未发现重复的 Steam 兼容性 key。\n"
 
 #: src/cli/cli.vala:411
-#, fuzzy, c-format
+#, c-format
 msgid ""
 "\n"
 "Preview token %s\n"
-msgstr "预览功能"
+msgstr ""
+"\n"
+"预览令牌 %s\n"
 
 #: src/cli/cli.vala:439 src/cli/cli.vala:1211
 msgid "Runner ID"
-msgstr ""
+msgstr "运行器"
 
 #: src/cli/cli.vala:439 src/cli/cli.vala:887
-#, fuzzy
 msgid "Version"
-msgstr "HUD 版本"
+msgstr "版本"
 
 #: src/cli/cli.vala:439 src/cli/cli.vala:482 src/cli/cli.vala:839
 #: src/cli/cli.vala:887 src/cli/cli.vala:1203 src/cli/cli.vala:1211
@@ -183,12 +181,11 @@ msgstr "没有已安装的运行器\n"
 
 #: src/cli/cli.vala:482 src/cli/cli.vala:535
 msgid "Package ID"
-msgstr ""
+msgstr "包 ID"
 
 #: src/cli/cli.vala:507
-#, fuzzy
 msgid "No matching runners\n"
-msgstr "没有匹配的游戏"
+msgstr "没有匹配的游戏\n"
 
 #: src/cli/cli.vala:535 src/widgets/preferences/preferences-dialog.vala:480
 #: src/widgets/preferences/preferences-dialog.vala:483
@@ -201,43 +198,38 @@ msgid "Installed"
 msgstr "已安装"
 
 #: src/cli/cli.vala:535
-#, fuzzy
 msgid "Available"
-msgstr "批量更新失败"
+msgstr "可用"
 
 #: src/cli/cli.vala:535
-#, fuzzy
 msgid "Variant"
-msgstr "警告：%s\n"
+msgstr "变体"
 
 #: src/cli/cli.vala:555
-#, fuzzy, c-format
+#, c-format
 msgid "Error: Could not check %s: %s\n"
-msgstr "错误：无法更新 %s：%s\n"
+msgstr "错误：无法检查 %s：%s\n"
 
 #: src/cli/cli.vala:564
-#, fuzzy
 msgid "No updates available\n"
-msgstr "批量更新失败"
+msgstr "无可用更新\n"
 
 #: src/cli/cli.vala:588
-#, fuzzy, c-format
+#, c-format
 msgid "Error: Could not sync %s: %s\n"
-msgstr "错误：无法更新 %s：%s\n"
+msgstr "错误：无法同步 %s：%s\n"
 
 #: src/cli/cli.vala:598
-#, fuzzy
 msgid "Release cache is up to date\n"
-msgstr "已是最新\n"
+msgstr "版本缓存已是最新\n"
 
 #: src/cli/cli.vala:607
-#, fuzzy
 msgid "Error: Could not clear the cache\n"
-msgstr "无法创建 Steam 中的快捷方式"
+msgstr "错误：无法清理缓存\n"
 
 #: src/cli/cli.vala:610
 msgid "Cache cleared\n"
-msgstr ""
+msgstr "缓存已清理\n"
 
 #: src/cli/cli.vala:631
 #, c-format
@@ -247,12 +239,12 @@ msgstr "用法：%s\n"
 #: src/cli/cli.vala:688
 #, c-format
 msgid "Enable niche tools in Preferences to install %s.\n"
-msgstr ""
+msgstr "在偏好设置中启用小众工具以安装 %s。\n"
 
 #: src/cli/cli.vala:779
 msgid ""
 "SteamTinkerLaunch is legacy. Install tinkergame for a new installation.\n"
-msgstr ""
+msgstr "SteamTinkerLaunch 已过时。为新安装使用 tinkergame。\n"
 
 #: src/cli/cli.vala:805 src/cli/cli.vala:1050
 #, c-format
@@ -285,12 +277,11 @@ msgstr "%s 的可用版本：\n"
 
 #: src/cli/cli.vala:839 src/cli/cli.vala:857 src/cli/cli.vala:887
 msgid "Number"
-msgstr ""
+msgstr "序号"
 
 #: src/cli/cli.vala:839
-#, fuzzy
 msgid "Release date"
-msgstr "未找到版本"
+msgstr "发布日期"
 
 #: src/cli/cli.vala:847 src/cli/cli.vala:894
 msgid "Select release number"
@@ -300,12 +291,11 @@ msgstr "选择版本号"
 #: src/widgets/tools/tools-release-row.vala:126
 #: src/widgets/tools/tools-releases-box.vala:107
 msgid "Build"
-msgstr ""
+msgstr "构建"
 
 #: src/cli/cli.vala:861
-#, fuzzy
 msgid "Select build number"
-msgstr "选择版本号"
+msgstr "选择构建号"
 
 #: src/cli/cli.vala:868
 #, c-format
@@ -330,7 +320,7 @@ msgstr "已安装的 %s 版本：\n"
 #: src/cli/cli.vala:909
 #, c-format
 msgid "Uninstalling all releases for %s...\n"
-msgstr "正在卸载所有版本的 %s：\n"
+msgstr "正在卸载所有版本的 %s...\n"
 
 #: src/cli/cli.vala:921
 #, c-format
@@ -421,14 +411,12 @@ msgid "Commands:\n"
 msgstr "命令：\n"
 
 #: src/cli/cli.vala:1182
-#, fuzzy
 msgid "Command"
-msgstr "命令：\n"
+msgstr "命令"
 
 #: src/cli/cli.vala:1182
-#, fuzzy
 msgid "Description"
-msgstr "持续时间"
+msgstr "描述"
 
 #: src/cli/cli.vala:1183
 msgid "Show version"
@@ -443,24 +431,20 @@ msgid "List launchers or installed runners"
 msgstr "列出启动器或已安装的运行器"
 
 #: src/cli/cli.vala:1186
-#, fuzzy
 msgid "Search available runners"
-msgstr "显示已安装的运行器"
+msgstr "查找可用运行器"
 
 #: src/cli/cli.vala:1187
-#, fuzzy
 msgid "List available runner updates"
-msgstr ""
-"\n"
-"可用的 %s 运行器：\n"
+msgstr "列出可用运行器更新"
 
 #: src/cli/cli.vala:1188
 msgid "Refresh cached release metadata"
-msgstr ""
+msgstr "刷新缓存的版本元数据"
 
 #: src/cli/cli.vala:1189
 msgid "Clear cached releases and downloads"
-msgstr ""
+msgstr "清除版本和下载缓存"
 
 #: src/cli/cli.vala:1190
 msgid "Install runner"
@@ -476,7 +460,7 @@ msgstr "更新运行器"
 
 #: src/cli/cli.vala:1193
 msgid "Preview or resolve shared Steam compatibility keys"
-msgstr ""
+msgstr "预览并解决共享的 Steam 兼容性 key"
 
 #: src/cli/cli.vala:1198
 msgid ""
@@ -487,9 +471,8 @@ msgstr ""
 "可用的启动器：\n"
 
 #: src/cli/cli.vala:1203
-#, fuzzy
 msgid "Launcher ID"
-msgstr "启动器"
+msgstr "启动器 ID"
 
 #: src/cli/cli.vala:1210
 #, c-format
@@ -647,22 +630,22 @@ msgstr "中文（繁体）"
 
 #: src/launch-options/launch-command-builder.vala:113
 msgid "The custom wrapper must contain only an executable path."
-msgstr ""
+msgstr "自定义包装器只能包含唯一的程序路径。"
 
 #: src/launch-options/launch-command-composer.vala:203
 msgid "Enter a custom wrapper path."
-msgstr ""
+msgstr "输入自定义包装器路径。"
 
 #: src/launch-options/launch-command-writer.vala:126
 msgid ""
 "This game's existing launch prefix cannot be merged with a custom wrapper."
-msgstr ""
+msgstr "游戏现有的启动前缀无法和自定义包装器合并。"
 
 #: src/launch-options/launch-command-writer.vala:181
 msgid ""
 "This game already has a different custom wrapper. Edit the game individually "
 "to replace it."
-msgstr ""
+msgstr "此游戏已有一个不同的自定义包装器。请单独编辑游戏以替换。"
 
 #: src/launch-options/launch-option-capability-resolver.vala:214
 msgid "This option is unsupported and cannot be newly enabled."
@@ -710,7 +693,7 @@ msgstr "需要 GameMode，但该功能不可用。"
 
 #: src/launch-options/launch-option-capability-resolver.vala:344
 msgid "Requires the CachyOS game-performance command, which is not available."
-msgstr "需要 CachyOS game-performance 命令，但当前不可用。ScopeBuddy"
+msgstr "需要 CachyOS game-performance 命令，但当前不可用。"
 
 #: src/launch-options/launch-option-capability-resolver.vala:345
 msgid "Requires obs-vkcapture, which is not available."
@@ -1648,7 +1631,7 @@ msgstr "配置 RADV 兼容性变通方案和调试。"
 
 #: src/launch-options/launch-option-catalog.vala:1313
 msgid "ACO shader-compiler debugging"
-msgstr "ACO 着色器编译器调试。"
+msgstr "ACO 着色器编译器调试"
 
 #: src/launch-options/launch-option-catalog.vala:1313
 msgid "Configure AMD ACO shader compiler debugging."
@@ -1817,13 +1800,12 @@ msgid ""
 msgstr "添加单独的自定义参数，并完全按加载时的原样保留无法识别的启动选项。"
 
 #: src/launch-options/launch-option-catalog.vala:1335
-#, fuzzy
 msgid "Custom wrapper"
-msgstr "自定义 GPU 名称"
+msgstr "自定义包装器"
 
 #: src/launch-options/launch-option-catalog.vala:1335
 msgid "Run an executable or script before the Steam game command."
-msgstr ""
+msgstr "在 Steam 游戏命令前运行程序或脚本。"
 
 #. Diagnostics & raw command
 #: src/launch-options/launch-option-catalog.vala:1338
@@ -1868,133 +1850,132 @@ msgstr "保持无法识别、带引号及不透明的 Shell 内容与加载时�
 
 #: src/launch-options/launch-option-flags.vala:18
 msgid "Loads Vulkan validation layers and enables debug extensions."
-msgstr ""
+msgstr "加载 Vulkan 验证层并启用调试扩展。"
 
 #: src/launch-options/launch-option-flags.vala:19
-#, fuzzy
 msgid "Turns off game-specific workarounds for debugging."
-msgstr "配置 RADV 兼容性变通方案和调试。"
+msgstr "关闭特定于游戏的解决方法以调试。"
 
 #: src/launch-options/launch-option-flags.vala:20
 msgid "Turns off DirectX Raytracing support."
-msgstr ""
+msgstr "关闭 DirectX 的光线追踪支持。"
 
 #: src/launch-options/launch-option-flags.vala:21
 msgid "Forces DirectX Raytracing support even when considered unsafe."
-msgstr ""
+msgstr "强制启用 DirectX 的光线追踪支持，即使被认为不安全。"
 
 #: src/launch-options/launch-option-flags.vala:22
 msgid ""
 "Enables experimental DXR 1.2 support when opacity micromaps are available."
-msgstr ""
+msgstr "当不透明微贴图 (Opacity Micromaps) 可用时，启用实验性的 DXR 1.2 支持。"
 
 #: src/launch-options/launch-option-flags.vala:23
 msgid "Uses an unsafe constant-buffer optimization intended for NVIDIA GPUs."
-msgstr ""
+msgstr "为 NVIDIA GPUs 使用不安全的常量缓冲区优化 (Constant Buffer Optimization)。"
 
 #: src/launch-options/launch-option-flags.vala:24
 msgid "Uses one queue instead of asynchronous compute and transfer queues."
-msgstr ""
+msgstr "使用一个队列而不是异步计算和传输队列。"
 
 #: src/launch-options/launch-option-flags.vala:25
 msgid ""
 "Prevents upload heaps from using CPU-visible video memory. May reduce GPU "
 "performance."
-msgstr ""
+msgstr "防止上传堆使用 CPU 可见的显存。 可能会降低 GPU 性能。"
 
 #: src/launch-options/launch-option-flags.vala:26
 msgid "Uses cached memory for host-visible allocations to speed up captures."
-msgstr ""
+msgstr "为主机可见的内存分配使用缓存内存，以加快捕获速度。"
 
 #: src/launch-options/launch-option-flags.vala:27
 msgid "Turns off the invariant-position workaround."
-msgstr ""
+msgstr "关闭不变位置 (invariantPosition) 解决方法。"
 
 #: src/launch-options/launch-option-flags.vala:28
 msgid ""
 "Lets the application manage pipeline caches instead of using the automatic "
 "shader cache."
-msgstr ""
+msgstr "让应用程序管理管线缓存 (Pipeline Cache)，而不是使用自动着色器缓存。"
 
 #: src/launch-options/launch-option-flags.vala:31
 msgid "Uses 32-thread waves for compute shaders on GFX10 and newer GPUs."
-msgstr ""
+msgstr "为 GFX10 和更新的 GPU 上的计算着色器使用 32 线程波前 (Wave32)。"
 
 #: src/launch-options/launch-option-flags.vala:32
-#, fuzzy
 msgid "Enables Delta Color Compression for multisampled images."
-msgstr "禁用 Delta 颜色压缩。可以修复特定的渲染瑕疵。"
+msgstr "为多采样图像启用 Delta 颜色压缩。"
 
 #: src/launch-options/launch-option-flags.vala:33
 msgid "Uploads shaders to video memory that the CPU cannot directly access."
-msgstr ""
+msgstr "将着色器上传到 CPU 无法直接访问的显存。"
 
 #: src/launch-options/launch-option-flags.vala:34
 msgid ""
 "Uses 32-thread waves for vertex, tessellation, and geometry shaders on GFX10 "
 "and newer GPUs."
 msgstr ""
+"为 GFX10 和更新的 GPU 上的顶点 (Vertex)、曲面细分 (Tessellation) 和几何着色"
+"器 (Geometry Shaders) 使用 32 线程波前 (Wave32)。"
 
 #: src/launch-options/launch-option-flags.vala:35
 msgid "Enables local buffer objects."
-msgstr ""
+msgstr "启用本地缓冲对象 (Buffer Object)。"
 
 #: src/launch-options/launch-option-flags.vala:36
 msgid "Enables low-latency video decoding."
-msgstr ""
+msgstr "启用低延迟视频解码。"
 
 #: src/launch-options/launch-option-flags.vala:37
 msgid "Enables low-latency video encoding."
-msgstr ""
+msgstr "启用低延迟视频编码。"
 
 #: src/launch-options/launch-option-flags.vala:38
-#, fuzzy
 msgid "Enables Next-Gen Geometry culling on GFX11 and newer GPUs."
-msgstr "启用 Next-Gen Geometry Culling，以提升几何性能。"
+msgstr "为 GFX11 和更新的 GPU 启用下一代几何剔除 (Next-Gen Geometry Culling)。"
 
 #: src/launch-options/launch-option-flags.vala:39
 msgid ""
 "Caches intermediate shader code for individual graphics pipeline stages."
-msgstr ""
+msgstr "为各个图形渲染管线阶段缓存中间着色器代码。"
 
 #: src/launch-options/launch-option-flags.vala:40
 msgid ""
 "Prevents memory allocations from spilling into system memory through GTT."
-msgstr ""
+msgstr "防止内存分配通过 GTT 溢出到系统内存中。"
 
 #: src/launch-options/launch-option-flags.vala:41
 msgid ""
 "Disables optimizations for systems whose entire video memory is CPU-visible."
-msgstr ""
+msgstr "禁用针对整块显存都对 CPU 可见的系统的优化。"
 
 #: src/launch-options/launch-option-flags.vala:42
 msgid "Uses 32-thread waves for pixel shaders on GFX10 and newer GPUs."
-msgstr ""
+msgstr "为 GFX10 和更新的 GPU 上的像素着色器使用 32 线程波前 (Wave32)。"
 
 #: src/launch-options/launch-option-flags.vala:43
 msgid ""
 "Uses continuation-passing lowering for ray tracing instead of function calls."
-msgstr ""
+msgstr "为光线追踪使用 Continuation-Passing 的 lowering 来替代函数调用。"
 
 #: src/launch-options/launch-option-flags.vala:46
 msgid "Detects GPU hangs and writes a diagnostic report."
-msgstr ""
+msgstr "检测 GPU 挂起并写入诊断报告。"
 
 #: src/launch-options/launch-option-flags.vala:47
 msgid "Synchronizes shader execution after every draw and dispatch."
-msgstr ""
+msgstr "在每次绘制和分派后同步着色器执行。"
 
 #: src/launch-options/launch-option-flags.vala:48
 msgid "Turns off shader caching."
-msgstr ""
+msgstr "关闭着色器缓存。"
 
 #: src/launch-options/launch-option-flags.vala:49
 msgid "Turns off Delta Color Compression for images."
-msgstr ""
+msgstr "关闭图片的 Delta 颜色压缩。"
 
 #: src/launch-options/launch-option-flags.vala:50
 msgid "Turns off Vulkan graphics pipeline libraries."
-msgstr ""
+msgstr "关闭 Vulkan 图形管线库。"
 
 #: src/launch-options/launch-option-flags.vala:51
 msgid ""
@@ -2016,9 +1997,8 @@ msgid ""
 msgstr ""
 
 #: src/launch-options/launch-option-flags.vala:57
-#, fuzzy
 msgid "Turns off instruction scheduling for compiler debugging."
-msgstr "禁用指令调度过程。这有助于定位编译器错误。"
+msgstr "关闭编译器调试的指令调度。"
 
 #: src/launch-options/launch-option-shell-tokenizer.vala:34
 #, c-format
@@ -2028,19 +2008,16 @@ msgid ""
 msgstr ""
 
 #: src/models/games/bottles.vala:31
-#, fuzzy
 msgid "This Bottles program cannot be uniquely targeted."
-msgstr "此选项不受支持，无法新启用。"
+msgstr "这个 Bottles 程序不能被唯一定位。"
 
 #: src/models/games/faugus.vala:32
-#, fuzzy
 msgid "Automatic (UMU)"
-msgstr "自动 HDR"
+msgstr "自动 (UMU)"
 
 #: src/models/games/faugus.vala:34
-#, fuzzy
 msgid "Linux Native"
-msgstr "原生"
+msgstr "Linux 原生"
 
 #: src/models/games/faugus.vala:40 src/models/games/lutris.vala:49
 #: src/models/games/lutris.vala:54 src/models/launchers/proton-autogen.vala:118
@@ -2074,14 +2051,13 @@ msgid "Native"
 msgstr "原生"
 
 #: src/models/games/heroic.vala:27 src/models/games/lutris.vala:37
-#, fuzzy
 msgid "Configuration unavailable"
-msgstr "迁移失败"
+msgstr "配置不可用"
 
 #: src/models/games/lutris.vala:47
-#, fuzzy, c-format
+#, c-format
 msgid "Custom (%s)"
-msgstr "自定义"
+msgstr "自定义 (%s)"
 
 #: src/models/games/lutris.vala:47
 #: src/widgets/games/launch-options-editor/launch-options-editor-resolution-field.vala:39
@@ -2122,9 +2098,8 @@ msgid "Default"
 msgstr "默认"
 
 #: src/models/launchers/bottles.vala:50
-#, fuzzy
 msgid "Some Bottles programs couldn’t be loaded."
-msgstr "无法重新打开 Steam"
+msgstr "某些 Bottles 程序无法加载。"
 
 #: src/models/launchers/faugus-launcher.vala:136
 msgid ""
@@ -2137,9 +2112,8 @@ msgid "Grant ProtonPlus access, restart it, and try the installation again:"
 msgstr ""
 
 #: src/models/launchers/proton-autogen.vala:71
-#, fuzzy
 msgid "Automatic"
-msgstr "自动 HDR"
+msgstr "自动"
 
 #: src/models/launchers/steam.vala:206
 #: src/widgets/preferences/preferences-dialog.vala:411
@@ -2188,9 +2162,8 @@ msgstr ""
 #. Preserve its ID and unsuffixed directory name.
 #: src/models/providers/definitions/dxvk.vala:58
 #: src/widgets/tools/tools-build-dropdown.vala:82
-#, fuzzy
 msgid "Async"
-msgstr "DXVK 异步"
+msgstr "异步"
 
 #: src/models/providers/definitions/dxvk.vala:59
 #: src/widgets/tools/tools-build-dropdown.vala:84
@@ -2210,25 +2183,22 @@ msgid ""
 msgstr ""
 
 #: src/models/providers/definitions/proton.vala:44
-#, fuzzy
 msgid "Recommended"
-msgstr "圆形"
+msgstr "推荐"
 
 #: src/models/providers/definitions/proton.vala:51
-#, fuzzy
 msgid ""
 "Dawn Winery's custom Proton build with additional game fixes and "
 "compatibility patches."
-msgstr "Dawn Winery 的定制 Proton 分支，包含针对多款游戏的修复  :xdd:"
+msgstr "Dawn Winery 的定制 Proton 分支，包含额外的游戏修复和兼容性补丁。"
 
 #: src/models/providers/definitions/proton.vala:65
-#, fuzzy
 msgid ""
 "Custom Proton build based on Proton Experimental with additional patches for "
 "VRChat RTSP and media playback."
 msgstr ""
-"基于 Proton-GE 打造的 Steam 兼容性工具，包含针对 VRChat 的额外补丁以改进 "
-"RTSP 编解码器支持。"
+"基于 Proton Experimental 打造的 Steam 兼容性工具，包含针对 VRChat RTSP 和媒体"
+"播放的额外补丁。"
 
 #: src/models/providers/definitions/proton.vala:78
 msgid ""
@@ -2272,9 +2242,8 @@ msgid ""
 msgstr ""
 
 #: src/models/providers/definitions/proton.vala:199
-#, fuzzy
 msgid "Steam compatibility tool for running macOS games on Linux."
-msgstr "用于在 Linux 上通过 DOSBox 运行 DOS 游戏的 Steam 兼容性工具。"
+msgstr "用于在 Linux 上运行 macOS 游戏的 Steam 兼容性工具。"
 
 #: src/models/providers/definitions/vkd3d.vala:10
 msgid ""
@@ -2292,9 +2261,8 @@ msgid ""
 msgstr ""
 
 #: src/models/providers/definitions/wine.vala:30
-#, fuzzy
 msgid "Wine build with experimental patches from Wine Staging."
-msgstr "带有 Staging 补丁集的 Wine 构建版本。"
+msgstr "带有来自 Wine Staging 的实验性补丁集的 Wine 构建版本。"
 
 #: src/models/providers/definitions/wine.vala:49
 msgid ""
@@ -2307,11 +2275,11 @@ msgid "Wine build compiled from the official WineHQ sources."
 msgstr "基于官方 WineHQ 源代码编译的 Wine 版本。"
 
 #: src/models/steam/steam-game-library-issue.vala:22
-#, fuzzy, c-format
+#, c-format
 msgid ""
 "%s is missing. Open this Steam installation and finish setting it up, then "
 "try again."
-msgstr "等待 Steam 完成启动，然后重试。"
+msgstr "缺少 %s。打开此 Steam 安装并完成设置，然后重试。"
 
 #: src/models/steam/steam-game-library-issue.vala:25
 #, c-format
@@ -2374,7 +2342,7 @@ msgstr "文件系统操作失败。"
 
 #: src/return-code.vala:45
 msgid "This compatibility tool is already being processed."
-msgstr "此兼容性工具目前正在处理中"
+msgstr "此兼容性工具已在处理中。"
 
 #: src/return-code.vala:47
 msgid "This compatibility tool is already installed."
@@ -2394,15 +2362,15 @@ msgstr "此兼容性工具不支持该操作。"
 
 #: src/return-code.vala:57
 msgid "Unable to reach the API."
-msgstr "无法连接到 API"
+msgstr "无法连接到 API。"
 
 #: src/return-code.vala:59
 msgid "API limit reached."
-msgstr "已达到 API 限额"
+msgstr "已达到 API 限额。"
 
 #: src/return-code.vala:61
 msgid "Invalid access token."
-msgstr "无效访问令牌"
+msgstr "无效访问令牌。"
 
 #: src/return-code.vala:63
 msgid "A secure connection could not be established."
@@ -2464,14 +2432,13 @@ msgstr ""
 #: src/services/faugus/faugus-backend.vala:92
 #: src/services/faugus/faugus-backend.vala:99
 #: src/services/faugus/faugus-backend.vala:122
-#, fuzzy
 msgid "Could not query the selected Faugus installation."
-msgstr "一次编辑所选游戏"
+msgstr "无法查询选定的 Faugus 安装。"
 
 #: src/services/faugus/faugus-backend.vala:129
-#, fuzzy, c-format
+#, c-format
 msgid "%s (Flatpak)"
-msgstr "Flatpak"
+msgstr "%s (Flatpak)"
 
 #: src/services/faugus/faugus-configuration-service.vala:102
 #, c-format
@@ -2505,11 +2472,10 @@ msgid "The selected Faugus runner is no longer available."
 msgstr ""
 
 #: src/services/faugus/faugus-configuration-service.vala:322
-#, fuzzy
 msgid ""
 "Close the selected Faugus installation and its running games before applying "
 "changes."
-msgstr "为每个选定的 Steam 游戏设置相同的选项。"
+msgstr "在应用修改前关闭选择的 Faugus 和它正在运行的游戏。"
 
 #: src/services/faugus/faugus-configuration-service.vala:330
 msgid "The Faugus library cannot be updated atomically."
@@ -2529,19 +2495,16 @@ msgid "%s (%s)"
 msgstr ""
 
 #: src/services/installation/download-failure.vala:56
-#, fuzzy
 msgid "Update failed"
-msgstr "更新已完成"
+msgstr "更新失败"
 
 #: src/services/installation/download-failure.vala:56
-#, fuzzy
 msgid "Installation failed"
 msgstr "安装失败"
 
 #: src/services/installation/download-failure.vala:62
 #: src/widgets/header/header-downloads-indicator.vala:525
 #: src/widgets/tools/tools-release-row.vala:1135
-#, fuzzy
 msgid "Checking for a release"
 msgstr "检查新版本"
 
@@ -2564,9 +2527,8 @@ msgstr "正在解压"
 #: src/services/installation/download-failure.vala:72
 #: src/widgets/header/header-downloads-indicator.vala:531
 #: src/widgets/tools/tools-release-row.vala:1145
-#, fuzzy
 msgid "Finalizing the update"
-msgstr "暂无更新"
+msgstr "完成更新"
 
 #: src/services/installation/install-job.vala:70
 #, c-format
@@ -2580,9 +2542,8 @@ msgid "Reconnecting (attempt %d)"
 msgstr ""
 
 #: src/services/installation/installation-service.vala:81
-#, fuzzy
 msgid "A compatibility tool operation is already in progress for this target."
-msgstr "此兼容性工具目前正在处理中"
+msgstr "此目标的兼容性工具操作已在处理中。"
 
 #: src/services/installation/installation-service.vala:85
 msgid "The Steam tool directory could not be locked for repair."
@@ -2617,12 +2578,11 @@ msgstr "无法更新 compatibilitytool.vdf"
 
 #: src/services/installation/standard-archive-workflow.vala:518
 msgid "The compatibility tool manifest is invalid or incomplete"
-msgstr "兼容性工具清单无效或不完整。"
+msgstr "兼容性工具清单无效或不完整"
 
 #: src/services/installation/steam-tinker-launch-workflow.vala:72
-#, fuzzy
 msgid "The SteamTinkerLaunch archive is invalid or incomplete"
-msgstr "所需数据无效或不完整。"
+msgstr "SteamTinkerLaunch 归档无效或不完整"
 
 #: src/services/installation/steam-tinker-launch-workflow.vala:80
 msgid "Failed to prepare the SteamTinkerLaunch executable"
@@ -2632,14 +2592,12 @@ msgstr ""
 #: src/services/installation/steam-tinker-launch-workflow.vala:155
 #: src/services/installation/steam-tinker-launch-workflow.vala:177
 #: src/services/installation/steam-tinker-launch-workflow.vala:231
-#, fuzzy
 msgid "Failed to update SteamTinkerLaunch compatibility registration"
-msgstr "无法更新 compatibilitytool.vdf"
+msgstr "无法更新 SteamTinkerLaunch 兼容性注册"
 
 #: src/services/installation/steam-tinker-launch-workflow.vala:166
-#, fuzzy
 msgid "Failed to initialize SteamTinkerLaunch"
-msgstr "🐛 修复了 Steam Tinker Launch 的 yad 检查问题"
+msgstr "初始化 SteamTinkerLaunch 失败"
 
 #: src/services/installation/tinker-game-workflow.vala:9
 msgid ""
@@ -2659,17 +2617,15 @@ msgid ""
 msgstr ""
 
 #: src/services/installation/tinker-game-workflow.vala:90
-#, fuzzy
 msgid "The TinkerGame archive is invalid or incomplete."
-msgstr "所需数据无效或不完整。"
+msgstr "TinkerGame 归档无效或不完整。"
 
 #: src/services/lutris/lutris-backend.vala:106
 #: src/services/lutris/lutris-backend.vala:121
 #: src/services/lutris/lutris-backend.vala:133
 #: src/services/lutris/lutris-backend.vala:137
-#, fuzzy
 msgid "Could not query the selected Lutris installation."
-msgstr "一次编辑所选游戏"
+msgstr "无法查询选定的 Lutris 安装。"
 
 #: src/services/lutris/lutris-backend.vala:145
 msgid "GE-Proton (Latest)"
@@ -2690,9 +2646,8 @@ msgid "The Lutris game configuration is invalid."
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:134
-#, fuzzy
 msgid "The Lutris game configuration changed. Reopen the editor and try again."
-msgstr "下载超时.请检查连接并重试"
+msgstr "Lutris 游戏配置已变化。请重新打开编辑器并重试。"
 
 #: src/services/lutris/lutris-configuration-service.vala:377
 msgid ""
@@ -2714,9 +2669,8 @@ msgid "This tool is no longer available. Choose a different tool."
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:424
-#, fuzzy
 msgid "Close the selected Lutris installation before saving."
-msgstr "为每个选定的 Steam 游戏设置相同的选项。"
+msgstr "在保存前关闭选择的 Lutris。"
 
 #. Native and Flatpak Lutris share a GApplication ID. If the other
 #. client owns it, GLib could hand the game ID to the wrong library.
@@ -2731,32 +2685,28 @@ msgid ""
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:442
-#, fuzzy
 msgid "Could not read the Lutris game database."
-msgstr "无法创建 Steam 中的快捷方式"
+msgstr "无法读取 Lutris 游戏数据库。"
 
 #: src/services/proton-autogen-game-launch-service.vala:5
 msgid "The Proton-Autogen profile requires an absolute executable path."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:208
-#, fuzzy
 msgid "A Steam compatibility key repair is in progress."
-msgstr "应用兼容性工具"
+msgstr "一个 Steam 兼容性 key 修复正在进行。"
 
 #: src/services/steam/steam-configuration-service.vala:275
-#, fuzzy
 msgid "Unable to create shortcuts.vdf."
-msgstr "无法创建快捷方式"
+msgstr "无法创建 shortcuts.vdf。"
 
 #: src/services/steam/steam-configuration-service.vala:284
 msgid "Configuration file is missing."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:289
-#, fuzzy
 msgid "Configuration file could not be parsed."
-msgstr "无法完成此操作。"
+msgstr "无法解析配置文件。"
 
 #: src/services/steam/steam-configuration-service.vala:292
 msgid "The targeted Steam setting changed externally."
@@ -2768,14 +2718,12 @@ msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:390
 #: src/services/steam/steam-configuration-service.vala:395
-#, fuzzy
 msgid "Steam compatibility mappings could not be read."
-msgstr "应用兼容性工具"
+msgstr "无法读取 Steam 兼容性工具映射。"
 
 #: src/services/steam/steam-configuration-service.vala:408
-#, fuzzy
 msgid "Steam compatibility mappings contain an invalid or repeated AppID."
-msgstr "兼容性工具清单无效或不完整。"
+msgstr "Steam 兼容性工具映射包含无效或重复的 AppID。"
 
 #: src/services/steam/steam-configuration-service.vala:414
 msgid "A Steam compatibility mapping has an ambiguous tool name."
@@ -2791,9 +2739,8 @@ msgid "A Steam compatibility mapping changed since the preview."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:439
-#, fuzzy
 msgid "A Steam compatibility mapping could not be rewritten."
-msgstr "应用兼容性工具"
+msgstr "无法覆写 Steam 兼容性工具映射。"
 
 #: src/services/steam/steam-configuration-service.vala:458
 #, c-format
@@ -2810,9 +2757,8 @@ msgid "Steam config.vdf changed during the repair."
 msgstr ""
 
 #: src/services/steam/steam-key-repair.vala:66
-#, fuzzy
 msgid "No Steam target was found."
-msgstr "未找到个人资料。"
+msgstr "未找到 Steam 个人资料。"
 
 #: src/services/steam/steam-key-repair.vala:146
 msgid "An interrupted repair must be resumed first."
@@ -2828,26 +2774,25 @@ msgstr ""
 
 #: src/services/steam/steam-key-repair.vala:198
 msgid "Ownership of a tool claiming the historical key is uncertain."
-msgstr ""
+msgstr "无法确定声明此历史 key 的工具的所有权。"
 
 #: src/services/steam/steam-key-repair.vala:203
 #, c-format
 msgid "The replacement Steam key is already claimed: %s"
-msgstr ""
+msgstr "替换的 Steam key 已被使用：%s"
 
 #: src/services/steam/steam-key-repair.vala:207
-#, fuzzy
 msgid "A compatibility tool manifest could not be rewritten."
-msgstr "兼容性工具清单无效或不完整。"
+msgstr "无法覆写兼容性工具清单。"
 
 #: src/services/steam/steam-key-repair.vala:219
 msgid "Select a managed directory that claims the duplicate key."
-msgstr ""
+msgstr "选择声明重复 key 的托管目录。"
 
 #: src/services/steam/steam-key-repair.vala:226
 #, c-format
 msgid "A Steam mapping already refers to the replacement key: %s"
-msgstr ""
+msgstr "一个 Steam 映射已指向替换的 key：%s"
 
 #: src/services/steam/steam-key-repair.vala:233
 #, c-format
@@ -2862,12 +2807,11 @@ msgstr ""
 #, c-format
 msgid ""
 "AppID %s must currently use the shared key and name a rekeyed directory."
-msgstr ""
+msgstr "AppID %s 当前必须使用共享的 key 并命名已重命名的目录。"
 
 #: src/services/steam/steam-key-repair.vala:249
-#, fuzzy
 msgid "This Steam repair journal version is unsupported."
-msgstr "不支持此归档格式。"
+msgstr "不支持此 Steam 修复日志版本。"
 
 #: src/services/steam/steam-key-repair.vala:251
 msgid "The repair journal belongs to another Steam target."
@@ -2881,7 +2825,7 @@ msgstr ""
 #: src/services/steam/steam-key-repair.vala:277
 #, c-format
 msgid "A Steam key in the repair is claimed by another tool: %s"
-msgstr ""
+msgstr "修复中的一个 Steam key 已被另一个工具声明：%s"
 
 #: src/services/steam/steam-key-repair.vala:281
 msgid "A tool in the repair is no longer discoverable."
@@ -2895,23 +2839,20 @@ msgid ""
 msgstr ""
 
 #: src/services/steam/steam-key-repair.vala:309
-#, fuzzy
 msgid "A compatibility tool manifest changed during the repair."
-msgstr "兼容性工具清单无效或不完整。"
+msgstr "兼容性工具清单在修复时变化。"
 
 #: src/services/steam/steam-key-repair.vala:318
-#, fuzzy
 msgid "The completed repair journal could not be removed."
-msgstr "无法完成此操作。"
+msgstr "无法移除完整修复日志。"
 
 #: src/services/steam/steam-key-repair.vala:332
 msgid "A repair directory is missing or unsafe."
 msgstr ""
 
 #: src/services/steam/steam-restart-manager.vala:63
-#, fuzzy
 msgid "Steam restart state could not be locked or read."
-msgstr "无法确认 Steam 状态"
+msgstr "无法锁定或读取 Steam 重启状态。"
 
 #: src/utils/filesystem.vala:269
 #, c-format
@@ -2929,9 +2870,8 @@ msgid "Enter an HTTPS mirror URL without credentials, a query, or a fragment."
 msgstr ""
 
 #: src/utils/partial-download-cache.vala:17
-#, fuzzy
 msgid "Could not create cache parent"
-msgstr "无法创建 Steam 中的快捷方式"
+msgstr "无法创建缓存父级"
 
 #: src/utils/partial-download-cache.vala:20
 msgid "Could not open download cache lock"
@@ -2955,7 +2895,7 @@ msgstr ""
 
 #: src/utils/web.vala:291
 msgid "The download timed out. Check your connection and try again."
-msgstr "下载超时.请检查连接并重试"
+msgstr "下载超时。请检查连接并重试。"
 
 #: src/utils/web.vala:336
 #, c-format
@@ -3130,46 +3070,39 @@ msgid "Top face button"
 msgstr "上方正面按键"
 
 #: src/widgets/games/games-extra-button.vala:54
-#, fuzzy
 msgid "Game Actions"
-msgstr "操作"
+msgstr "游戏操作"
 
 #: src/widgets/games/games-extra-button.vala:75
 #: src/widgets/tools/tools-release-row.vala:284
 #: src/widgets/tools/tools-release-row.vala:726
-#, fuzzy, c-format
+#, c-format
 msgid "Actions for %s"
-msgstr "操作"
+msgstr "%s 的操作"
 
 #: src/widgets/games/games-extra-button.vala:123
-#, fuzzy
 msgid "_Run Custom Executable…"
-msgstr "启动自定义可执行程序"
+msgstr "运行自定义程序(_R)…"
 
 #: src/widgets/games/games-extra-button.vala:125
-#, fuzzy
 msgid "Open _Game Folder"
-msgstr "输出文件夹"
+msgstr "打开 Game 文件夹(_G)"
 
 #: src/widgets/games/games-extra-button.vala:127
-#, fuzzy
 msgid "Open _Prefix Folder"
-msgstr "在网络浏览器中打开"
+msgstr "打开 Prefix 文件夹(_P)"
 
 #: src/widgets/games/games-extra-button.vala:129
-#, fuzzy
 msgid "Open in Proton_tricks"
-msgstr "在 protontricks 中打开"
+msgstr "在 Protontricks 中打开(_T)"
 
 #: src/widgets/games/games-extra-button.vala:131
-#, fuzzy
 msgid "Open Proton_DB"
-msgstr "打开 ProtonDB 页面"
+msgstr "打开 ProtonDB(_D)"
 
 #: src/widgets/games/games-extra-button.vala:153
-#, fuzzy
 msgid "Supported"
-msgstr "不支持的启动器"
+msgstr "支持"
 
 #: src/widgets/games/games-extra-button.vala:156
 msgid "Running"
@@ -3189,9 +3122,8 @@ msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:168
 #: src/widgets/tools/tools-releases-box.vala:1140
-#, fuzzy
 msgid "Loading…"
-msgstr "正在加载"
+msgstr "正在加载…"
 
 #: src/widgets/games/games-extra-button.vala:171
 msgid "Unknown"
@@ -3227,22 +3159,19 @@ msgid "Exit status: %d"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:267
-#, fuzzy
 msgid "Custom Executable Failed"
-msgstr "启动自定义可执行程序"
+msgstr "自定义程序失败"
 
 #: src/widgets/games/games-extra-button.vala:268
-#, fuzzy, c-format
+#, c-format
 msgid "The custom executable for %s could not be launched."
-msgstr "请求无法完成。"
+msgstr "%s 的自定义程序无法启动。"
 
 #: src/widgets/games/games-list-view.vala:111
-#, fuzzy
 msgid "Game"
 msgstr "游戏"
 
 #: src/widgets/games/games-list-view.vala:118
-#, fuzzy
 msgid "Compatibility"
 msgstr "兼容性工具"
 
@@ -3252,9 +3181,8 @@ msgid "Actions"
 msgstr "操作"
 
 #: src/widgets/games/games-mass-edit-button.vala:13
-#, fuzzy
 msgid "Modify"
-msgstr "修改游戏"
+msgstr "修改"
 
 #: src/widgets/games/games-mass-edit-button.vala:23
 #, c-format
@@ -3270,31 +3198,27 @@ msgstr[0] "一次编辑 %d 个所选游戏"
 
 #: src/widgets/games/games-mass-edit-view.vala:29
 #: src/widgets/games/games-page.vala:650
-#, fuzzy, c-format
+#, c-format
 msgid "%u game selected"
 msgid_plural "%u games selected"
 msgstr[0] "已选择 %u 款游戏"
 
 #: src/widgets/games/games-mass-edit-view.vala:39
 #: src/widgets/games/games-mass-edit-view.vala:42
-#, fuzzy
 msgid "Clear Launch Options"
-msgstr "搜索启动选项"
+msgstr "清除启动选项"
 
 #: src/widgets/games/games-mass-edit-view.vala:47
-#, fuzzy
 msgid "Apply Changes"
-msgstr "正在应用更改…"
+msgstr "应用更改"
 
 #: src/widgets/games/games-mass-edit-view.vala:55
-#, fuzzy
 msgid "Change compatibility tool"
-msgstr "应用兼容性工具"
+msgstr "更改兼容性工具"
 
 #: src/widgets/games/games-mass-edit-view.vala:244
-#, fuzzy
 msgid "Wine or Proton version"
-msgstr "需要兼容的 Proton 版本"
+msgstr "Wine 或 Proton 版本"
 
 #: src/widgets/games/games-mass-edit-view.vala:246
 #, fuzzy
@@ -3302,14 +3226,12 @@ msgid "Compatibility version"
 msgstr "兼容性工具"
 
 #: src/widgets/games/games-mass-edit-view.vala:276
-#, fuzzy
 msgid "Choose a compatibility tool."
-msgstr "应用兼容性工具"
+msgstr "选择一个兼容性工具。"
 
 #: src/widgets/games/games-mass-edit-view.vala:278
-#, fuzzy
 msgid "Choose an available compatibility tool."
-msgstr "建议的兼容性工具"
+msgstr "选择一个可用兼容性工具。"
 
 #: src/widgets/games/games-mass-edit-view.vala:346
 msgid ""
@@ -3334,9 +3256,8 @@ msgid ""
 msgstr "无法安全准备启动命令，因此没有游戏被更改。"
 
 #: src/widgets/games/games-mass-edit-view.vala:366
-#, fuzzy
 msgid "The change could not be saved."
-msgstr "无法解压该归档文件。"
+msgstr "无法保存更改。"
 
 #: src/widgets/games/games-mass-edit-view.vala:367
 msgid "Could Not Change the Runner"
@@ -3367,9 +3288,8 @@ msgstr "尝试其他搜索词或筛选条件。"
 #: src/widgets/tools/tools-release-row.vala:973
 #: src/widgets/tools/tools-releases-box.vala:194
 #: src/widgets/tools/tools-releases-box.vala:206
-#, fuzzy
 msgid "Retry"
-msgstr "复古"
+msgstr "重试"
 
 #: src/widgets/games/games-page.vala:157 src/widgets/games/games-page.vala:160
 #: src/widgets/main/main-box.vala:72
@@ -3381,19 +3301,16 @@ msgid "Copy Diagnostics"
 msgstr ""
 
 #: src/widgets/games/games-page.vala:203
-#, fuzzy
 msgid "Diagnostics copied"
-msgstr "诊断与原始命令"
+msgstr "诊断已复制"
 
 #: src/widgets/games/games-page.vala:225
-#, fuzzy
 msgid "Clear Selection"
-msgstr "搜索"
+msgstr "清除选择"
 
 #: src/widgets/games/games-page.vala:293
-#, fuzzy
 msgid "View selected games"
-msgstr "编辑所选游戏"
+msgstr "查看所选游戏"
 
 #: src/widgets/games/games-page.vala:301
 msgid "All"
@@ -3404,9 +3321,8 @@ msgid "Non-Steam"
 msgstr "非Steam"
 
 #: src/widgets/games/games-page.vala:339
-#, fuzzy
 msgid "Filter Games"
-msgstr "筛选：全部游戏"
+msgstr "筛选游戏"
 
 #: src/widgets/games/games-page.vala:349
 msgid "Search games"
@@ -3417,9 +3333,8 @@ msgid "Select all visible games"
 msgstr "选择所有可见游戏"
 
 #: src/widgets/games/games-page.vala:458
-#, fuzzy
 msgid "Games couldn’t be loaded"
-msgstr "无法重新打开 Steam"
+msgstr "无法加载游戏"
 
 #: src/widgets/games/games-page.vala:471
 msgid "Unsupported launcher"
@@ -3436,14 +3351,14 @@ msgid ""
 msgstr "如果你想让我加快开发进度，请务必表达你的支持！"
 
 #: src/widgets/games/games-page.vala:502
-#, fuzzy, c-format
+#, c-format
 msgid "Loading %s games"
-msgstr "正在加载"
+msgstr "正在加载 %s"
 
 #: src/widgets/games/games-page.vala:502
-#, fuzzy, c-format
+#, c-format
 msgid "%s games couldn’t be loaded"
-msgstr "无法重新打开 Steam"
+msgstr "无法加载 %s"
 
 #: src/widgets/games/games-page.vala:510
 #: src/widgets/preferences/preferences-dialog.vala:143
@@ -3452,14 +3367,12 @@ msgid "Steam (%s)"
 msgstr ""
 
 #: src/widgets/games/games-page.vala:518
-#, fuzzy
 msgid "Loading Steam games"
-msgstr "正在加载"
+msgstr "正在加载 Steam 游戏"
 
 #: src/widgets/games/games-page.vala:518
-#, fuzzy
 msgid "Steam games couldn’t be loaded"
-msgstr "无法重新打开 Steam"
+msgstr "无法加载 Steam 游戏"
 
 #: src/widgets/games/games-page.vala:594
 msgid "Filter: Native"
@@ -3482,9 +3395,8 @@ msgid "Try a different search term or clear the search."
 msgstr "尝试其他搜索词或清除搜索。"
 
 #: src/widgets/games/games-page.vala:613
-#, fuzzy
 msgid "Clear Search"
-msgstr "搜索"
+msgstr "清除搜索"
 
 #: src/widgets/games/games-page.vala:616
 msgid "No games match this filter"
@@ -3498,9 +3410,8 @@ msgstr "选择“全部游戏”以查看完整库。"
 #: src/widgets/tools/tools-group-box.vala:303
 #: src/widgets/tools/tools-releases-box.vala:464
 #: src/widgets/tools/tools-releases-box.vala:478
-#, fuzzy
 msgid "Reset Filters"
-msgstr "滤镜"
+msgstr "重置筛选器"
 
 #: src/widgets/games/games-page.vala:626
 msgid "No games are available for this launcher."
@@ -3512,28 +3423,25 @@ msgid "%s · %u hidden by search or filters"
 msgstr ""
 
 #: src/widgets/games/games-page.vala:712
-#, fuzzy
 msgid "Could Not Open the Runner Editor"
-msgstr "打开运行器所在目录"
+msgstr "无法打开运行器编辑器"
 
 #: src/widgets/games/games-row.vala:30 src/widgets/games/games-row.vala:34
 #: src/widgets/games/games-row.vala:68 src/widgets/games/games-row.vala:518
 #: src/widgets/games/games-row.vala:522 src/widgets/games/games-row.vala:595
-#, fuzzy
 msgid "Select game"
-msgstr "选择"
+msgstr "选择游戏"
 
 #: src/widgets/games/games-row.vala:38 src/widgets/games/games-row.vala:538
-#, fuzzy
 msgid "Modify Game"
 msgstr "修改游戏"
 
 #: src/widgets/games/games-row.vala:52 src/widgets/games/games-row.vala:569
 #: src/widgets/tools/tools-game-row.vala:15
 #: src/widgets/tools/tools-game-row.vala:19
-#, fuzzy, c-format
+#, c-format
 msgid "Select %s"
-msgstr "选择"
+msgstr "选择 %s"
 
 #: src/widgets/games/games-row.vala:114 src/widgets/games/games-row.vala:623
 #, c-format
@@ -3546,19 +3454,18 @@ msgid "Modify %s"
 msgstr ""
 
 #: src/widgets/games/games-row.vala:315 src/widgets/games/games-row.vala:318
-#, fuzzy, c-format
+#, c-format
 msgid "Launch %s"
-msgstr "启动器"
+msgstr "启动 %s"
 
 #: src/widgets/games/games-row.vala:354
-#, fuzzy
 msgid "Game Launch Failed"
-msgstr "启动后端"
+msgstr "游戏启动失败"
 
 #: src/widgets/games/games-row.vala:355
-#, fuzzy, c-format
+#, c-format
 msgid "%s could not be launched."
-msgstr "请求无法完成。"
+msgstr "%s 无法启动。"
 
 #: src/widgets/games/games-row.vala:370
 #, c-format
@@ -3862,9 +3769,8 @@ msgid "Change the Steam command placeholder only when a game requires it."
 msgstr "仅在游戏需要时，才更改 Steam 命令占位符。"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:426
-#, fuzzy
 msgid "This launch option cannot be enabled here."
-msgstr "无法应用启动选项"
+msgstr "无法应用启动选项。"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:569
 msgid ""
@@ -3872,14 +3778,12 @@ msgid ""
 msgstr ""
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:576
-#, fuzzy
 msgid "Review the selected launch options before applying changes."
-msgstr "为每个选定的 Steam 游戏设置相同的选项。"
+msgstr "在应用修改前审查选择的启动选项。"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-custom-expander-row.vala:44
-#, fuzzy
 msgid "Custom DLL name"
-msgstr "自定义 GPU 名称"
+msgstr "自定义 DLL 名称"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-custom-expander-row.vala:48
 msgid "Add the DLL to choose a different override mode."
@@ -3967,7 +3871,6 @@ msgid "Windows Internet HTTP API (fixes network connectivity in launchers)"
 msgstr "Windows Internet HTTP API（修复启动器中的网络连接问题）"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:63
-#, fuzzy
 msgid "OLE Monikers library for URL handling and launcher updates"
 msgstr "OLE Monkers 库用于 URL 处理和启动器更新"
 
@@ -4079,9 +3982,8 @@ msgstr ""
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-resolution-field.vala:71
 #: src/widgets/games/launch-options-editor/launch-options-editor-resolution-field.vala:72
-#, fuzzy
 msgid "Height"
-msgstr "右"
+msgstr "高"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-resolution-field.vala:238
 #, c-format
@@ -4164,12 +4066,11 @@ msgstr "偏好设置(_P)"
 
 #: src/widgets/header/header-box.vala:87
 msgid "_Keyboard Shortcuts"
-msgstr "快捷键(_K)"
+msgstr "键盘快捷键(_K)"
 
 #: src/widgets/header/header-box.vala:88
-#, fuzzy
 msgid "_Help"
-msgstr "帮助"
+msgstr "帮助(_H)"
 
 #: src/widgets/header/header-box.vala:92
 msgid "_Donate"
@@ -4180,9 +4081,8 @@ msgid "_About ProtonPlus"
 msgstr "关于 ProtonPlus(_A)"
 
 #: src/widgets/header/header-box.vala:95
-#, fuzzy
 msgid "_Exit"
-msgstr "退出"
+msgstr "退出(_E)"
 
 #: src/widgets/header/header-downloads-indicator.vala:56
 msgid "Downloads"
@@ -4199,10 +4099,10 @@ msgid_plural "%u active downloads"
 msgstr[0] "%u 个进行中的下载"
 
 #: src/widgets/header/header-downloads-indicator.vala:227
-#, fuzzy, c-format
+#, c-format
 msgid "%u failed operation"
 msgid_plural "%u failed operations"
-msgstr[0] "文件系统操作失败。"
+msgstr[0] "%u 个失败操作"
 
 #: src/widgets/header/header-downloads-indicator.vala:234
 #, c-format
@@ -4210,9 +4110,9 @@ msgid "%s, %s"
 msgstr ""
 
 #: src/widgets/header/header-downloads-indicator.vala:251
-#, fuzzy, c-format
+#, c-format
 msgid "Limit: %s/s"
-msgstr "限制器"
+msgstr "限制：%s/s"
 
 #: src/widgets/header/header-downloads-indicator.vala:279
 #: src/widgets/header/header-launchers-button.vala:126
@@ -4221,23 +4121,20 @@ msgid "%s · %s"
 msgstr ""
 
 #: src/widgets/header/header-downloads-indicator.vala:287
-#, fuzzy
 msgid "Copy Details"
-msgstr "详细信息"
+msgstr "复制详细信息"
 
 #: src/widgets/header/header-downloads-indicator.vala:327
 msgid "Copied"
 msgstr ""
 
 #: src/widgets/header/header-downloads-indicator.vala:334
-#, fuzzy
 msgid "Retrying…"
-msgstr "重新加载"
+msgstr "重新加载…"
 
 #: src/widgets/header/header-downloads-indicator.vala:345
-#, fuzzy
 msgid "The original operation is unavailable. Check the tool and try again."
-msgstr "下载超时.请检查连接并重试"
+msgstr "原始操作不可用。请检查该工具并重试。"
 
 #: src/widgets/header/header-downloads-indicator.vala:423
 #: src/widgets/header/header-downloads-indicator.vala:425
@@ -4278,23 +4175,21 @@ msgstr "正在移除"
 
 #: src/widgets/header/header-launchers-button.vala:42
 #: src/widgets/header/header-launchers-button.vala:44
-#, fuzzy
 msgid "Switch launcher"
-msgstr "跳过启动器"
+msgstr "切换启动器"
 
 #: src/widgets/header/header-launchers-button.vala:130
-#, fuzzy, c-format
+#, c-format
 msgid "Switch launcher: %s"
-msgstr "跳过启动器"
+msgstr "切换启动器：%s"
 
 #: src/widgets/introduction/application.vala:8
 msgid "Welcome to ProtonPlus"
 msgstr "欢迎来到 ProtonPlus"
 
 #: src/widgets/introduction/application.vala:9
-#, fuzzy
 msgid "Install and manage compatibility tools for your Linux game launchers"
-msgstr "安装兼容性工具后会显示在此处。"
+msgstr "安装和管理 Linux 游戏启动器的兼容性工具"
 
 #: src/widgets/introduction/controller.vala:31
 msgid "Controller support"
@@ -4317,9 +4212,8 @@ msgid ""
 msgstr ""
 
 #: src/widgets/introduction/controller.vala:57
-#, fuzzy
 msgid "Preferences"
-msgstr "偏好设置(_P)"
+msgstr "偏好设置"
 
 #: src/widgets/introduction/controller.vala:58
 msgid ""
@@ -4354,19 +4248,16 @@ msgid "Help"
 msgstr "帮助"
 
 #: src/widgets/introduction/help-dialog.vala:21
-#, fuzzy
 msgid "Using ProtonPlus"
-msgstr "ProtonPlus"
+msgstr "使用 ProtonPlus"
 
 #: src/widgets/introduction/help-dialog.vala:25
-#, fuzzy
 msgid "Install a Compatibility Tool"
-msgstr "默认兼容性工具"
+msgstr "安装一个兼容性工具"
 
 #: src/widgets/introduction/help-dialog.vala:26
-#, fuzzy
 msgid "Choose a launcher and install a release"
-msgstr "列出启动器或已安装的运行器"
+msgstr "选择一个启动器并安装一个版本"
 
 #: src/widgets/introduction/help-dialog.vala:27
 msgid "1. Choose a game launcher from the top-left menu"
@@ -4376,11 +4267,11 @@ msgstr ""
 msgid ""
 "2. Open Tools, choose Browse, and expand a tool in its category to see its "
 "releases"
-msgstr ""
+msgstr "2. 打开\"工具\"，选择\"浏览\"，然后展开其类别中的一个工具以查看其版本"
 
 #: src/widgets/introduction/help-dialog.vala:29
 msgid "3. Choose a release and select Install"
-msgstr ""
+msgstr "3. 选择一个版本并点击\"安装\""
 
 #: src/widgets/introduction/help-dialog.vala:30
 msgid ""
@@ -4393,9 +4284,8 @@ msgid "Choose a Tool for a Game"
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:33
-#, fuzzy
 msgid "Use an installed tool with a game"
-msgstr "没有已安装的工具"
+msgstr "将已安装的工具与游戏一起使用"
 
 #: src/widgets/introduction/help-dialog.vala:34
 msgid ""
@@ -4423,14 +4313,12 @@ msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:39
 #: src/widgets/tools/tools-page.vala:122
-#, fuzzy
 msgid "Update Tools"
-msgstr "更新"
+msgstr "更新工具"
 
 #: src/widgets/introduction/help-dialog.vala:40
-#, fuzzy
 msgid "Update manually or set a schedule"
-msgstr "更新已完成"
+msgstr "手动更新或设置计划"
 
 #: src/widgets/introduction/help-dialog.vala:41
 msgid ""
@@ -4451,14 +4339,12 @@ msgid ""
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:44
-#, fuzzy
 msgid "Open Update Preferences"
-msgstr "偏好设置(_P)"
+msgstr "打开更新偏好设置"
 
 #: src/widgets/introduction/help-dialog.vala:45
-#, fuzzy
 msgid "Use a Controller"
-msgstr "控制器"
+msgstr "使用控制器"
 
 #: src/widgets/introduction/help-dialog.vala:46
 msgid "Navigation, buttons, and text input"
@@ -4487,7 +4373,6 @@ msgstr ""
 #: src/widgets/introduction/help-dialog.vala:53
 #: src/widgets/introduction/introduction.vala:39
 #: src/widgets/main/steam-repair-banner.vala:12
-#, fuzzy
 msgid "Learn More"
 msgstr "加载更多"
 
@@ -4496,9 +4381,8 @@ msgid "Understand Wine and Proton"
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:56
-#, fuzzy
 msgid "Compatibility tools and community builds"
-msgstr "无法应用兼容性工具"
+msgstr "兼容性工具和社区构建"
 
 #: src/widgets/introduction/help-dialog.vala:57
 msgid ""
@@ -4556,9 +4440,8 @@ msgid ""
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:68
-#, fuzzy
 msgid "Open Advanced Preferences"
-msgstr "偏好设置(_P)"
+msgstr "打开高级偏好设置"
 
 #: src/widgets/introduction/how-to-use.vala:8
 msgid "Install and Select a Tool"
@@ -4571,20 +4454,21 @@ msgid ""
 "supported, or in your launcher’s settings. Follow any Steam restart prompt "
 "to finish applying changes."
 msgstr ""
+"在\"工具\"选项卡中打开一个工具，选择一个版本，并点击\"安装\"。 然后在支持的 "
+"ProtonPlus 游戏选项卡或启动器的设置中选择已安装的游戏工具。 按照 Steam 重启提"
+"示重启以应用更改。"
 
 #: src/widgets/introduction/introduction.vala:8
-#, fuzzy
 msgid "Welcome"
-msgstr "欢迎来到 %s"
+msgstr "欢迎"
 
 #: src/widgets/introduction/introduction.vala:28
 msgid "Choose a launcher from the top-left menu, then select a tool to install"
 msgstr ""
 
 #: src/widgets/introduction/introduction.vala:36
-#, fuzzy
 msgid "Get Started"
-msgstr "已开始更新"
+msgstr "开始"
 
 #: src/widgets/introduction/proton.vala:8
 msgid "What is Proton?"
@@ -4608,16 +4492,14 @@ msgid ""
 msgstr "ProtonPlus 可以自动检查并安装更新，以确保您的游戏体验流畅。"
 
 #: src/widgets/introduction/updates.vala:17
-#, fuzzy
 msgid "Scheduled updates"
-msgstr "已成功更新 %s\n"
+msgstr "计划更新"
 
 #: src/widgets/introduction/updates.vala:18
 #: src/widgets/preferences/preferences-dialog.vala:81
-#, fuzzy
 msgid ""
 "Check for and install updates on a schedule, even when ProtonPlus is closed"
-msgstr "ProtonPlus 可以自动检查并安装更新，以确保您的游戏体验流畅。"
+msgstr "计划检查和安装更新，即使 ProtonPlus 已关闭"
 
 #: src/widgets/introduction/updates.vala:24
 msgid "Time between scheduled update checks"
@@ -4629,9 +4511,8 @@ msgstr ""
 
 #: src/widgets/introduction/updates.vala:31
 #: src/widgets/preferences/preferences-dialog.vala:100
-#, fuzzy
 msgid "Automatically check for and install updates when the system starts"
-msgstr "系统启动时检查工具更新"
+msgstr "系统启动时检查并安装更新"
 
 #: src/widgets/introduction/updates.vala:37
 msgid "Update tools when ProtonPlus starts"
@@ -4639,9 +4520,8 @@ msgstr ""
 
 #: src/widgets/introduction/updates.vala:38
 #: src/widgets/preferences/preferences-dialog.vala:107
-#, fuzzy
 msgid "Automatically check for and install updates when ProtonPlus starts"
-msgstr "ProtonPlus 可以自动检查并安装更新，以确保您的游戏体验流畅。"
+msgstr "ProtonPlus 启动时自动检查并安装更新"
 
 #: src/widgets/introduction/wine.vala:8
 msgid "What is Wine?"
@@ -4679,9 +4559,8 @@ msgstr ""
 "请重试或报告问题。"
 
 #: src/widgets/loading/loading-box.vala:97
-#, fuzzy
 msgid "No game launcher found"
-msgstr "未找到游戏"
+msgstr "未找到游戏启动器"
 
 #: src/widgets/loading/loading-box.vala:131
 msgid "Open launcher website"
@@ -4696,9 +4575,8 @@ msgid "Report issue"
 msgstr "报告问题"
 
 #: src/widgets/loading/loading-box.vala:172
-#, fuzzy
 msgid "A supported launcher is required to get started."
-msgstr "所选兼容性工具不支持。"
+msgstr "需要一个支持的启动器。"
 
 #: src/widgets/loading/loading-box.vala:174
 msgid "Open the launcher once, then check again."
@@ -4709,9 +4587,8 @@ msgid "Check again"
 msgstr "再次检查"
 
 #: src/widgets/loading/loading-box.vala:183
-#, fuzzy
 msgid "Supported launchers"
-msgstr "不支持的启动器"
+msgstr "支持的启动器"
 
 #: src/widgets/loading/loading-box.vala:234
 msgid "Already installed a launcher? Troubleshooting"
@@ -4845,15 +4722,14 @@ msgid "“%s” appears unavailable in Steam (%s)"
 msgstr ""
 
 #: src/widgets/main/steam-repair-banner.vala:54
-#, fuzzy, c-format
+#, c-format
 msgid "%d tool appears unavailable in Steam (%s)"
 msgid_plural "%d tools appear unavailable in Steam (%s)"
-msgstr[0] "该组中没有可用工具。"
+msgstr[0] "%d 工具在 Steam 不可用 (%s)"
 
 #: src/widgets/main/steam-repair-guide-dialog.vala:9
-#, fuzzy
 msgid "Steam compatibility tool problem"
-msgstr "应用兼容性工具"
+msgstr "Steam 兼容性工具问题"
 
 #: src/widgets/main/steam-repair-guide-dialog.vala:11
 msgid ""
@@ -4936,11 +4812,11 @@ msgstr "正在等待 Steam 启动…"
 
 #: src/widgets/main/steam-restart-presentation.vala:92
 msgid "Closing Steam…"
-msgstr "正在关​​闭 Steam…"
+msgstr "正在关闭 Steam…"
 
 #: src/widgets/main/steam-restart-presentation.vala:93
 msgid "Waiting for Steam to close…"
-msgstr "正在等待 Steam 关​​闭…"
+msgstr "正在等待 Steam 关闭…"
 
 #: src/widgets/main/steam-restart-presentation.vala:94
 msgid "Applying changes…"
@@ -4989,7 +4865,7 @@ msgstr "请等待更新完成，然后再试一次。"
 
 #: src/widgets/main/steam-restart-presentation.vala:116
 msgid "SteamOS handoff isn’t available"
-msgstr "SteamOS handoff isn’t available"
+msgstr "SteamOS 切换不可用"
 
 #: src/widgets/main/steam-restart-presentation.vala:116
 msgid ""
@@ -5025,7 +4901,7 @@ msgstr "当游戏或兼容性进程正在运行时，ProtonPlus 不会重启 Ste
 
 #: src/widgets/main/steam-restart-presentation.vala:122
 msgid "Steam can’t restart right now"
-msgstr "Steam 暂时无法重新启动。"
+msgstr "Steam 暂时无法重启"
 
 #: src/widgets/main/steam-restart-presentation.vala:122
 msgid "Finish the current Steam activity, then try again."
@@ -5047,7 +4923,7 @@ msgstr ""
 
 #: src/widgets/main/steam-restart-presentation.vala:127
 msgid "Steam didn’t close"
-msgstr "Steam 没有关闭。"
+msgstr "Steam 没有关闭"
 
 #: src/widgets/main/steam-restart-presentation.vala:127
 msgid "No force termination was attempted. Close Steam manually or try again."
@@ -5058,18 +4934,16 @@ msgid "Steam couldn’t be reopened"
 msgstr "无法重新打开 Steam"
 
 #: src/widgets/main/steam-restart-presentation.vala:130
-#, fuzzy
 msgid ""
 "If Steam is not already open, start it manually. ProtonPlus will keep the "
 "reminder until it confirms a new session."
 msgstr ""
-"Steam 当前处于关闭状态，请手动启动。ProtonPlus 将持续显示此提示，直到检测到新"
-"的会话。"
+"如果 Steam 没有启动，请手动启动。ProtonPlus 将持续显示此提示，直到检测到新的"
+"会话。"
 
 #: src/widgets/main/steam-restart-presentation.vala:132
-#, fuzzy
 msgid "Steam startup could not be confirmed"
-msgstr "无法确认 Steam 状态"
+msgstr "无法确认 Steam 启动状态"
 
 #: src/widgets/main/steam-restart-presentation.vala:132
 msgid ""
@@ -5084,13 +4958,12 @@ msgid "Steam restarted"
 msgstr "Steam 已重启"
 
 #: src/widgets/main/steam-restart-presentation.vala:134
-#, fuzzy
 msgid ""
 "Steam reopened, but ProtonPlus could not verify every pending change. The "
 "reminder will remain until those changes are confirmed."
 msgstr ""
-"Steam 已关闭。ProtonPlus 无法安全应用所有待处理的更改；请解决冲突后重试，或手"
-"动启动 Steam。"
+"Steam 已重启，但 ProtonPlus 无法检查所有待处理的更改。此提示将持续显示，直到"
+"确认这些更改。"
 
 #: src/widgets/main/steam-restart-presentation.vala:136
 msgid ""
@@ -5147,12 +5020,12 @@ msgstr "%s 访问令牌"
 
 #: src/widgets/preferences/preferences-access-token-row.vala:10
 msgid "Enter an access token to reduce your chances of being rate limited"
-msgstr "输入访问令牌以降低被限制访问速率的风险。"
+msgstr "输入访问令牌以降低被限制访问速率的风险"
 
 #: src/widgets/preferences/preferences-access-token-row.vala:19
-#, fuzzy, c-format
+#, c-format
 msgid "Open %s Token Page"
-msgstr "打开令牌创建页面"
+msgstr "打开 %s 令牌页面"
 
 #: src/widgets/preferences/preferences-background-updates-frequency-row.vala:15
 msgid "Every hour"
@@ -5198,7 +5071,6 @@ msgid "Controller"
 msgstr "控制器"
 
 #: src/widgets/preferences/preferences-dialog.vala:44
-#, fuzzy
 msgid "Confirm Button"
 msgstr "确认按钮"
 
@@ -5207,70 +5079,60 @@ msgid "Choose which face button activates the selected control"
 msgstr "选择哪个正面按键用于触发所选控制功能"
 
 #: src/widgets/preferences/preferences-dialog.vala:58
-#, fuzzy
 msgid "Controller Vibration"
 msgstr "控制器震动"
 
 #: src/widgets/preferences/preferences-dialog.vala:59
 msgid "Use subtle vibration for controller actions and navigation limits"
-msgstr "针对控制器操作和导航边界使用轻微振动反馈。"
+msgstr "针对控制器操作和导航边界使用轻微振动反馈"
 
 #: src/widgets/preferences/preferences-dialog.vala:74
-#, fuzzy
 msgid "Automatic Updates"
 msgstr "自动更新"
 
 #: src/widgets/preferences/preferences-dialog.vala:75
-#, fuzzy
 msgid "Check for and install updates to eligible installed tools"
-msgstr "系统启动时检查工具更新"
+msgstr "检查和安装符合条件的已安装工具的更新"
 
 #: src/widgets/preferences/preferences-dialog.vala:80
-#, fuzzy
 msgid "Scheduled Updates"
-msgstr "已成功更新 %s\n"
+msgstr "计划更新"
 
 #: src/widgets/preferences/preferences-dialog.vala:87
-#, fuzzy
 msgid "Update Frequency"
 msgstr "更新频率"
 
 #: src/widgets/preferences/preferences-dialog.vala:93
-#, fuzzy
 msgid "Update at Startup"
-msgstr "已开始更新"
+msgstr "启动时更新"
 
 #: src/widgets/preferences/preferences-dialog.vala:94
-#, fuzzy
 msgid "Update at startup, independently of the schedule"
-msgstr "在后台自动更新工具"
+msgstr "启动时更新，独立于更新计划"
 
 #: src/widgets/preferences/preferences-dialog.vala:99
 msgid "At System Startup"
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:106
-#, fuzzy
 msgid "When ProtonPlus Starts"
-msgstr "ProtonPlus"
+msgstr "在 ProtonPlus 启动时"
 
 #: src/widgets/preferences/preferences-dialog.vala:113
 msgid "Behavior"
 msgstr "行为"
 
 #: src/widgets/preferences/preferences-dialog.vala:118
-#, fuzzy
 msgid "Show Legacy Tools"
 msgstr "显示旧版工具"
 
 #: src/widgets/preferences/preferences-dialog.vala:119
 msgid "Display older tools that are no longer actively maintained"
-msgstr "显示不再积极维护的旧版本兼容工具。"
+msgstr "显示不再积极维护的旧版本兼容工具"
 
 #: src/widgets/preferences/preferences-dialog.vala:125
-#, fuzzy
 msgid "Show Niche Tools"
-msgstr "显示旧版工具"
+msgstr "显示小众工具"
 
 #: src/widgets/preferences/preferences-dialog.vala:126
 msgid ""
@@ -5280,12 +5142,10 @@ msgstr ""
 
 #. Launchers Page
 #: src/widgets/preferences/preferences-dialog.vala:133
-#, fuzzy
 msgid "Steam"
-msgstr "SteamOS"
+msgstr "Steam"
 
 #: src/widgets/preferences/preferences-dialog.vala:168
-#, fuzzy
 msgid "Default Compatibility Tool"
 msgstr "默认兼容性工具"
 
@@ -5294,7 +5154,6 @@ msgid "The compatibility tool games will use by default"
 msgstr "游戏将会默认使用的兼容性工具"
 
 #: src/widgets/preferences/preferences-dialog.vala:197
-#, fuzzy
 msgid "Couldn’t change the default compatibility tool"
 msgstr "无法更改默认兼容性工具"
 
@@ -5305,19 +5164,16 @@ msgid ""
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:214
-#, fuzzy
 msgid "Steam Profile"
-msgstr "选择的个人资料"
+msgstr "Steam 个人资料"
 
 #: src/widgets/preferences/preferences-dialog.vala:259
-#, fuzzy
 msgid "Tool Updates"
-msgstr "更新"
+msgstr "工具更新"
 
 #: src/widgets/preferences/preferences-dialog.vala:264
-#, fuzzy
 msgid "Migrate Default Prefix"
-msgstr "迁移默认容器"
+msgstr "迁移默认 Prefix"
 
 #: src/widgets/preferences/preferences-dialog.vala:265
 msgid ""
@@ -5339,9 +5195,8 @@ msgid "Network"
 msgstr "网络"
 
 #: src/widgets/preferences/preferences-dialog.vala:300
-#, fuzzy
 msgid "Proxy, download mirror, and speed limit"
-msgstr "已开始下载"
+msgstr "代理，下载镜像和限速"
 
 #: src/widgets/preferences/preferences-dialog.vala:306
 msgid "Proxy URL"
@@ -5352,9 +5207,8 @@ msgid "Example: http://127.0.0.1:7890 or socks5://127.0.0.1:1080"
 msgstr "如：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
 
 #: src/widgets/preferences/preferences-dialog.vala:316
-#, fuzzy
 msgid "GitHub Download Mirror"
-msgstr "保存下载历史记录"
+msgstr "GitHub 下载镜像"
 
 #: src/widgets/preferences/preferences-dialog.vala:320
 msgid "Example: https://mirror.example/"
@@ -5366,11 +5220,12 @@ msgid ""
 "Optional. Leave empty to download directly from GitHub. Only release "
 "downloads use this mirror. Only use a mirror you trust."
 msgstr ""
+"可选。留空以直接从 GitHub 下载。只有发行版下载使用此镜像。仅使用您信任的镜像"
+"。"
 
 #: src/widgets/preferences/preferences-dialog.vala:345
-#, fuzzy
 msgid "Download Speed Limit"
-msgstr "已开始下载"
+msgstr "下载限速"
 
 #: src/widgets/preferences/preferences-dialog.vala:346
 msgid "Maximum total speed in KB/s for all downloads. Set to 0 for unlimited."
@@ -5399,14 +5254,12 @@ msgid "Environment, dependencies, and detected launchers"
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:391
-#, fuzzy
 msgid "Copy System Information"
-msgstr "系统信息"
+msgstr "复制系统信息"
 
 #: src/widgets/preferences/preferences-dialog.vala:397
-#, fuzzy
 msgid "System information copied"
-msgstr "系统信息"
+msgstr "已复制系统信息"
 
 #: src/widgets/preferences/preferences-dialog.vala:403
 msgid "Software Environment"
@@ -5418,24 +5271,21 @@ msgstr "硬件"
 
 #: src/widgets/preferences/preferences-dialog.vala:426
 #: src/widgets/preferences/preferences-dialog.vala:429
-#, fuzzy
 msgid "CPU Features"
-msgstr "CPU 温度"
+msgstr "CPU 特性"
 
 #: src/widgets/preferences/preferences-dialog.vala:427
 #: src/widgets/preferences/preferences-dialog.vala:430
-#, fuzzy
 msgid "None detected"
-msgstr "自动检测"
+msgstr "未检测到"
 
 #: src/widgets/preferences/preferences-dialog.vala:435
 msgid "Dependencies"
 msgstr "依赖项"
 
 #: src/widgets/preferences/preferences-dialog.vala:440
-#, fuzzy
 msgid "Proton-Autogen command"
-msgstr "自定义命令"
+msgstr "Proton-Autogen command"
 
 #: src/widgets/preferences/preferences-dialog.vala:443
 msgid "Protontricks"
@@ -5574,9 +5424,8 @@ msgid "Check this to also delete your configuration files."
 msgstr "勾选此选项可同时删除您的配置文件。"
 
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:121
-#, fuzzy
 msgid "SteamTinkerLaunch may not work"
-msgstr "Steam Tinker Launch"
+msgstr "SteamTinkerLaunch 可能不工作"
 
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:122
 msgid ""
@@ -5588,9 +5437,8 @@ msgid ""
 msgstr ""
 
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:126
-#, fuzzy
 msgid "Install Anyway"
-msgstr "安装 %s"
+msgstr "仍要安装"
 
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:172
 #, c-format
@@ -5604,14 +5452,12 @@ msgid "Do you want to reinstall it with ProtonPlus?"
 msgstr "你想使用 ProtonPlus 重新安装它吗？"
 
 #: src/widgets/tools/tools-build-dropdown.vala:83
-#, fuzzy
 msgid "Build with asynchronous shader compilation."
-msgstr "禁用后台着色器编译。"
+msgstr "使用异步着色器编译构建。"
 
 #: src/widgets/tools/tools-build-dropdown.vala:85
-#, fuzzy
 msgid "Standard build for this release."
-msgstr "适用于大多数 Intel 和 AMD PC 的标准 64 位版本。"
+msgstr "标准构建版本。"
 
 #: src/widgets/tools/tools-build-dropdown.vala:88
 msgid "Standard 64-bit build for most Intel and AMD PCs."
@@ -5642,7 +5488,7 @@ msgstr "这是服务提供商针对大多数系统推荐的构建版本。"
 
 #: src/widgets/tools/tools-build-dropdown.vala:102
 msgid "An alternate build provided for this release."
-msgstr ""
+msgstr "为此版本提供的替代版本。"
 
 #: src/widgets/tools/tools-group-box.vala:306
 msgid "No tools in use"
@@ -5677,19 +5523,17 @@ msgid "Active maintenance has ended for this tool."
 msgstr ""
 
 #: src/widgets/tools/tools-group-box.vala:694
-#, fuzzy
 msgid "Used by games"
-msgstr "正被 1 款游戏使用。"
+msgstr "被游戏使用"
 
 #: src/widgets/tools/tools-group-box.vala:695
 msgid ""
 "At least one game is configured to use an installed release of this tool."
-msgstr ""
+msgstr "至少有一个游戏被配置为使用此工具的已安装版本。"
 
 #: src/widgets/tools/tools-group-box.vala:699
-#, fuzzy
 msgid "At least one release is installed for this launcher."
-msgstr "此启动器没有可用游戏。"
+msgstr "至少为此启动器安装了一个版本。"
 
 #: src/widgets/tools/tools-migrate-box.vala:36
 msgid "Migrate games"
@@ -5723,9 +5567,8 @@ msgstr ""
 "部分游戏无法迁移至新的兼容性工具。这可能是由于权限缺失或文件访问问题所致。"
 
 #: src/widgets/tools/tools-page.vala:70
-#, fuzzy
 msgid "Browse Tools"
-msgstr "浏览"
+msgstr "浏览工具"
 
 #: src/widgets/tools/tools-page.vala:76
 msgid "No installed tools"
@@ -5737,37 +5580,34 @@ msgid "Install a compatibility tool to see it here."
 msgstr "安装兼容性工具后会显示在此处。"
 
 #: src/widgets/tools/tools-page.vala:125 src/widgets/tools/tools-page.vala:127
-#, fuzzy
 msgid "Update installed tools"
-msgstr "没有已安装的工具"
+msgstr "更新已安装工具"
 
 #: src/widgets/tools/tools-page.vala:677
-#, fuzzy
 msgid "Updating installed tools"
-msgstr "没有已安装的工具"
+msgstr "正在更新已安装工具"
 
 #: src/widgets/tools/tools-page.vala:695
 msgid "Eligible installed tools are up to date"
 msgstr ""
 
 #: src/widgets/tools/tools-page.vala:698
-#, fuzzy, c-format
+#, c-format
 msgid "Couldn't update installed tools (Reason: %s)"
-msgstr "无法更新 %s（原因：%s）"
+msgstr "无法更新已安装的工具（原因：%s）"
 
 #: src/widgets/tools/tools-release-changelog-dialog.vala:4
-#, fuzzy, c-format
+#, c-format
 msgid "Changelog for %s"
-msgstr "更新日志"
+msgstr "%s 的更新日志"
 
 #: src/widgets/tools/tools-release-changelog-dialog.vala:7
 msgid "Changelog"
 msgstr "更新日志"
 
 #: src/widgets/tools/tools-release-changelog-dialog.vala:15
-#, fuzzy
 msgid "No Changelog Available"
-msgstr "错误：没有可用的版本\n"
+msgstr "无可用更新内容"
 
 #: src/widgets/tools/tools-release-changelog.vala:95
 #: src/widgets/tools/tools-release-changelog.vala:106
@@ -5775,14 +5615,13 @@ msgid "Details"
 msgstr "详细信息"
 
 #: src/widgets/tools/tools-release-games-dialog.vala:11
-#, fuzzy, c-format
+#, c-format
 msgid "Games with %s selected"
-msgstr "已选择 1 款游戏"
+msgstr "选择 %s 的游戏"
 
 #: src/widgets/tools/tools-release-games-dialog.vala:14
-#, fuzzy
 msgid "Games with this tool selected"
-msgstr "已选择 1 款游戏"
+msgstr "使用此工具的游戏"
 
 #: src/widgets/tools/tools-release-games-dialog.vala:29
 msgid "Migrate selected games to another tool"
@@ -5791,14 +5630,12 @@ msgstr "将选定的游戏迁移到其他工具"
 #: src/widgets/tools/tools-release-games-dialog.vala:46
 #: src/widgets/tools/tools-release-games-dialog.vala:48
 #: src/widgets/tools/tools-release-games-dialog.vala:67
-#, fuzzy
 msgid "Select all games"
-msgstr "选择"
+msgstr "选择所有游戏"
 
 #: src/widgets/tools/tools-release-games-dialog.vala:108
-#, fuzzy
 msgid "No games have this tool selected"
-msgstr "没有游戏符合此筛选条件"
+msgstr "没有游戏使用此工具"
 
 #: src/widgets/tools/tools-release-row.vala:210
 #: src/widgets/tools/tools-release-row.vala:212
@@ -5810,9 +5647,8 @@ msgid "Speed: 0 KB/s"
 msgstr "速度：0 KB/s"
 
 #: src/widgets/tools/tools-release-row.vala:281
-#, fuzzy
 msgid "Release Actions"
-msgstr "操作"
+msgstr "发布操作"
 
 #: src/widgets/tools/tools-release-row.vala:313
 msgid "Install TinkerGame First"
@@ -5823,9 +5659,8 @@ msgid "Install or update TinkerGame before copying SteamTinkerLaunch settings."
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:318
-#, fuzzy
 msgid "Copy SteamTinkerLaunch Settings?"
-msgstr "Steam Tinker Launch"
+msgstr "复制 SteamTinkerLaunch 设置？"
 
 #: src/widgets/tools/tools-release-row.vala:319
 msgid ""
@@ -5869,33 +5704,31 @@ msgid "Step: %s"
 msgstr "步数：%s"
 
 #: src/widgets/tools/tools-release-row.vala:690
-#, fuzzy, c-format
+#, c-format
 msgid "%s for %s"
-msgstr "操作"
+msgstr "%s %s"
 
 #: src/widgets/tools/tools-release-row.vala:695
-#, fuzzy, c-format
+#, c-format
 msgid "Progress for %s"
-msgstr "操作"
+msgstr "%s 的进度"
 
 #: src/widgets/tools/tools-release-row.vala:778
-#, fuzzy, c-format
+#, c-format
 msgid "Latest (%s)"
-msgstr "稍后"
+msgstr "最新 (%s)"
 
 #: src/widgets/tools/tools-release-row.vala:778
-#, fuzzy
 msgid "Latest"
-msgstr "稍后"
+msgstr "最新版"
 
 #: src/widgets/tools/tools-release-row.vala:803
 msgid "Eligible for ProtonPlus updates."
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:805
-#, fuzzy
 msgid "ProtonPlus updates this installation in place."
-msgstr "ProtonPlus 无法在您的系统上安装 %s。"
+msgstr "ProtonPlus 会就地更新此安装。"
 
 #: src/widgets/tools/tools-release-row.vala:807
 msgid "Update this installation from its Release Actions."
@@ -5906,9 +5739,8 @@ msgid "Stays on this version."
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:900
-#, fuzzy
 msgid "Install"
-msgstr "已安装"
+msgstr "安装"
 
 #: src/widgets/tools/tools-release-row.vala:901
 #: src/widgets/tools/tools-release-row.vala:904
@@ -5918,34 +5750,31 @@ msgstr "安装 %s"
 
 #: src/widgets/tools/tools-release-row.vala:910
 #: src/widgets/tools/tools-release-row.vala:913
-#, fuzzy, c-format
+#, c-format
 msgid "Retry %s"
-msgstr "复古"
+msgstr "重试 %s"
 
 #: src/widgets/tools/tools-release-row.vala:924
-#, fuzzy, c-format
+#, c-format
 msgid "Cancelling %s"
-msgstr "正在取消"
+msgstr "正在取消 %s"
 
 #: src/widgets/tools/tools-release-row.vala:925
-#, fuzzy, c-format
+#, c-format
 msgid "Cancel %s"
-msgstr "取消"
+msgstr "取消 %s"
 
 #: src/widgets/tools/tools-release-row.vala:952
-#, fuzzy
 msgid "_Changelog"
-msgstr "更新日志"
+msgstr "更新日志(_C)"
 
 #: src/widgets/tools/tools-release-row.vala:955
-#, fuzzy
 msgid "Open Release Page"
-msgstr "打开令牌创建页面"
+msgstr "打开发布页面"
 
 #: src/widgets/tools/tools-release-row.vala:960
-#, fuzzy
 msgid "_Games with this tool selected"
-msgstr "已选择 1 款游戏"
+msgstr "使用此工具的游戏(_G)"
 
 #: src/widgets/tools/tools-release-row.vala:968
 msgid "Copy SteamTinkerLaunch Settings…"
@@ -5953,89 +5782,80 @@ msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:975
 #: src/widgets/tools/tools-release-row.vala:1050
-#, fuzzy
 msgid "Update"
 msgstr "更新"
 
 #: src/widgets/tools/tools-release-row.vala:976
-#, fuzzy
 msgid "_Check for Updates"
-msgstr "检查更新"
+msgstr "检查更新(_C)"
 
 #: src/widgets/tools/tools-release-row.vala:980
-#, fuzzy
 msgid "_Open Folder"
-msgstr "输出文件夹"
+msgstr "打开文件夹(_O)"
 
 #: src/widgets/tools/tools-release-row.vala:982
-#, fuzzy
 msgid "_Delete…"
-msgstr "删除"
+msgstr "删除(_D)…"
 
 #: src/widgets/tools/tools-release-row.vala:1049
-#, fuzzy, c-format
+#, c-format
 msgid "Update to %s"
-msgstr "更新"
+msgstr "更新到 %s"
 
 #: src/widgets/tools/tools-release-row.vala:1066
 msgid "Failed"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:1078
-#, fuzzy
 msgid "Update available"
-msgstr "批量更新失败"
+msgstr "有可用更新"
 
 #: src/widgets/tools/tools-release-row.vala:1098
 msgid "Unavailable for the selected variant"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:1100
-#, fuzzy, c-format
+#, c-format
 msgid "Update available: %s"
-msgstr "批量更新失败"
+msgstr "更新可用：%s"
 
 #: src/widgets/tools/tools-release-row.vala:1105
-#, fuzzy, c-format
+#, c-format
 msgid "Selected by %i game"
 msgid_plural "Selected by %i games"
-msgstr[0] "被 %i 款游戏使用。"
+msgstr[0] "被 %i 款游戏使用"
 
 #: src/widgets/tools/tools-release-row.vala:1124
-#, fuzzy, c-format
+#, c-format
 msgid "%s. Open Release Details"
-msgstr "打开令牌创建页面"
+msgstr "%s。打开发布详情"
 
 #: src/widgets/tools/tools-release-row.vala:1124
-#, fuzzy, c-format
+#, c-format
 msgid "%s. Open Tool Actions"
-msgstr "操作"
+msgstr "%s。打开工具操作"
 
 #: src/widgets/tools/tools-release-row.vala:1125
-#, fuzzy
 msgid "Open Release Details"
-msgstr "打开令牌创建页面"
+msgstr "打开发布详情"
 
 #: src/widgets/tools/tools-release-row.vala:1125
 #: src/widgets/tools/tools-releases-box.vala:234
 #: src/widgets/tools/tools-releases-box.vala:253
-#, fuzzy
 msgid "Tool Actions"
-msgstr "操作"
+msgstr "工具操作"
 
 #: src/widgets/tools/tools-release-row.vala:1141
 msgid "Moving"
 msgstr "正在移动"
 
 #: src/widgets/tools/tools-release-row.vala:1148
-#, fuzzy
 msgid "Preparing update"
-msgstr "正在准备"
+msgstr "正在准备更新"
 
 #: src/widgets/tools/tools-release-row.vala:1151
-#, fuzzy
 msgid "Preparing installation"
-msgstr "取消安装"
+msgstr "正在准备安装"
 
 #: src/widgets/tools/tools-release-row.vala:1207
 #, c-format
@@ -6051,9 +5871,8 @@ msgstr "检查新版本"
 #: src/widgets/tools/tools-releases-box.vala:83
 #: src/widgets/tools/tools-releases-box.vala:92
 #: src/widgets/tools/tools-releases-box.vala:94
-#, fuzzy
 msgid "Open Repository"
-msgstr "打开安装目录"
+msgstr "打开储存库"
 
 #: src/widgets/tools/tools-releases-box.vala:103
 msgid "Choose which architecture or build variant to show."
@@ -6068,28 +5887,24 @@ msgstr "加载更多"
 #: src/widgets/tools/tools-releases-box.vala:323
 #: src/widgets/tools/tools-releases-box.vala:666
 #: src/widgets/tools/tools-releases-box.vala:1141
-#, fuzzy
 msgid "Loading releases"
-msgstr "正在加载"
+msgstr "正在加载版本"
 
 #: src/widgets/tools/tools-releases-box.vala:182
 #: src/widgets/tools/tools-releases-box.vala:333
 #: src/widgets/tools/tools-releases-box.vala:487
-#, fuzzy
 msgid "No releases available"
-msgstr "错误：没有可用的版本\n"
+msgstr "无可用版本"
 
 #: src/widgets/tools/tools-releases-box.vala:183
 #: src/widgets/tools/tools-releases-box.vala:488
-#, fuzzy
 msgid "Check again for new releases."
-msgstr "检查新版本"
+msgstr "再次检查新版本。"
 
 #: src/widgets/tools/tools-releases-box.vala:187
 #: src/widgets/tools/tools-releases-box.vala:490
-#, fuzzy
 msgid "Refresh"
-msgstr "刷新率*"
+msgstr "刷新"
 
 #: src/widgets/tools/tools-releases-box.vala:200
 #: src/widgets/tools/tools-releases-box.vala:410
@@ -6097,37 +5912,32 @@ msgid "Failed to Fetch Releases"
 msgstr "获取版本失败"
 
 #: src/widgets/tools/tools-releases-box.vala:205
-#, fuzzy
 msgid "Couldn’t load releases"
-msgstr "无法加载启动器"
+msgstr "无法加载版本"
 
 #: src/widgets/tools/tools-releases-box.vala:403
-#, fuzzy
 msgid "Couldn’t load more releases"
-msgstr "无法加载启动器"
+msgstr "无法加载更多版本"
 
 #: src/widgets/tools/tools-releases-box.vala:404
 msgid "Couldn’t refresh releases"
-msgstr ""
+msgstr "无法刷新版本"
 
 #: src/widgets/tools/tools-releases-box.vala:461
-#, fuzzy
 msgid "No installed builds"
-msgstr "没有已安装的工具"
+msgstr "没有已安装的构建"
 
 #: src/widgets/tools/tools-releases-box.vala:475
-#, fuzzy
 msgid "No releases match this filter"
-msgstr "没有游戏符合此筛选条件"
+msgstr "没有版本符合此筛选条件"
 
 #: src/widgets/tools/tools-releases-box.vala:476
 msgid "Reset the filters to see all releases."
-msgstr ""
+msgstr "重置过滤器以查看所有版本。"
 
 #: src/widgets/tools/tools-releases-box.vala:481
-#, fuzzy
 msgid "No compatible releases"
-msgstr "正在加载"
+msgstr "没有兼容版本"
 
 #: src/widgets/tools/tools-releases-box.vala:482
 msgid "No compatible variants are available for this system."
@@ -6135,9 +5945,8 @@ msgstr "该系统没有可用的兼容变体。"
 
 #: src/widgets/tools/tools-releases-box.vala:720
 #: src/widgets/tools/tools-releases-box.vala:1176
-#, fuzzy
 msgid "Releases loaded"
-msgstr "未找到版本"
+msgstr "版本已加载"
 
 #: src/widgets/tools/tools-releases-box.vala:875
 msgid "Refreshing…"
