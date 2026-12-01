@@ -1093,8 +1093,7 @@ namespace ProtonPlus.Widgets.Tools {
             if (mode == Services.InstallJob.Mode.STEAM_TINKER_LAUNCH)
                 can_check_for_update = job.selected_asset.is_archive ();
             else if (mode == Services.InstallJob.Mode.TINKER_GAME)
-                can_check_for_update = !Globals.IS_FLATPAK && !Globals.IS_STEAM_OS &&
-                    tool.group.launcher.installation_type == Models.Launcher.InstallationTypes.SYSTEM;
+                can_check_for_update = Services.TinkerGameWorkflow.is_supported_on (tool.group.launcher);
             else if (mode == Services.InstallJob.Mode.LATEST && variant != null)
                 can_check_for_update = variant.is_compatible_with (Globals.CPU_CAPABILITIES);
             var active_job = Utils.DownloadManager.instance.get_active_download (job);

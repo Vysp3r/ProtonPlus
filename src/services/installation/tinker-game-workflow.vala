@@ -5,8 +5,9 @@ namespace ProtonPlus.Services {
         public override ReturnCode validate_install (InstallJob job, bool replace_existing) {
             if (job.mode != InstallJob.Mode.TINKER_GAME)
                 return ReturnCode.INVALID_CONFIGURATION;
-            if (!is_supported_on (job.tool.group.launcher)) {
-                job.error_message = _("TinkerGame currently requires native Steam and native ProtonPlus outside SteamOS.");
+            var platform_error = get_platform_error (job.tool.group.launcher);
+            if (platform_error != null) {
+                job.error_message = platform_error;
                 return ReturnCode.UNSUPPORTED_OPERATION;
             }
             if (exists (job.install_location) && !is_owned (job)) {
@@ -17,8 +18,12 @@ namespace ProtonPlus.Services {
         }
 
         internal static bool is_supported_on (Models.Launcher launcher) {
-            return !Globals.IS_STEAM_OS && !Globals.IS_FLATPAK &&
+            return !Globals.HOST_IS_STEAM_OS &&
                 launcher.installation_type == Models.Launcher.InstallationTypes.SYSTEM;
+        }
+
+        internal static string? get_platform_error (Models.Launcher launcher) {
+            return is_supported_on (launcher) ? null : _("TinkerGame requires native Steam outside SteamOS.");
         }
 
         internal static bool exists (string path) {
@@ -64,6 +69,14 @@ namespace ProtonPlus.Services {
             var validation = validate_install (job, replace_existing);
             if (validation != ReturnCode.RUNNER_INSTALLED)
                 return validation;
+            var parent = Path.get_dirname (job.install_location);
+            var writable = yield can_write_install_directory (File.new_for_path (parent), job.get_cancellable ());
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
+            if (!writable) {
+                job.error_message = _("Cannot write to the Steam compatibility tools directory: %s").printf (parent);
+                return ReturnCode.FILESYSTEM_ERROR;
+            }
             var missing = yield missing_dependencies ();
             if (missing != "") {
                 job.error_message = _("Missing TinkerGame dependencies:\n%s").printf (missing);
@@ -79,6 +92,26 @@ namespace ProtonPlus.Services {
                 job.replacement_backup_path = null;
             }
             return result;
+        }
+
+        private static async bool can_write_install_directory (File install_directory, Cancellable cancellable) {
+            File? directory = install_directory;
+            while (directory != null) {
+                try {
+                    var info = yield directory.query_info_async (
+                        "standard::type,access::can-write,access::can-execute", FileQueryInfoFlags.NONE,
+                        Priority.DEFAULT, cancellable);
+                    return info.get_file_type () == FileType.DIRECTORY &&
+                        info.get_attribute_boolean (FileAttribute.ACCESS_CAN_WRITE) &&
+                        info.get_attribute_boolean (FileAttribute.ACCESS_CAN_EXECUTE);
+                } catch (IOError.NOT_FOUND e) {
+                    // The archive workflow can create a missing directory.
+                    directory = directory.get_parent ();
+                } catch (Error e) {
+                    return false;
+                }
+            }
+            return false;
         }
 
         protected override async ReturnCode prepare_staged_installation (InstallJob job, string path) {
@@ -198,7 +231,14 @@ namespace ProtonPlus.Services {
         }
 
         internal async ReturnCode check_available_update (InstallJob job, bool include_repairs) {
-            if (!include_repairs && (!is_supported_on (job.tool.group.launcher) || !is_owned (job)))
+            var platform_error = get_platform_error (job.tool.group.launcher);
+            if (platform_error != null) {
+                if (!include_repairs)
+                    return ReturnCode.NOTHING_TO_UPDATE;
+                job.error_message = platform_error;
+                return ReturnCode.UNSUPPORTED_OPERATION;
+            }
+            if (!include_repairs && !is_owned (job))
                 return ReturnCode.NOTHING_TO_UPDATE;
             job.step = InstallJob.Step.CHECKING_RELEASE;
             var lookup = yield lookup_latest (job);

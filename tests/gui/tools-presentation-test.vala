@@ -386,6 +386,50 @@ void check_inline_transitions (Models.Launcher launcher, Models.Group group) {
     close_fixture_window (window);
 }
 
+void check_tinkergame_visibility (string root) {
+    var launcher = new OfflineToolsLauncher (root);
+    var group = new Models.Group ("Proton", "", "", launcher, "proton");
+    var tool = new Models.Tools.TinkerGame (group, new OfflineReleaseSource ());
+    group.tools = new Gee.LinkedList<Models.Tool> ();
+    group.tools.add (tool);
+    launcher.groups = { group };
+
+    var install_path = Path.build_filename (root, "TinkerGame");
+    assert (DirUtils.create (install_path, 0700) == 0);
+    var metadata = new Utils.Metadata ();
+    metadata.provider_id = tool.provider_id;
+    metadata.tool_id = tool.id;
+    metadata.launcher_id = launcher.tool_target_id;
+    assert (metadata.save (install_path));
+    assert (Utils.Filesystem.modify_file (Path.build_filename (install_path, "compatibilitytool.vdf"),
+        """ "compatibilitytools" { "compat_tools" { "Proton-tg" { "display_name" "TinkerGame" } } } """));
+
+    var page = new Widgets.Tools.Box ();
+    page.set_selected_launcher (launcher);
+    var window = fixture_window (page, 600, 620);
+    window.present ();
+    settle ();
+    var title = find_label (page, tool.title);
+    var group_box = find_group_box (page, tool);
+    assert (title != null && title.get_mapped ());
+
+    launcher.installation_type = Models.Launcher.InstallationTypes.FLATPAK;
+    group_box.refresh ();
+    settle ();
+    assert (!title.get_mapped () && !group_box.expand_tool (tool));
+
+    page.current_filter = Widgets.Tools.Filter.INSTALLED;
+    settle ();
+    var rows = new Gee.ArrayList<Widgets.Tools.ReleaseRow> ();
+    collect_rows (page, rows);
+    assert (rows.size == 1 && rows[0].get_mapped ());
+    assert (rows[0].get_data<Services.InstallJob> ("job").install_location == install_path);
+
+    close_fixture_window (window);
+    page.dispose ();
+    remove_fixture_directory (install_path);
+}
+
 void check_niche_tool_visibility (string root, Models.Launcher launcher, Models.Group group) {
     try {
         var fixtures = Environment.get_variable ("PROTONPLUS_TEST_FIXTURES") ?? "fixtures";
@@ -978,6 +1022,7 @@ int main (string[] args) {
     check_offline_installed_rows (root);
     check_tools_views_and_latest (root);
     check_niche_tool_visibility (root, launcher, group);
+    check_tinkergame_visibility (root);
     remove_fixture_directory (root);
     return 0;
 }

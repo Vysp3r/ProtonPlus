@@ -1,6 +1,7 @@
 namespace ProtonPlus.Globals {
     public static Settings SETTINGS;
     public static bool IS_STEAM_OS;
+    public static bool HOST_IS_STEAM_OS;
     public static bool IS_FLATPAK;
     internal static bool DEV_MODE;
     public static Models.CpuCapabilities CPU_CAPABILITIES;
@@ -117,6 +118,9 @@ namespace ProtonPlus.Globals {
         Globals.IS_FLATPAK = FileUtils.test ("/.flatpak-info", FileTest.IS_REGULAR);
 
         Globals.IS_STEAM_OS = Utils.System.get_distribution_name ().ascii_down () == "steamos";
+        Globals.HOST_IS_STEAM_OS = Globals.IS_FLATPAK
+            ? Utils.System.get_flatpak_host_os_id () == "steamos"
+            : Globals.IS_STEAM_OS;
 
         Globals.CPU_CAPABILITIES = Utils.System.get_cpu_capabilities ();
         Globals.HWCAPS = Utils.System.get_hwcaps_for_capabilities (Globals.CPU_CAPABILITIES);
