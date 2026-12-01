@@ -767,7 +767,9 @@ namespace AppTests.SteamTest {
 
     private void test_localconfig_launch_options_writes_and_rejections () {
         var root = temporary_directory ();
-        var config_path = Path.build_filename (root, "localconfig.vdf");
+        var config_dir = Path.build_filename (root, "userdata", "1", "config");
+        var config_path = Path.build_filename (config_dir, "localconfig.vdf");
+        assert (DirUtils.create_with_parents (config_dir, 0700) == 0);
         var initial = "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t\t\"apps\"\n\t\t\t\t{\n\t\t\t\t\t\"42\"\n\t\t\t\t\t{\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
         assert (ProtonPlus.Utils.Filesystem.modify_file (config_path, initial));
 
@@ -790,7 +792,7 @@ namespace AppTests.SteamTest {
 
         SteamConfigurationService.reset_configuration ();
         assert (FileUtils.remove (Path.build_filename (root, "restart-state.json.lock")) == 0);
-        assert (DirUtils.remove (root) == 0);
+        assert (delete_directory (root));
     }
 
     private void test_profile_does_not_create_missing_shortcuts_file () {

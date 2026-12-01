@@ -37,6 +37,7 @@ namespace AppTests.SteamRestartOrchestratorTest {
         public bool update_before_second_launch = false;
         public bool reuse_original_identity = false;
         public bool simulate_fresh_process = false;
+        public bool host_flatpak_available = false;
         public Gee.List<uint> delays = new Gee.ArrayList<uint> ();
         public int shutdown_requests = 0;
         public int launch_requests = 0;
@@ -47,6 +48,7 @@ namespace AppTests.SteamRestartOrchestratorTest {
         public ControlFixture (SessionFixture session, SteamRestartTarget target) { this.session = session; this.target = target; }
         public bool has_desktop_application (string desktop_id) { return true; }
         public bool has_native_fallback () { return true; }
+        public async bool has_host_flatpak_steam (Cancellable? cancellable) { return host_flatpak_available; }
         public async SteamRestartCommandResult request_native_shutdown (bool through_flatpak_host, Cancellable? cancellable) {
             shutdown_requests++;
             last_argv.clear ();
@@ -86,6 +88,13 @@ namespace AppTests.SteamRestartOrchestratorTest {
             }
             return new SteamRestartCommandResult (fallback_status, null, "fixture native fallback");
         }
+        public async SteamRestartCommandResult launch_host_flatpak_steam (Cancellable? cancellable) {
+            launch_requests++;
+            last_desktop_id = null;
+            if (start_on_launch)
+                start_target ();
+            return new SteamRestartCommandResult (SteamRestartCommandStatus.ACCEPTED);
+        }
         public async bool delay (uint milliseconds, Cancellable? cancellable) {
             delays.add (milliseconds);
             if (simulate_fresh_process)
@@ -118,8 +127,12 @@ namespace AppTests.SteamRestartOrchestratorTest {
 
     private class LongRunningLaunchFactory : Object, SteamRestartProcessFactory {
         public bool received_trusted_argv = false;
+        public bool expect_flatpak = false;
         public Subprocess spawn_detached (string[] argv) throws Error {
-            received_trusted_argv = argv.length == 1 && argv[0] == "/usr/bin/steam";
+            received_trusted_argv = expect_flatpak
+                ? argv.length == 5 && argv[0] == "flatpak-spawn" && argv[1] == "--host"
+                    && argv[2] == "flatpak" && argv[3] == "run" && argv[4] == "com.valvesoftware.Steam"
+                : argv.length == 1 && argv[0] == "/usr/bin/steam";
             /* The fixture substitutes a harmless, deliberately long-lived
              * child.  Acceptance must arrive before this child exits. */
             return new Subprocess.newv ({ "/bin/sleep", "1" }, SubprocessFlags.NONE);
@@ -270,6 +283,34 @@ namespace AppTests.SteamRestartOrchestratorTest {
         assert (control.last_argv[2] == "com.valvesoftware.Steam" && control.last_argv[3] == "-shutdown");
         assert (control.last_desktop_id == "com.valvesoftware.Steam.desktop");
         assert (manager.pending_count () == 0);
+    }
+
+    private void test_sandbox_flatpak_restart_requires_host_launch () {
+        var original_flatpak = ProtonPlus.Globals.IS_FLATPAK;
+        ProtonPlus.Globals.IS_FLATPAK = true;
+        var path = state_path ();
+        var target = SteamRestartTarget.for_flatpak (Path.build_filename (Path.get_dirname (path), "FlatpakSteam"));
+        var session = new SessionFixture ();
+        var processes = new Gee.ArrayList<FlatpakProcessRecord> ();
+        processes.add (new FlatpakProcessRecord ("fixture-old-instance", "com.valvesoftware.Steam", 101, 102));
+        session.flatpak_query = new FlatpakProcessQuery (true, processes);
+        var service = new SteamSessionService (session);
+        var manager = new SteamRestartManager (service, new SteamRestartStateStore (path));
+        assert (manager.record (receipt (target)) == SteamRestartRecordResult.ADDED);
+        var control = new ControlFixture (session, target);
+        var orchestrator = new SteamRestartOrchestrator (service, manager, control, 0, 1, 2);
+        assert (run (orchestrator, target).reason == SteamRestartFailureReason.RELAUNCH_UNAVAILABLE);
+        assert (control.shutdown_requests == 0 && control.launch_requests == 0);
+        assert (manager.pending_count () == 1);
+
+        control.host_flatpak_available = true;
+        assert (run (orchestrator, target).final_state == SteamRestartOperationState.SUCCEEDED);
+        assert (control.shutdown_requests == 1 && control.launch_requests == 1);
+        assert (control.last_desktop_id == null);
+        assert (control.last_argv.size == 6 && control.last_argv[0] == "flatpak-spawn"
+            && control.last_argv[4] == "com.valvesoftware.Steam" && control.last_argv[5] == "-shutdown");
+        assert (manager.pending_count () == 0);
+        ProtonPlus.Globals.IS_FLATPAK = original_flatpak;
     }
     private void test_steamos_installation_handoff_preserves_pending_state () {
         SessionFixture session; ControlFixture control; SteamRestartManager manager; SteamRestartTarget target;
@@ -483,6 +524,22 @@ namespace AppTests.SteamRestartOrchestratorTest {
         assert (factory.received_trusted_argv);
         assert (((!) result).status == SteamRestartCommandStatus.ACCEPTED);
     }
+
+    private void test_host_flatpak_launch_uses_exact_arguments () {
+        var factory = new LongRunningLaunchFactory ();
+        factory.expect_flatpak = true;
+        var backend = new HostSteamRestartBackend (factory);
+        var loop = new MainLoop ();
+        SteamRestartCommandResult? result = null;
+        backend.launch_host_flatpak_steam.begin (null, (obj, response) => {
+            result = backend.launch_host_flatpak_steam.end (response);
+            loop.quit ();
+        });
+        Timeout.add (150, () => { assert (result != null); return Source.REMOVE; });
+        loop.run ();
+        assert (factory.received_trusted_argv);
+        assert (((!) result).status == SteamRestartCommandStatus.ACCEPTED);
+    }
     private void test_host_process_factory_creates_detached_session () {
         try {
             var process = new HostSteamRestartProcessFactory ().spawn_detached ({ "/bin/sleep", "1" });
@@ -616,6 +673,7 @@ namespace AppTests.SteamRestartOrchestratorTest {
         Test.add_func ("/steam-restart-orchestrator/second-request-rejected", test_second_request_is_rejected_without_disturbing_first);
         Test.add_func ("/steam-restart-orchestrator/cancel-before-dispatch", test_cancel_before_dispatch);
         Test.add_func ("/steam-restart-orchestrator/flatpak-shutdown-and-relaunch", test_flatpak_shutdown_and_relaunch_use_exact_id);
+        Test.add_func ("/steam-restart-orchestrator/sandbox-flatpak-restart-requires-host-launch", test_sandbox_flatpak_restart_requires_host_launch);
         Test.add_func ("/steam-restart-orchestrator/steamos-installation-handoff", test_steamos_installation_handoff_preserves_pending_state);
         Test.add_func ("/steam-restart-orchestrator/steamos-game-process-warning", test_steamos_game_process_is_warning_not_blocker);
         Test.add_func ("/steam-restart-orchestrator/steamos-configuration-requires-desktop", test_steamos_configuration_receipts_require_desktop_mode);
@@ -628,6 +686,7 @@ namespace AppTests.SteamRestartOrchestratorTest {
         Test.add_func ("/steam-restart-orchestrator/stopped-native-and-original-identity", test_stopped_native_skips_shutdown_and_original_identity_is_not_success);
         Test.add_func ("/steam-restart-orchestrator/heuristic-game-and-unsupported-kinds", test_heuristic_game_and_unsupported_kinds_preserve_pending);
         Test.add_func ("/steam-restart-orchestrator/native-fallback-dispatch-is-nonblocking", test_native_fallback_dispatch_does_not_wait_for_application_exit);
+        Test.add_func ("/steam-restart-orchestrator/host-flatpak-launch-arguments", test_host_flatpak_launch_uses_exact_arguments);
         Test.add_func ("/steam-restart-orchestrator/host-launch-creates-detached-session", test_host_process_factory_creates_detached_session);
         Test.add_func ("/steam-restart-orchestrator/reconciliation-is-ordered-before-launch", test_reconciliation_is_ordered_before_launch);
         Test.add_func ("/steam-restart-orchestrator/reconciliation-conflict-prevents-launch", test_reconciliation_conflict_prevents_launch);
