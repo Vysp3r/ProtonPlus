@@ -730,7 +730,9 @@ namespace ProtonPlus.Services {
             generator.set_root (builder.get_root ());
             var yaml = LutrisYaml.parse (source);
             var updated = yaml?.set_environment (names.is_empty ? null : generator.to_data (null));
-            var validated = updated == null ? null : LutrisYaml.parse (updated);
+            LutrisYaml? validated = null;
+            if (updated != null)
+                validated = LutrisYaml.parse (updated);
             if (validated == null || read_environment (validated) != expected.str)
                 throw new IOError.INVALID_DATA (_("The Lutris environment variables could not be saved."));
             return (!) updated;
@@ -979,7 +981,9 @@ namespace ProtonPlus.Services {
             bool boolean = false) throws Error {
             var yaml = LutrisYaml.parse (source);
             var updated = yaml?.set_setting (section, key, value, boolean);
-            var validated = updated != null ? LutrisYaml.parse (updated) : null;
+            LutrisYaml? validated = null;
+            if (updated != null)
+                validated = LutrisYaml.parse (updated);
             if (validated == null || (boolean ? toggle_string (validated.get_toggle (section, key)) : validated.get (section, key)) != value)
                 throw new IOError.INVALID_DATA (_("The Lutris game configuration is invalid."));
             return (!) updated;
