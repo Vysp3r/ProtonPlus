@@ -18,11 +18,13 @@ runs:
         test -s "$appimage"
         grep -aFx "Filename: $file" "$appimage.zsync"
         grep -aFx "URL: $file" "$appimage.zsync"
+        repo="${GITHUB_REPOSITORY:-Vysp3r/ProtonPlus}"
         docker run --rm -i --network none docker.io/library/debian:13 sh -ec '
             cd "$(mktemp -d)"
             appimage="./$1"
             cat > "$appimage"
             chmod +x "$appimage"
+            test "$("$appimage" --appimage-updateinformation)" = "$2"
             app_id=com.vysp3r.ProtonPlus
             "$appimage" --appimage-extract >/dev/null
             test -s "squashfs-root/$app_id.desktop"
@@ -30,7 +32,35 @@ runs:
             test -s "squashfs-root/usr/share/metainfo/$app_id.metainfo.xml"
             grep -aFq "$app_id.State" squashfs-root/share/glib-2.0/schemas/gschemas.compiled
             APPIMAGE_EXTRACT_AND_RUN=1 GSETTINGS_BACKEND=memory "$appimage" version
-          ' sh "$file" < "$appimage" | grep -Fx "ProtonPlus $VERSION"
+          ' sh "$file" "gh-releases-zsync|${repo%/*}|${repo#*/}|latest|*${ARCH}.AppImage.zsync" \
+          < "$appimage" | grep -Fx "ProtonPlus $VERSION"
+
+    - name: Check SquashFS and GUI startup on Ubuntu 22.04
+      shell: bash
+      run: |
+        docker build -t protonplus-appimage-smoke - <<'EOF'
+        FROM docker.io/library/ubuntu:22.04
+        RUN apt-get update && apt-get install -y --no-install-recommends \
+            dbus fonts-dejavu-core squashfs-tools xauth xdotool xvfb \
+            && rm -rf /var/lib/apt/lists/*
+        EOF
+        file="ProtonPlus-$VERSION-anylinux-$ARCH.AppImage"
+        appimage="$PWD/ProtonPlus-$VERSION/dist/$file"
+        docker run --rm --network none --mount "type=bind,src=$appimage,dst=/ProtonPlus.AppImage,readonly" \
+          protonplus-appimage-smoke sh -ec '
+            offset=$(/ProtonPlus.AppImage --appimage-offset)
+            unsquashfs -s -offset "$offset" /ProtonPlus.AppImage
+            export HOME=$(mktemp -d)
+            export APPIMAGE_EXTRACT_AND_RUN=1 DISABLE_AUTO_UPDATES=1
+            export GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_A11Y=none
+            xvfb-run -a dbus-run-session -- sh -ec "
+                /ProtonPlus.AppImage &
+                pid=\$!
+                trap \"kill \$pid 2>/dev/null || true\" EXIT
+                timeout 45s xdotool search --sync --onlyvisible --name \"^ProtonPlus\$\"
+                kill -0 \"\$pid\"
+            "
+          '
 
     - uses: actions/upload-artifact@v4
       with:

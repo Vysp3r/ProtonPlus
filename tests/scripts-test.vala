@@ -426,20 +426,40 @@ cat packages >> ../bundled
         fixture.executable (Path.build_filename (fixture.bin, "quick-sharun"), """#!/bin/sh
 set -eu
 test "$VERSION" = 0.0.0
-if [ "$1" = --make-appimage ]; then
-    catalog_count=$(find "$PROTONPLUS_APPIMAGE_APPDIR/share/locale" \
-        -type f -name 'com.vysp3r.ProtonPlus.mo' | wc -l)
-    unrelated_count=$(find "$PROTONPLUS_APPIMAGE_APPDIR/share/locale" \
-        -type f -name 'host-application.mo' | wc -l)
-    [ "$catalog_count" -eq "$PROTONPLUS_EXPECTED_CATALOG_COUNT" ]
-    [ "$unrelated_count" -eq 0 ]
-    test -s "$PROTONPLUS_APPIMAGE_APPDIR/usr/share/metainfo/com.vysp3r.ProtonPlus.metainfo.xml"
-    touch "$PROTONPLUS_APPIMAGE_APPDIR/.made-appimage"
-else
-    rm -rf "$PROTONPLUS_APPIMAGE_APPDIR/share/locale"
-    mkdir -p "$PROTONPLUS_APPIMAGE_APPDIR/share/locale"
-fi
+test "$1" = /usr/bin/protonplus
+test "$APPDIR" = "$PROTONPLUS_APPIMAGE_APPDIR"
+test "$OUTPUT_APPIMAGE" = 0
+mkdir -p "$APPDIR/share/locale"
 """);
+        fixture.executable (Path.build_filename (fixture.bin, "curl"), """#!/bin/sh
+set -eu
+test "$5" = --output
+test "$7" = https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+cp "$PROTONPLUS_FIXTURE_APPIMAGETOOL" "$6"
+""");
+        fixture.executable (Path.build_filename (fixture.bin, "sha256sum"), """#!/bin/sh
+set -eu
+read -r digest file
+test "$digest" = ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+test -s "$file"
+""");
+        var appimagetool = Path.build_filename (fixture.bin, "fixture-appimagetool");
+        fixture.executable (appimagetool, """#!/bin/sh
+set -eu
+test "$APPIMAGE_EXTRACT_AND_RUN" = 1
+test "$1" = --updateinformation
+test "$2" = 'gh-releases-zsync|fixture|ProtonPlus|latest|*x86_64.AppImage.zsync'
+test "$3" = "$PROTONPLUS_APPIMAGE_APPDIR"
+test "$4" = ProtonPlus-0.0.0-anylinux-x86_64.AppImage
+catalog_count=$(find "$3/share/locale" -type f -name 'com.vysp3r.ProtonPlus.mo' | wc -l)
+test "$catalog_count" -eq "$PROTONPLUS_EXPECTED_CATALOG_COUNT"
+test -s "$3/usr/share/metainfo/com.vysp3r.ProtonPlus.metainfo.xml"
+grep -Fx APPIMAGE_ARCH=x86_64 "$3/.env"
+printf 'fixture AppImage\n' > "$4"
+printf 'fixture update metadata\n' > "${4##*/}.zsync"
+""");
+        fixture.launcher.setenv ("GITHUB_REPOSITORY", "fixture/ProtonPlus", true);
+        fixture.launcher.setenv ("PROTONPLUS_FIXTURE_APPIMAGETOOL", appimagetool, true);
         fixture.launcher.setenv ("PROTONPLUS_APPIMAGE_APPDIR", appdir, true);
         fixture.launcher.setenv ("PROTONPLUS_APPIMAGE_LOCALE_SOURCE", locales, true);
         fixture.launcher.setenv ("PROTONPLUS_EXPECTED_CATALOG_COUNT", expected.size ().to_string (), true);
@@ -454,8 +474,9 @@ fi
             count++;
         });
         require (count == expected.size (), "AppImage did not restore every catalog");
-        require (FileUtils.test (Path.build_filename (appdir, ".made-appimage"), FileTest.IS_REGULAR),
-            "AppImage was not generated");
+        var output = fixture.path ("dist/ProtonPlus-0.0.0-anylinux-x86_64.AppImage");
+        expect_text (read_text (output), "fixture AppImage\n");
+        expect_text (read_text (output + ".zsync"), "fixture update metadata\n");
         expect_text (read_text (Path.build_filename (appdir, "usr", "share", "metainfo",
             "com.vysp3r.ProtonPlus.metainfo.xml")), read_text (METAINFO));
     }

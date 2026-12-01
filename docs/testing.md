@@ -228,9 +228,11 @@ substantially more time than native unit tests.
 `make package TARGET=debian13` builds a native package and runs the
 Meson suite in Docker or Podman. The **CI** and **Release** workflows also
 install each distro package in a fresh container. AppImage jobs build with
-stock Arch dependencies, then check zsync metadata, extract the artifact, and
-run the bundled `protonplus version` command in a container with networking
-disabled.
+stock Arch dependencies. The jobs verify the embedded update URL and zsync
+metadata, then extract the artifact and run `protonplus version` in a Debian
+container. They also read the SquashFS payload with `unsquashfs` and check that
+ProtonPlus opens a window under Xvfb on Ubuntu 22.04. Both runtime checks run
+with networking disabled.
 
 From the directory containing `ProtonPlus-$VERSION-source.tar.gz`, run
 `packaging/appimage/build-container.sh` with Docker and export `VERSION` and
