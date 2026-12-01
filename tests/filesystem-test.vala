@@ -178,7 +178,7 @@ namespace AppTests.FilesystemTest {
         string? extracted = null;
 
         ProtonPlus.Utils.Filesystem.extract.begin (
-            install_location, tool_name, extension, new Cancellable (), (obj, result) => {
+            install_location, tool_name, extension, new Cancellable (), false, (obj, result) => {
                 assert (obj == null);
                 extracted = ProtonPlus.Utils.Filesystem.extract.end (result);
                 loop.quit ();

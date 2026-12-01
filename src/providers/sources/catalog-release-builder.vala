@@ -23,6 +23,26 @@ namespace ProtonPlus.Providers.Sources {
             return true;
         }
 
+        internal static string? asset_release_name (
+            Models.Providers.ProviderDefinition definition,
+            string release_name,
+            string description,
+            bool is_preview
+        ) {
+            if (!is_preview || definition.preview_version_pattern == "")
+                return release_name;
+
+            try {
+                var pattern = new Regex (definition.preview_version_pattern, RegexCompileFlags.MULTILINE);
+                MatchInfo match;
+                if (pattern.match (description, 0, out match))
+                    return match.fetch (1);
+            } catch (RegexError error) {
+                warning ("Invalid preview version pattern for %s: %s", definition.provider_id, error.message);
+            }
+            return null;
+        }
+
         public static LinkedList<Models.Variant> create_variants (
             Models.Providers.ProviderDefinition definition,
             string release_name,

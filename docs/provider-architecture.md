@@ -103,6 +103,31 @@ assembles a tool from a definition alone.
   archive. This allows a fallback when the exact name is missing. Use a closed
   archive-install requirement for layouts such as a nested archive.
 
+### Preview releases
+
+Set `supports_previews` for a provider whose source publishes installable
+preview builds. GitHub-compatible sources use the upstream prerelease flag
+and always exclude drafts. If the archive version comes from release notes,
+set `preview_version_pattern` to capture it for the asset template's
+`$release_name` or `$release_version`. The normalized release keeps its
+original tag, ID, and title for versioned installation and metadata.
+
+Tools > Browse defaults to Stable. Providers that expose both channels offer
+a Preview view, whose rows create versioned installations. Load More advances
+the single upstream cursor for mixed feeds until it finds a release in the
+selected channel or reaches the end. Both views reuse the shared cache. Latest
+discovery skips previews and continues through upstream pages until it finds
+a stable release or exhausts the feed.
+
+DXVK and VKD3D-Proton each declare a separate `preview_feed` under their
+existing provider definition. Opening the Preview view loads that feed on
+demand into a separate browse cache. Each feed checks the five most recent
+successful upstream GitHub Actions pushes and matches non-expired ZIPs by
+commit SHA. Like Proton-TKG, downloads use run-specific `nightly.link` URLs.
+The archive workflow installs flat CI ZIPs into versioned nightly directories
+under the existing provider identity. Latest and automatic updates read only
+the stable catalog.
+
 ### Release variant sets
 
 Providers whose packaging changes between releases can declare ordered
@@ -208,5 +233,5 @@ dependency policy, unsupported targets and explicit configuration migration.
 
 `TinkerGameReleaseSource` is stateless and uses GitHub source archives, including
 prereleases. Its `ReleaseCatalog` owns caching; update checks bypass the browse
-cache. Ordinary GitHub providers retain their uploaded-asset and stable-release
-policies.
+cache. Ordinary GitHub providers use uploaded assets and can explicitly enable
+preview browsing.

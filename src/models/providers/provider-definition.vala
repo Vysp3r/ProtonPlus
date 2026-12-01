@@ -21,6 +21,7 @@ namespace ProtonPlus.Models.Providers {
     public enum ArchiveInstallRequirement {
         STANDARD,
         NESTED_ARCHIVE,
+        FLAT_ARCHIVE,
     }
 
     // These values are configuration, not per-release state.  A tool creates
@@ -235,8 +236,14 @@ namespace ProtonPlus.Models.Providers {
         public string[] supported_launcher_ids = {};
         public bool managed_steam_manifest = false;
         public string url_template = "";
+        public string actions_branch = "";
         public ArchiveInstallRequirement archive_install_requirement = ArchiveInstallRequirement.STANDARD;
         public bool single_archive_releases = false;
+        public bool supports_previews = false;
+        public bool preview_only = false;
+        public ProviderDefinition? preview_feed = null;
+        // Optional release-notes pattern whose first capture gives the archive version.
+        public string preview_version_pattern = "";
         public string[] legacy_endpoints = {};
         public string[] legacy_titles = {};
     }
@@ -270,8 +277,13 @@ namespace ProtonPlus.Models.Providers {
         private string[] legacy_endpoint_values;
         private string[] legacy_title_values;
         public string url_template { get; private set; }
+        public string actions_branch { get; private set; }
         public ArchiveInstallRequirement archive_install_requirement { get; private set; }
         public bool single_archive_releases { get; private set; }
+        public bool supports_previews { get; private set; }
+        public bool preview_only { get; private set; }
+        public ProviderDefinition? preview_feed { get; private set; }
+        public string preview_version_pattern { get; private set; }
 
         public string[] asset_filters {
             owned get { return asset_filter_values; }
@@ -313,10 +325,34 @@ namespace ProtonPlus.Models.Providers {
             this.supported_launcher_ids = config.supported_launcher_ids;
             this.managed_steam_manifest = config.managed_steam_manifest;
             this.url_template = config.url_template;
+            this.actions_branch = config.actions_branch;
             this.archive_install_requirement = config.archive_install_requirement;
             this.single_archive_releases = config.single_archive_releases;
+            this.preview_feed = config.preview_feed;
+            this.supports_previews = config.supports_previews || config.preview_only || preview_feed != null;
+            this.preview_only = config.preview_only;
+            this.preview_version_pattern = config.preview_version_pattern;
             this.legacy_endpoint_values = config.legacy_endpoints ?? new string[0];
             this.legacy_title_values = config.legacy_titles ?? new string[0];
+        }
+
+        internal static ProviderDefinition actions_preview (
+            Category category, string provider_id, string title, string repository, string artifact
+        ) {
+            return new ProviderDefinition (new ProviderConfig () {
+                category = category,
+                source_type = SourceType.GITHUB_ACTIONS,
+                provider_id = provider_id,
+                title = title,
+                endpoint = "https://api.github.com/repos/%s/actions/workflows/artifacts.yml/runs".printf (repository),
+                repository_url = "https://github.com/" + repository,
+                variants = { new VariantDefinition ("standard", "default", artifact + "-master-$release_name.zip", true) },
+                install_layouts = { InstallLayout.template ("default", artifact + "-nightly-$release_name") },
+                url_template = "https://nightly.link/" + repository + "/actions/runs/{id}/" + artifact + "-master-{sha}.zip",
+                actions_branch = "master",
+                archive_install_requirement = ArchiveInstallRequirement.FLAT_ARCHIVE,
+                preview_only = true
+            });
         }
 
         private static InstallLayout[] copy_install_layouts (InstallLayout[] values) {

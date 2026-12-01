@@ -111,10 +111,23 @@ namespace ProtonPlus.Models.Providers {
                 validate_legacy_endpoints (definition, messages);
                 validate_legacy_titles (definition, messages);
 
-                if (definition.source_type == SourceType.GITHUB_ACTIONS && definition.url_template == "")
-                    messages.add ("GitHub Actions source requires a URL template");
-                if (definition.source_type != SourceType.GITHUB_ACTIONS && definition.url_template != "")
-                    messages.add ("only GitHub Actions sources may have a URL template");
+                validate_actions_source (definition, messages);
+                var preview_feed = definition.preview_feed;
+                if (preview_feed != null) {
+                    if (!preview_feed.preview_only || preview_feed.preview_feed != null ||
+                        preview_feed.category != definition.category || preview_feed.provider_id != definition.provider_id)
+                        messages.add ("preview feed must be a separate preview-only source for the same tool");
+                    validate_variants (preview_feed, messages);
+                    validate_install_layouts (preview_feed, messages);
+                    validate_actions_source (preview_feed, messages);
+                    var stable_variants = new HashSet<string> ();
+                    foreach (var variant in definition.get_variants ())
+                        stable_variants.add (variant.id);
+                    foreach (var variant in preview_feed.get_variants ()) {
+                        if (!stable_variants.contains (variant.id))
+                            messages.add ("preview feed variant ID must also be defined on the tool: " + variant.id);
+                    }
+                }
 
                 if (messages.size > 0) {
                     validation_results.add (new ProviderDefinitionValidationResult (
@@ -122,6 +135,17 @@ namespace ProtonPlus.Models.Providers {
                     ));
                 }
             }
+        }
+
+        private static void validate_actions_source (ProviderDefinition definition, ArrayList<string> messages) {
+            if (definition.source_type == SourceType.GITHUB_ACTIONS && definition.url_template == "")
+                messages.add ("GitHub Actions source requires a URL template");
+            if (definition.source_type != SourceType.GITHUB_ACTIONS && definition.url_template != "")
+                messages.add ("only GitHub Actions sources may have a URL template");
+            if (definition.source_type == SourceType.GITHUB_ACTIONS && definition.preview_only &&
+                (definition.actions_branch == "" || !definition.url_template.contains ("{sha}") ||
+                 !definition.url_template.contains ("{id}") || !definition.endpoint.contains ("/actions/workflows/")))
+                messages.add ("GitHub Actions previews require a branch, a workflow endpoint and a run/commit URL template");
         }
 
         private static void validate_variants (ProviderDefinition definition, ArrayList<string> messages) {

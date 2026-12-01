@@ -830,26 +830,35 @@ namespace ProtonPlus.CLI {
             var catalog = provider_tool.release_catalog;
             if (catalog == null)
                 return 1;
-            var code = yield load_runner_releases (provider_tool);
-            if (code != ReturnCode.RELEASES_LOADED || catalog.releases.size == 0) {
+            var result = yield catalog.load (false);
+            if (!result.succeeded) {
+                output.error (_ ("Error: Failed to load releases: %s\n"), get_return_code_message (result.code));
+                return 1;
+            }
+            var stable_releases = new Gee.ArrayList<Models.Release> ();
+            foreach (var release in result.releases)
+                if (!release.is_preview)
+                    stable_releases.add (release);
+            if (stable_releases.is_empty) {
+                output.error (_ ("Error: No releases are available\n"));
                 return 1;
             }
 
             output.header (_ ("Available releases for %s:\n"), provider_tool.title);
             var table = new Table ({ _ ("Number"), _ ("Release date"), _ ("Name") });
-            for (var i = 0; i < catalog.releases.size; i++) {
-                var release = catalog.releases[i] as Models.Release;
+            for (var i = 0; i < stable_releases.size; i++) {
+                var release = stable_releases[i];
                 table.add ({ (i + 1).to_string (),
                     release.release_date != "" ? release.release_date : "—", release.title });
             }
             table.print (output);
 
-            var index = read_user_selection (_ ("Select release number"), (int) catalog.releases.size);
+            var index = read_user_selection (_ ("Select release number"), stable_releases.size);
             if (index < 0) {
                 return 1;
             }
 
-            var selected = catalog.releases[index] as Models.Release;
+            var selected = stable_releases[index];
             var job = create_install_job (selected, provider_tool);
             if (provider_tool.definition.has_release_variant_sets) {
                 var variants = Models.VariantSelector.available_variants (selected, Globals.CPU_CAPABILITIES);
@@ -866,7 +875,7 @@ namespace ProtonPlus.CLI {
                 }
             }
             output.info (_ ("Installing %s...\n"), selected.title);
-            code = yield job.install ();
+            var code = yield job.install ();
             output.info ("\r\033[2K\r");
             var success = code == ReturnCode.RUNNER_INSTALLED;
             if (success)
@@ -1039,18 +1048,6 @@ namespace ProtonPlus.CLI {
                 return false;
             }
             return true;
-        }
-
-        private async ReturnCode load_runner_releases (Models.Tools.ProviderTool provider_tool) {
-            var catalog = provider_tool.release_catalog;
-            if (catalog == null)
-                return ReturnCode.INVALID_CONFIGURATION;
-            var result = yield catalog.load (false);
-            if (!result.succeeded)
-                output.error (_ ("Error: Failed to load releases: %s\n"), get_return_code_message (result.code));
-            else if (result.releases.size == 0)
-                output.error (_ ("Error: No releases are available\n"));
-            return result.code;
         }
 
         private Models.Launcher? find_launcher (string launcher_id, bool show_available = true) {

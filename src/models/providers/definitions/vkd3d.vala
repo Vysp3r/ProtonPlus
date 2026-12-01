@@ -13,7 +13,10 @@ namespace ProtonPlus.Models.Providers {
                     sort_priority = 1,
                     variants = { new VariantDefinition ("standard", "default", "vkd3d-proton-$release_version", true) },
                     install_layouts = { InstallLayout.replace ("default", "$release_name", "v", "vkd3d-proton-") },
-                    single_archive_releases = true
+                    single_archive_releases = true,
+                    preview_feed = ProviderDefinition.actions_preview (
+                        Category.VKD3D, "vkd3d-proton", "VKD3D-Proton", "HansKristian-Work/vkd3d-proton", "vkd3d-proton"
+                    )
                 }),
                 new ProviderDefinition (new ProviderConfig () {
                     category = Category.VKD3D,

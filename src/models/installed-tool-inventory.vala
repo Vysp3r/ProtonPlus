@@ -157,7 +157,7 @@ namespace ProtonPlus.Models {
 
         internal InstalledToolEntry? find_versioned_installation (Tools.ProviderTool tool, Release release, Variant? variant) {
             var canonical = Path.build_filename (group.launcher.get_primary_managed_tool_directory (group),
-                tool.get_directory_name (release.title, variant));
+                tool.get_directory_name (release.title, variant, release.is_preview));
             var variant_id = variant?.id ?? tool.variants.first_match ((candidate) => candidate.is_default)?.id;
             var releases = new Gee.ArrayList<Release> ();
             releases.add (release);
@@ -178,7 +178,7 @@ namespace ProtonPlus.Models {
 
         public Release? find_installed_release (Tool tool, InstalledToolEntry entry,
             Gee.Iterable<Release>? releases = null) {
-            var candidates = releases ?? tool.release_catalog?.releases;
+            var candidates = releases ?? tool.release_catalog?.all_loaded_releases ();
             if (candidates == null)
                 return null;
 
@@ -193,7 +193,7 @@ namespace ProtonPlus.Models {
                 else {
                     var variant = provider != null ? find_installed_variant (provider, entry, release) : null;
                     matched = variant != null && provider != null &&
-                        entry.directory_name == provider.get_directory_name (release.title, variant);
+                        entry.directory_name == provider.get_directory_name (release.title, variant, release.is_preview);
                 }
                 if (!matched)
                     continue;
@@ -223,7 +223,7 @@ namespace ProtonPlus.Models {
 
             Variant? match = null;
             foreach (var variant in release.variants) {
-                if (entry.directory_name != tool.get_directory_name (release.title, variant))
+                if (entry.directory_name != tool.get_directory_name (release.title, variant, release.is_preview))
                     continue;
                 if (match != null)
                     return null;
@@ -563,7 +563,7 @@ namespace ProtonPlus.Models {
             var catalog = tool.release_catalog;
             if (tag == "" || catalog == null)
                 return false;
-            foreach (var release in catalog.releases) {
+            foreach (var release in catalog.all_loaded_releases ()) {
                 if (tag == release.title || tag == release.source_tag)
                     return true;
             }
@@ -613,15 +613,15 @@ namespace ProtonPlus.Models {
                 }
             }
             var catalog = tool.release_catalog;
-            if (catalog == null || catalog.releases.size == 0)
+            if (catalog == null)
                 return false;
 
-            foreach (var release in catalog.releases) {
-                var directory_name = tool.get_directory_name (release.title);
+            foreach (var release in catalog.all_loaded_releases ()) {
+                var directory_name = tool.get_directory_name (release.title, null, release.is_preview);
                 if (identifier == directory_name)
                     return true;
                 foreach (var variant in tool.variants) {
-                    if (identifier == tool.get_directory_name (release.title, variant))
+                    if (identifier == tool.get_directory_name (release.title, variant, release.is_preview))
                         return true;
                 }
             }

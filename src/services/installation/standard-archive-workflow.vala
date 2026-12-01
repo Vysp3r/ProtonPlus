@@ -5,6 +5,8 @@ namespace ProtonPlus.Services {
         private ArchiveWorkflowSupport archive_support = new ArchiveWorkflowSupport ();
 
         public override ReturnCode validate_install (InstallJob job, bool replace_existing) {
+            if (job.mode == InstallJob.Mode.LATEST && job.release.is_preview)
+                return ReturnCode.INVALID_DATA;
             if (FileUtils.test (job.install_location, FileTest.IS_SYMLINK))
                 return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
             var install_parent = Path.get_dirname (job.install_location);
@@ -41,7 +43,8 @@ namespace ProtonPlus.Services {
 
             job.step = InstallJob.Step.EXTRACTING;
             string? source_path = yield Utils.Filesystem.extract (
-                archive.operation_path, "archive", archive.extension, job.get_cancellable ()
+                archive.operation_path, "archive", archive.extension, job.get_cancellable (),
+                job.archive_install_requirement == Models.Providers.ArchiveInstallRequirement.FLAT_ARCHIVE
             );
             if (source_path == null || source_path == "") {
                 if (!job.canceled)

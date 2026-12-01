@@ -83,6 +83,7 @@ namespace AppTests.ReleasePageTest {
     }
 
     public void register_tests () {
+        Test.add_func ("/release-catalog/channel-pagination-keeps-both-channels", test_channel_pagination);
         Test.add_func ("/release-catalog/pagination-and-persistence", test_pagination_and_persistence);
         Test.add_func ("/release-catalog/overlapping-pagination-preserves-snapshot", test_overlapping_pagination_preserves_snapshot);
         Test.add_func ("/release-catalog/latest-discovery-is-stateless", test_latest_discovery_is_stateless);
@@ -155,11 +156,11 @@ namespace AppTests.ReleasePageTest {
         return new ReleaseCatalog (id, "Fixture provider", value, source);
     }
 
-    private Release release (string title, string id) {
+    private Release release (string title, string id, bool preview = false) {
         return new Release (
             title, "", "2026-07-26T00:00:00Z",
             new ProtonPlus.Models.Assets.Asset ("%s.tar.gz".printf (title), "https://example.test/%s.tar.gz".printf (title)),
-            "", 0, id, title
+            "", 0, id, title, Release.Kind.GENERIC, "", preview
         );
     }
 
@@ -227,6 +228,52 @@ namespace AppTests.ReleasePageTest {
         });
         loop.run ();
         return snapshot;
+    }
+
+    private async void check_channel_pagination () {
+        var source = new FixtureReleaseSource ();
+        var first = new LinkedList<Release> ();
+        first.add (release ("stable-current", "1"));
+        var second = new LinkedList<Release> ();
+        second.add (release ("stable-older", "2"));
+        var third = new LinkedList<Release> ();
+        third.add (release ("preview-current", "3", true));
+        var fourth = new LinkedList<Release> ();
+        fourth.add (release ("preview-older", "4", true));
+        var fifth = new LinkedList<Release> ();
+        fifth.add (release ("stable-oldest", "5"));
+        source.set_page (1, new ReleasePage (first, 2, true));
+        source.set_page (2, new ReleasePage (second, 3, true));
+        source.set_page (3, new ReleasePage (third, 4, true));
+        source.set_page (4, new ReleasePage (fourth, 5, true));
+        source.set_page (5, new ReleasePage (fifth, 6, false));
+        var value = catalog ("channel-pagination-tool", definition (), source);
+        var initial = yield value.load (true);
+        assert (initial.succeeded && initial.releases.size == 1);
+
+        var previews = yield value.load_more_in_channel (true);
+        assert (previews.succeeded && previews.releases.size == 2);
+        assert (!previews.releases[0].is_preview && previews.releases[1].is_preview);
+        assert (value.page == 4 && value.has_more);
+        var stable = yield value.load_more_in_channel (false);
+        assert (stable.succeeded && stable.releases.size == 2);
+        assert (stable.releases[0].is_preview && !stable.releases[1].is_preview);
+        assert (value.page == 6 && !value.has_more && value.releases.size == 5);
+        assert (value.latest_stable_release () == first[0]);
+
+        var cache = new ReleaseCatalogCache ("channel-pagination-tool", "Fixture provider");
+        var snapshot = yield cache.load ();
+        assert (snapshot != null && snapshot.releases.size == 5 && snapshot.page == 6);
+        assert (snapshot.releases[2].is_preview && snapshot.releases[3].is_preview);
+    }
+
+    private void test_channel_pagination () {
+        var loop = new MainLoop ();
+        check_channel_pagination.begin ((obj, result) => {
+            check_channel_pagination.end (result);
+            loop.quit ();
+        });
+        loop.run ();
     }
 
     private void test_pagination_and_persistence () {

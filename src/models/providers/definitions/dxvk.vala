@@ -12,7 +12,10 @@ namespace ProtonPlus.Models.Providers {
                     repository_url = "https://github.com/doitsujin/dxvk",
                     sort_priority = 1,
                     variants = { new VariantDefinition ("standard", "default", "dxvk-$release_version", true) },
-                    install_layouts = { InstallLayout.replace ("default", "$release_name", "v", "dxvk-") }
+                    install_layouts = { InstallLayout.replace ("default", "$release_name", "v", "dxvk-") },
+                    preview_feed = ProviderDefinition.actions_preview (
+                        Category.DXVK, "dxvk-doitsujin", "DXVK (doitsujin)", "doitsujin/dxvk", "dxvk"
+                    )
                 }),
                 new ProviderDefinition (new ProviderConfig () {
                     category = Category.DXVK,

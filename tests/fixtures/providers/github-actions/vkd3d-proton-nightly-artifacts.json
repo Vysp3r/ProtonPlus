@@ -1,0 +1,20 @@
+{
+  "artifacts": [
+    {
+      "id": 15514940466,
+      "name": "vkd3d-proton-master-55a2e43b6048304aa3f4ef0f8b71c46762a926b6-other",
+      "size_in_bytes": 9965188,
+      "expired": false,
+      "expires_at": "@EXPIRES@",
+      "digest": "sha256:34b245b3e9991889e163e532a790247ef95b7b47d54d6e6131920a5f1fd2e60a"
+    },
+    {
+      "id": 15514940467,
+      "name": "vkd3d-proton-master-55a2e43b6048304aa3f4ef0f8b71c46762a926b6",
+      "size_in_bytes": 9965188,
+      "expired": false,
+      "expires_at": "@EXPIRES@",
+      "digest": "sha256:34b245b3e9991889e163e532a790247ef95b7b47d54d6e6131920a5f1fd2e60a"
+    }
+  ]
+}

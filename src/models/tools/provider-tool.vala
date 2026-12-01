@@ -19,7 +19,8 @@ namespace ProtonPlus.Models.Tools {
             ProtonPlus.Models.Providers.ProviderDefinition definition,
             ProtonPlus.Providers.Sources.ReleaseSource release_source,
             Group group,
-            ProtonPlus.Models.Providers.InstallLayout install_layout
+            ProtonPlus.Models.Providers.InstallLayout install_layout,
+            ProtonPlus.Providers.Sources.ReleaseSource? preview_source = null
         ) {
             Object (group: group, definition: definition);
             this.install_layout = install_layout;
@@ -31,7 +32,14 @@ namespace ProtonPlus.Models.Tools {
             this.sort_priority = definition.sort_priority;
             this.archive_install_requirement = definition.archive_install_requirement;
             this.set_identity (definition.provider_id, definition.source_id);
-            this.initialize_release_catalog (new ReleaseCatalog (id, title, definition, release_source));
+            ReleaseCatalog? preview_catalog = null;
+            var feed = definition.preview_feed;
+            if (feed != null) {
+                var source = preview_source ?? ProtonPlus.Providers.Sources.ReleaseSourceRegistry.create (feed.source_type);
+                if (source != null)
+                    preview_catalog = new ReleaseCatalog (id + "/preview", title + " Preview", feed, source);
+            }
+            this.initialize_release_catalog (new ReleaseCatalog (id, title, definition, release_source, preview_catalog));
 
             foreach (var configured_variant in definition.get_variants ()) {
                 this.variants.add (new Variant (
@@ -45,9 +53,15 @@ namespace ProtonPlus.Models.Tools {
             }
         }
 
-        public string get_directory_name (string release_name, Variant? variant = null) {
+        public ProtonPlus.Models.Providers.ArchiveInstallRequirement archive_requirement_for_release (Release release) {
+            var feed = definition.preview_feed;
+            return release.is_preview && feed != null ? feed.archive_install_requirement : archive_install_requirement;
+        }
+
+        public string get_directory_name (string release_name, Variant? variant = null, bool preview = false) {
+            var layout = preview ? definition.preview_feed?.get_install_layout (group.launcher.tool_target_family_id) : null;
             var name = release_name.contains ("Latest")
-                ? release_name : install_layout.render (title, release_name);
+                ? release_name : (layout ?? install_layout).render (title, release_name);
             if (variant == null || variant.is_default)
                 return name;
 

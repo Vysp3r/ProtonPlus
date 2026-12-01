@@ -1,6 +1,6 @@
 namespace ProtonPlus.Providers.Sources {
     // TinkerGame uses source archives and includes alpha releases. Ordinary
-    // GitHub providers require uploaded assets and exclude prereleases.
+    // GitHub providers require uploaded assets and can opt in to previews.
     public class TinkerGameReleaseSource : Object, ReleaseSource {
         public async Models.Tools.ReleasePageResult fetch_page (
             Models.Providers.ProviderDefinition definition, int requested_page, int limit

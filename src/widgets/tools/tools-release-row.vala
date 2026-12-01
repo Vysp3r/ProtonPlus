@@ -776,7 +776,8 @@ namespace ProtonPlus.Widgets.Tools {
             var release = release_details ?? job.release;
             if (job.mode == Services.InstallJob.Mode.LATEST)
                 return latest_title (release_version (release));
-            return release.title != "" ? release.title : job.title;
+            var title = release.title != "" ? release.title : job.title;
+            return release.is_preview ? _("Preview (%s)").printf (title) : title;
         }
 
         static string release_version (Models.Release release) {
@@ -790,9 +791,7 @@ namespace ProtonPlus.Widgets.Tools {
         string? find_available_latest_version (Models.InstalledToolEntry installed) {
             if (update_checked)
                 return checked_update_version;
-            var catalog = job.tool.release_catalog;
-            var candidate = installed_entry == null ? job.release :
-                catalog != null && catalog.releases.size > 0 ? catalog.releases[0] : null;
+            var candidate = installed_entry == null ? job.release : job.tool.release_catalog?.latest_stable_release ();
             if (candidate == null || (installed.tag == "" && installed.release_id == ""))
                 return null;
             var version = release_version (candidate);

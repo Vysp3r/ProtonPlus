@@ -6,12 +6,15 @@ namespace AppTests.ProviderSourceTest {
 
     public void register_tests () {
         Test.add_func ("/providers/github/canonical-release-page", test_github_release_page);
+        Test.add_func ("/providers/github/cachyos-nightly-assets", test_cachyos_nightly_assets);
+        Test.add_func ("/providers/github/cachyos-preview-drafts", test_cachyos_preview_drafts);
         Test.add_func ("/providers/github/proton-anime-variants", test_proton_anime_variants);
         Test.add_func ("/providers/github/proton-hevc-binary-asset", test_proton_hevc_binary_asset);
         Test.add_func ("/providers/github/rosemary-steam-assets", test_rosemary_steam_assets);
         Test.add_func ("/providers/github-compatible/sarek-release-variants", test_sarek_release_variants);
         Test.add_func ("/providers/gitlab/canonical-release-page", test_gitlab_release_page);
         Test.add_func ("/providers/forgejo/canonical-release-page", test_forgejo_release_page);
+        Test.add_func ("/providers/github-actions/nightly-artifact-selection", test_nightly_artifact_selection);
         Test.add_func ("/providers/github-actions/canonical-release-page", test_github_actions_release_page);
         Test.add_func ("/providers/github-actions/definition-filters", test_github_actions_definition_filters);
         Test.add_func ("/providers/github/definition-filters", test_github_definition_filters);
@@ -93,6 +96,48 @@ namespace AppTests.ProviderSourceTest {
         assert (release.variants[0].resolved_asset ().digest == "sha256:github");
         assert (page.next_page == 2);
         assert (!page.has_more);
+    }
+
+    private void test_cachyos_nightly_assets () {
+        var definition = new ProviderRegistry ().get_by_id ("proton-cachyos");
+        var source = new GitHubReleaseSource ();
+        var page = source.parse_response (definition, fixture ("github", "cachyos-nightly.json"), 1, 1).require_page ();
+        assert (page.has_more && page.next_page == 2 && page.releases.size == 1);
+        var release = page.releases[0];
+        assert (release.is_preview);
+        // The earlier snapshot uses the archived release page and assets with a fixture ID.
+        assert (release.upstream_release_id == "10001");
+        assert (release.source_tag == "cachyos-11.0-20261201-nightly" && release.title == release.source_tag);
+        var stem = "proton-cachyos-11.0-20261201-base-234-g3ea84ffd";
+        assert (release.asset.name == stem + "-x86_64.tar.xz");
+        assert (release.variants.size == 3);
+        string[] suffixes = { "-x86_64.tar.xz", "-x86_64_v3.tar.xz", "-arm64.tar.xz" };
+        var configured = definition.get_variants ();
+        for (var index = 0; index < configured.length; index++) {
+            var variant = release.variants[index];
+            assert (variant.id == configured[index].id && variant.compatibility.equals (configured[index].compatibility));
+            assert (variant.asset?.name == stem + suffixes[index]);
+            assert (variant.download_url?.has_suffix ("/" + release.source_tag + "/" + stem + suffixes[index]) == true);
+        }
+
+        // Upstream republished this tag with a different release ID and build.
+        var republished = source.parse_response (
+            definition, fixture ("github", "cachyos-nightly-republished.json"), 1, 25
+        ).require_page ().releases[0];
+        assert (republished.source_tag == release.source_tag && republished.upstream_release_id == "465356077");
+        assert (republished.asset.name == "proton-cachyos-11.0-20261201-base-236-g8ad9f9f7-x86_64.tar.xz");
+        assert (republished.asset.download_size == 353076672);
+    }
+
+    private void test_cachyos_preview_drafts () {
+        var definition = new ProviderRegistry ().get_by_id ("proton-cachyos");
+        var source = new GitHubReleaseSource ();
+        // Keep the draft's metadata and assets otherwise eligible.
+        var draft = fixture ("github", "cachyos-nightly.json").replace ("\"draft\": false", "\"draft\": true");
+        var page = source.parse_response (definition, draft, 1, 1).require_page ();
+        assert (page.releases.is_empty && page.has_more && page.next_page == 2);
+        var missing_version = draft.replace ("\"draft\": true", "\"draft\": false").replace ("Version:", "Notes:");
+        assert (source.parse_response (definition, missing_version, 1, 25).require_page ().releases.is_empty);
     }
 
     private void test_proton_anime_variants () {
@@ -248,6 +293,137 @@ namespace AppTests.ProviderSourceTest {
         assert (release.asset.download_size == 126);
         assert (release.asset.digest == "sha256:forgejo");
         assert (release.download_size == 126);
+    }
+
+    private class NightlyFixtureSource : GitHubActionsReleaseSource {
+        public string asset_prefix;
+        public string endpoint;
+        public string id;
+        public int artifact_requests = 0;
+        public bool artifacts_available = true;
+
+        protected override async Utils.Web.Response request_page (string url, int page, int limit) {
+            assert (page == 1 && limit == 5);
+            assert (url == endpoint + "?branch=master&event=push&status=success");
+            return new Utils.Web.Response () {
+                code = ReturnCode.VALID_REQUEST,
+                body = fixture ("github-actions", asset_prefix + "-nightly-runs.json")
+            };
+        }
+
+        protected override async Utils.Web.Response request_artifacts (string url) {
+            artifact_requests++;
+            var prefix = endpoint.split ("/actions/workflows/", 2)[0] + "/actions/runs/";
+            if (url == prefix + id + "/artifacts") {
+                var expiry = new DateTime.now_utc ().add_days (1).format_iso8601 ();
+                return new Utils.Web.Response () {
+                    code = ReturnCode.VALID_REQUEST,
+                    body = artifacts_available
+                        ? fixture ("github-actions", asset_prefix + "-nightly-artifacts.json").replace ("@EXPIRES@", expiry)
+                        : "{\"artifacts\":[]}"
+                };
+            }
+
+            var expired_run = (int64.parse (id) - 5).to_string ();
+            var duplicate_run = (int64.parse (id) - 4).to_string ();
+            assert (url == prefix + expired_run + "/artifacts" ||
+                    (!artifacts_available && url == prefix + duplicate_run + "/artifacts"));
+            var expired_asset = asset_prefix + "-master-" + string.nfill (40, 'd');
+            var response_body = "{\"artifacts\":[{\"name\":\"%s\",\"expired\":true}]}".printf (expired_asset);
+            return new Utils.Web.Response () {
+                code = ReturnCode.VALID_REQUEST,
+                body = response_body
+            };
+        }
+    }
+
+    private class StableComponentSource : Object, ReleaseSource {
+        public int requests = 0;
+
+        public async Models.Tools.ReleasePageResult fetch_page (
+            ProviderDefinition definition, int requested_page, int limit
+        ) {
+            requests++;
+            var release = new Models.Release ("v2.0", "", "", new Models.Assets.Asset (
+                "fixture.tar.gz", "https://fixtures.invalid/stable.tar.gz"
+            ), "", null, "1", "v2.0");
+            var releases = new Gee.LinkedList<Models.Release> ();
+            releases.add (release);
+            return Models.Tools.ReleasePageResult.success (new Models.Tools.ReleasePage (releases, 2, false));
+        }
+    }
+
+    private async void check_nightly_artifact (
+        string prefix, string provider_id, string run_id, string commit, int64 size, string digest
+    ) {
+        var definition = new ProviderRegistry ().get_by_id (provider_id);
+        assert (definition.preview_feed != null && definition.supports_previews);
+        var registry = new ProviderRegistry ();
+        assert (registry.get_by_id (prefix + "-nightly") == null);
+        var source = new NightlyFixtureSource () {
+            asset_prefix = prefix,
+            endpoint = definition.preview_feed.endpoint,
+            id = run_id
+        };
+        var stable_source = new StableComponentSource ();
+        var launcher = new Models.Launcher ("Lutris fixture", Models.Launcher.InstallationTypes.SYSTEM, "", {}, "lutris");
+        var group = new Models.Group ("Fixture", "", "", launcher);
+        var tool = new Models.Tools.ProviderTool.with_catalog (
+            definition, stable_source, group, definition.get_install_layout ("default"), source
+        );
+        var catalog = tool.release_catalog;
+        var latest = yield catalog.fetch_latest_eligible_release ();
+        assert (latest.succeeded && latest.require_release ().source_tag == "v2.0");
+        assert (stable_source.requests == 1 && source.artifact_requests == 0);
+        var preview_latest = yield catalog.preview_catalog.fetch_latest_eligible_release ();
+        assert (preview_latest.succeeded && !preview_latest.has_release && source.artifact_requests == 0);
+        var result = yield catalog.preview_catalog.load (true);
+        assert (result.succeeded && stable_source.requests == 1 && source.artifact_requests == 2);
+        assert (catalog.releases.is_empty && catalog.preview_catalog.releases.size == 1);
+        var restored = new Models.Tools.ProviderTool.with_catalog (
+            definition, stable_source, group, definition.get_install_layout ("default"), source
+        );
+        var cached = yield restored.release_catalog.preview_catalog.load (false);
+        assert (cached.succeeded && cached.releases.size == 1 && cached.releases[0].is_preview);
+        assert (source.artifact_requests == 2 && stable_source.requests == 1);
+        assert (result.releases.size == 1 && !catalog.preview_catalog.has_more);
+        var release = result.releases[0];
+        var asset_name = "%s-master-%s.zip".printf (prefix, commit);
+        assert (release.title == commit && release.source_tag == commit && release.is_preview);
+        assert (release.upstream_release_id == run_id && release.variants.size == 1);
+        assert (release.asset.name == asset_name && release.asset.download_size == size);
+        assert (release.asset.digest == "sha256:" + digest && release.variants[0].resolved_asset () == release.asset);
+        assert (release.asset.download_url.has_suffix ("/actions/runs/" + run_id + "/" + asset_name));
+
+        source.artifacts_available = false;
+        var refreshed = yield restored.release_catalog.preview_catalog.refresh ();
+        assert (refreshed.succeeded && refreshed.releases.is_empty && stable_source.requests == 1);
+    }
+
+    private async void check_nightly_artifacts () {
+        var previous_cache = Globals.CACHE_PATH;
+        try {
+            Globals.CACHE_PATH = DirUtils.make_tmp ("protonplus-nightly-preview-test-XXXXXX");
+        } catch (FileError error) {
+            assert_not_reached ();
+        }
+        yield check_nightly_artifact ("dxvk", "dxvk-doitsujin", "46725140979",
+            "c5a1e6355114b03cea7782f9eb14abd129e218e3", 51497064,
+            "abe103ed9fcf69208fcf2787315a7e4db0e2f2c438f7b6a8c89694caac2dd185");
+        yield check_nightly_artifact ("vkd3d-proton", "vkd3d-proton", "46696452454",
+            "55a2e43b6048304aa3f4ef0f8b71c46762a926b6", 9965188,
+            "34b245b3e9991889e163e532a790247ef95b7b47d54d6e6131920a5f1fd2e60a");
+        assert (yield Utils.Filesystem.delete_directory (Globals.CACHE_PATH));
+        Globals.CACHE_PATH = previous_cache;
+    }
+
+    private void test_nightly_artifact_selection () {
+        var loop = new MainLoop ();
+        check_nightly_artifacts.begin ((obj, result) => {
+            check_nightly_artifacts.end (result);
+            loop.quit ();
+        });
+        loop.run ();
     }
 
     private void test_github_actions_release_page () {

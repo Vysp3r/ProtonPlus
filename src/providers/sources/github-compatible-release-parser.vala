@@ -33,8 +33,10 @@ namespace ProtonPlus.Providers.Sources {
             Json.Object object,
             bool allow_available_variant = false
         ) {
+            var is_preview = object.get_boolean_member_with_default ("prerelease", false);
             if (object.get_boolean_member_with_default ("draft", false) ||
-                object.get_boolean_member_with_default ("prerelease", false))
+                (is_preview && (!definition.supports_previews || definition.preview_feed != null)) ||
+                (!is_preview && definition.preview_only))
                 return null;
 
             var tag_name = object.get_string_member_with_default ("tag_name", "");
@@ -45,8 +47,13 @@ namespace ProtonPlus.Providers.Sources {
             if (assets.size == 0)
                 return null;
 
+            var description = object.get_string_member_with_default ("body", "").strip ();
+            var asset_release_name = CatalogReleaseBuilder.asset_release_name (definition, tag_name, description, is_preview);
+            if (asset_release_name == null)
+                return null;
+
             var variants = CatalogReleaseBuilder.create_variants (
-                definition, tag_name, tag_name, assets
+                definition, asset_release_name, tag_name, assets
             );
             var primary_asset = CatalogReleaseBuilder.select_default_asset (
                 assets, variants, allow_available_variant || definition.has_release_variant_sets
@@ -56,13 +63,16 @@ namespace ProtonPlus.Providers.Sources {
 
             var release = new Models.Release (
                 tag_name,
-                object.get_string_member_with_default ("body", "").strip (),
+                description,
                 ReleaseSourceSupport.get_iso8601_date (object, "created_at"),
                 primary_asset,
                 object.get_string_member_with_default ("html_url", ""),
                 primary_asset.download_size,
                 object.has_member ("id") && object.get_int_member ("id") > 0 ? object.get_int_member ("id").to_string () : "",
-                tag_name
+                tag_name,
+                Models.Release.Kind.GENERIC,
+                "",
+                is_preview
             );
             ReleaseSourceSupport.add_variants (release, variants);
             return release;

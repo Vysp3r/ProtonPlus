@@ -42,6 +42,12 @@ namespace AppTests.InstallerTransactionTest {
             ));
         }
 
+        public FixtureJob.for_release (Models.Tools.ProviderTool runner, Release release, string fixture_path,
+            InstallJob.Mode mode = InstallJob.Mode.VERSIONED) {
+            base (release, runner, mode);
+            this.fixture_path = fixture_path;
+        }
+
         private static string fixture_release_id (string tag, string? release_id) {
             // Vala 0.56.18 frees the fallback early when this expression is inlined in base().
             if (release_id != null)
@@ -140,13 +146,15 @@ namespace AppTests.InstallerTransactionTest {
 
     private class FixtureLatestSource : Object, ReleaseSource {
         public Release release;
+        public Release? preview;
 
         public async Models.Tools.ReleasePageResult fetch_page (
             ProviderDefinition definition, int requested_page, int limit
         ) {
             var releases = new Gee.LinkedList<Release> ();
-            releases.add (release);
-            return Models.Tools.ReleasePageResult.success (new Models.Tools.ReleasePage (releases, requested_page + 1, false));
+            var preview_page = preview != null && requested_page == 1;
+            releases.add (preview_page ? preview : release);
+            return Models.Tools.ReleasePageResult.success (new Models.Tools.ReleasePage (releases, requested_page + 1, preview_page));
         }
     }
 
@@ -160,6 +168,7 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/installer-transaction/standard-finalization-uses-launcher-capabilities", test_standard_finalization_uses_launcher_capabilities);
         Test.add_func ("/installer-transaction/operation-identity-prevents-duplicates", test_operation_identity_prevents_duplicates);
         Test.add_func ("/installer-transaction/nested-archive-requirement-extracts-nested-archive", test_nested_archive_requirement_extracts_nested_archive);
+        Test.add_func ("/installer-transaction/nightly-flat-archives", test_nightly_flat_archives);
         Test.add_func ("/installer-transaction/invalid-download-is-not-cached", test_invalid_download_is_not_cached);
         Test.add_func ("/installer-transaction/extraction-failure-evicts-cached-archive", test_extraction_failure_evicts_cached_archive);
         Test.add_func ("/installer-transaction/competing-cache-publishers", test_competing_cache_publishers);
@@ -171,6 +180,7 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/installer-transaction/latest-rewrites-supported-compatibility-manifest-layouts", test_latest_rewrites_supported_compatibility_manifest_layouts);
         Test.add_func ("/installer-transaction/latest-variants-use-distinct-steam-keys", test_latest_variants_use_distinct_steam_keys);
         Test.add_func ("/installer-transaction/versioned-install-preserves-compatibility-manifest", test_versioned_install_preserves_compatibility_manifest);
+        Test.add_func ("/installer-transaction/cachyos-preview-coexists-with-stable-latest", test_preview_coexists_with_stable_latest);
         Test.add_func ("/installer-transaction/rosemary-steam-registration", test_rosemary_steam_registration);
         Test.add_func ("/installer-transaction/rosemary-manifest-required", test_rosemary_manifest_required);
         Test.add_func ("/installer-transaction/latest-rejects-malformed-compatibility-manifest", test_latest_rejects_malformed_compatibility_manifest);
@@ -795,6 +805,52 @@ namespace AppTests.InstallerTransactionTest {
         assert (delete_directory (root));
     }
 
+    private void test_nightly_flat_archives () {
+        string root, cache, tools, unused_location;
+        prepare (out root, out cache, out tools, out unused_location);
+        var registry = new ProviderRegistry ();
+        var commit = "c5a1e6355114b03cea7782f9eb14abd129e218e3";
+        var launcher = new Launcher ("Lutris fixture", Launcher.InstallationTypes.SYSTEM, "", { tools }, "lutris");
+        launcher.directory = tools;
+        var stable_archive = fixture_archive (root);
+        var archive_names = new string[] { "dxvk", "vkd3d-proton" };
+        foreach (var name in archive_names) {
+            var definition = registry.get_by_id (name == "dxvk" ? "dxvk-doitsujin" : name);
+            var directory = "/runtime/" + (name == "dxvk" ? "dxvk" : "vkd3d");
+            var group = new Group (name, "", directory, launcher);
+            var tool = ProviderCatalog.create_tool (definition, group);
+            group.tools = new Gee.LinkedList<Tool> ();
+            group.tools.add (tool);
+            var stable = provider_fixture_release (tool, "v2.0", name + "-stable");
+            var stable_job = new FixtureJob.for_release (tool, stable, stable_archive, InstallJob.Mode.LATEST);
+            assert (stable_job.archive_install_requirement == ArchiveInstallRequirement.STANDARD);
+            assert (install (stable_job) == ReturnCode.RUNNER_INSTALLED);
+            var archive = fixture_archive_named (root, name + "-nightly.zip.base64");
+            var release = provider_fixture_release (tool, commit, name + "-run", true);
+            var job = new FixtureJob.for_release (tool, release, archive);
+            assert (job.archive_install_requirement == ArchiveInstallRequirement.FLAT_ARCHIVE);
+            assert (install (job) == ReturnCode.RUNNER_INSTALLED);
+            assert (job.install_location == Path.build_filename (tools, directory, name + "-nightly-" + commit));
+            var dll = name == "dxvk" ? "d3d11.dll" : "d3d12.dll";
+            var dir_32 = name == "dxvk" ? "x32" : "x86";
+            foreach (var arch in new string[] { "x64", dir_32, "arm64x" })
+                assert (FileUtils.test (Path.build_filename (job.install_location, arch, dll), FileTest.IS_REGULAR));
+            var metadata = Utils.Metadata.load (job.install_location);
+            assert (metadata.tag == commit && metadata.install_mode == "versioned");
+            assert (metadata.provider_id == definition.provider_id && metadata.tool_id == tool.id);
+            assert (Utils.Metadata.load (stable_job.install_location).install_mode == "latest");
+            tool.release_catalog.preview_catalog.releases.add (release);
+            group.refresh_installed_state ();
+            var inventory = group.installed_tool_inventory;
+            var installed = inventory.get_installation_for_path (job.install_location);
+            assert (installed != null && inventory.find_installed_release (tool, installed) == release);
+            assert (inventory.get_latest_installation (tool)?.path == stable_job.install_location);
+            assert (Utils.Filesystem.get_file_content (Path.build_filename (job.install_location, "archive.zip")) ==
+                    "workspace collision fixture");
+        }
+        assert (delete_directory (root));
+    }
+
     private void test_invalid_download_is_not_cached () {
         string root, cache, tools, location;
         prepare (out root, out cache, out tools, out location);
@@ -1071,6 +1127,65 @@ namespace AppTests.InstallerTransactionTest {
         assert (content.contains ("\"Fixture Runner\" // Internal name of this tool"));
         assert (content.contains ("\"display_name\" \"Fixture Runner\""));
         assert (!content.contains ("Proton-GE Latest"));
+        assert (delete_directory (root));
+    }
+
+    private Release provider_fixture_release (Models.Tools.ProviderTool tool, string tag, string id, bool preview = false) {
+        var asset = new Models.Assets.Asset ("runner.zip", "https://fixtures.invalid/" + id + ".zip");
+        var release = new Release (tag, "", "", asset, "", null, id, tag, Release.Kind.GENERIC, "", preview);
+        foreach (var variant in tool.variants)
+            release.variants.add (new Models.Variant (variant.id, variant.name, variant.format, variant.is_default,
+                variant.is_default ? asset.download_url : null, variant.compatibility, variant.is_default ? asset : null));
+        return release;
+    }
+
+    private void test_preview_coexists_with_stable_latest () {
+        string root, cache, tools, unused_location;
+        prepare (out root, out cache, out tools, out unused_location);
+        var definition = new ProviderRegistry ().get_by_id ("proton-cachyos");
+        var source = new FixtureLatestSource ();
+        var target = runner_for_definition (tools, definition, source);
+        var launcher = (Models.Launchers.Steam) target.group.launcher;
+        var managed_root = launcher.get_primary_managed_tool_directory (target.group);
+        var archive = fixture_archive_named (root, "wrapped-manifest-runner.zip.base64");
+        var original_cpu = Globals.CPU_CAPABILITIES;
+        Globals.CPU_CAPABILITIES = new CpuCapabilities (CpuArchitecture.X86_64, X86_64Level.BASELINE);
+        var preview = provider_fixture_release (target, "cachyos-11.0-20261201-nightly", "preview-id", true);
+        var stable = provider_fixture_release (target, "cachyos-11.0-20261130", "stable-id");
+
+        var invalid_latest = new FixtureJob.for_release (target, preview, archive, InstallJob.Mode.LATEST);
+        assert (install (invalid_latest) == ReturnCode.INVALID_DATA && invalid_latest.download_calls == 0);
+        var latest_job = new FixtureJob.for_release (target, stable, archive, InstallJob.Mode.LATEST);
+        assert (install (latest_job) == ReturnCode.RUNNER_INSTALLED);
+        var preview_job = new FixtureJob.for_release (target, preview, archive);
+        assert (install (preview_job) == ReturnCode.RUNNER_INSTALLED);
+
+        source.preview = preview;
+        source.release = provider_fixture_release (target, "cachyos-11.0-20261201", "updated-stable-id");
+        var loop = new MainLoop ();
+        latest_job.update.begin ((obj, result) => {
+            assert (latest_job.update.end (result) == ReturnCode.RUNNER_UPDATED);
+            loop.quit ();
+        });
+        loop.run ();
+
+        assert (latest_job.install_location == Path.build_filename (managed_root, "Proton-CachyOS Latest"));
+        assert (preview_job.install_location == Path.build_filename (managed_root, preview.source_tag));
+        var latest_metadata = Utils.Metadata.load (latest_job.install_location);
+        var preview_metadata = Utils.Metadata.load (preview_job.install_location);
+        assert (latest_metadata.install_mode == "latest" && latest_metadata.release_id == "updated-stable-id");
+        assert (latest_metadata.tag == source.release.source_tag);
+        assert (preview_metadata.install_mode == "versioned" && preview_metadata.release_id == preview.upstream_release_id);
+        assert (preview_metadata.tag == preview.source_tag);
+
+        launcher.refresh_compatibility_tools ();
+        assert (launcher.find_compatibility_tool ("Proton-CachyOS Latest")?.path == latest_job.install_location);
+        assert (launcher.find_compatibility_tool ("Fixture Runner")?.path == preview_job.install_location);
+        target.group.refresh_installed_state ();
+        var inventory = target.group.installed_tool_inventory;
+        assert (inventory.get_installations_for_tool (target).size == 2);
+        assert (inventory.get_latest_installation (target)?.path == latest_job.install_location);
+        Globals.CPU_CAPABILITIES = original_cpu;
         assert (delete_directory (root));
     }
 

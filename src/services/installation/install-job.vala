@@ -115,7 +115,7 @@ namespace ProtonPlus.Services {
             selected_asset = release.asset;
             var provider_tool = tool as Models.Tools.ProviderTool;
             if (provider_tool != null)
-                archive_install_requirement = provider_tool.archive_install_requirement;
+                archive_install_requirement = provider_tool.archive_requirement_for_release (release);
             var is_steam_tinker_launch = mode == Mode.STEAM_TINKER_LAUNCH ||
                 release.kind == Models.Release.Kind.STEAM_TINKER_LAUNCH;
             this.mode = is_steam_tinker_launch ? Mode.STEAM_TINKER_LAUNCH : mode;
@@ -403,7 +403,7 @@ namespace ProtonPlus.Services {
         }
 
         private string effective_directory_name (Models.Tools.ProviderTool provider_tool) {
-            return provider_tool.get_directory_name (title, selected_variant ());
+            return provider_tool.get_directory_name (title, selected_variant (), mode == Mode.VERSIONED && release.is_preview);
         }
 
         private void update_install_location (string? override_location) {
