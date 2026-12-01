@@ -21,6 +21,7 @@ namespace ProtonPlus.Models.Providers {
     public enum ArchiveInstallRequirement {
         STANDARD,
         NESTED_ARCHIVE,
+        FLAT_ARCHIVE,
     }
 
     // These values are configuration, not per-release state.  A tool creates
@@ -235,8 +236,13 @@ namespace ProtonPlus.Models.Providers {
         public string[] supported_launcher_ids = {};
         public bool managed_steam_manifest = false;
         public string url_template = "";
+        public string actions_branch = "";
         public ArchiveInstallRequirement archive_install_requirement = ArchiveInstallRequirement.STANDARD;
         public bool single_archive_releases = false;
+        public bool supports_previews = false;
+        public bool preview_only = false;
+        // Optional release-notes pattern whose first capture gives the archive version.
+        public string preview_version_pattern = "";
         public string[] legacy_endpoints = {};
         public string[] legacy_titles = {};
     }
@@ -270,8 +276,12 @@ namespace ProtonPlus.Models.Providers {
         private string[] legacy_endpoint_values;
         private string[] legacy_title_values;
         public string url_template { get; private set; }
+        public string actions_branch { get; private set; }
         public ArchiveInstallRequirement archive_install_requirement { get; private set; }
         public bool single_archive_releases { get; private set; }
+        public bool supports_previews { get; private set; }
+        public bool preview_only { get; private set; }
+        public string preview_version_pattern { get; private set; }
 
         public string[] asset_filters {
             owned get { return asset_filter_values; }
@@ -313,8 +323,12 @@ namespace ProtonPlus.Models.Providers {
             this.supported_launcher_ids = config.supported_launcher_ids;
             this.managed_steam_manifest = config.managed_steam_manifest;
             this.url_template = config.url_template;
+            this.actions_branch = config.actions_branch;
             this.archive_install_requirement = config.archive_install_requirement;
             this.single_archive_releases = config.single_archive_releases;
+            this.supports_previews = config.supports_previews || config.preview_only;
+            this.preview_only = config.preview_only;
+            this.preview_version_pattern = config.preview_version_pattern;
             this.legacy_endpoint_values = config.legacy_endpoints ?? new string[0];
             this.legacy_title_values = config.legacy_titles ?? new string[0];
         }

@@ -115,6 +115,10 @@ namespace ProtonPlus.Models.Providers {
                     messages.add ("GitHub Actions source requires a URL template");
                 if (definition.source_type != SourceType.GITHUB_ACTIONS && definition.url_template != "")
                     messages.add ("only GitHub Actions sources may have a URL template");
+                if (definition.source_type == SourceType.GITHUB_ACTIONS && definition.preview_only &&
+                    (definition.actions_branch == "" || !definition.url_template.contains ("{sha}") ||
+                     !definition.url_template.contains ("{id}") || !definition.endpoint.contains ("/actions/workflows/")))
+                    messages.add ("GitHub Actions previews require a branch, a workflow endpoint and a run/commit URL template");
 
                 if (messages.size > 0) {
                     validation_results.add (new ProviderDefinitionValidationResult (

@@ -56,6 +56,27 @@ class PresentationSarekTool : Models.Tools.ProviderTool {
     }
 }
 
+class PresentationCachyTool : Models.Tools.ProviderTool {
+    public PresentationCachyTool (Models.Group group) {
+        var definition = new Models.Providers.ProviderRegistry ().get_by_id ("proton-cachyos");
+        var source = new Providers.Sources.GitHubReleaseSource ();
+        base.with_catalog (definition, source, group, definition.get_install_layout ("default"));
+        var preview = fixture_release (source, "cachyos-nightly.json");
+        var stable = fixture_release (source, "cachyos-stable.json");
+        var catalog = new Models.ReleaseCatalog.with_static_release (stable);
+        catalog.releases.add (preview);
+        catalog.releases.add (stable);
+        initialize_release_catalog (catalog);
+    }
+
+    Models.Release fixture_release (Providers.Sources.GitHubReleaseSource source, string filename) {
+        var body = Utils.Filesystem.get_file_content (Path.build_filename (
+            Environment.get_variable ("PROTONPLUS_TEST_FIXTURES") ?? "fixtures",
+            "providers", "github", filename));
+        return source.parse_response (definition, body, 1, 25).require_page ().releases[0];
+    }
+}
+
 class OfflineReleaseSource : Object, Providers.Sources.ReleaseSource {
     public uint requests { get; private set; }
 
@@ -264,6 +285,54 @@ void check_build_choices (Models.Group group) {
     assert (tool.variants.size == 2 && tool.release_catalog.releases.size == 2);
     assert (tool.release_catalog.releases[1].variants.size == 2);
     close_fixture_window (window);
+}
+
+void check_preview_section (Models.Group group) {
+    var original_cpu = Globals.CPU_CAPABILITIES;
+    Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64, Models.X86_64Level.BASELINE);
+    var tool = new PresentationCachyTool (group);
+    var unsupported = new PresentationFixtureTool (group);
+    group.tools = new Gee.LinkedList<Models.Tool> ();
+    group.tools.add (tool);
+    group.tools.add (unsupported);
+    var box = new Widgets.Tools.ReleasesBox ();
+    var group_box = new Widgets.Tools.GroupBox (group);
+    group_box.expand_tool (tool);
+    group_box.attach_release_section (tool, box);
+    var window = group_fixture_window (group_box, 400, 500);
+    window.present ();
+    bool loaded = false;
+    box.set_selected_tool.begin (tool, (obj, result) => { loaded = box.set_selected_tool.end (result); });
+    settle ();
+
+    var rows = new Gee.ArrayList<Widgets.Tools.ReleaseRow> ();
+    collect_rows (box, rows);
+    assert (loaded && rows.size == 3);
+    var toggle_label = find_label (box, "Show preview releases");
+    assert (toggle_label != null && toggle_label.get_mapped ());
+    var toggle = toggle_label.get_ancestor (typeof (Gtk.CheckButton)) as Gtk.CheckButton;
+    assert (toggle != null && !toggle.active);
+    assert (rows[0].title == "Latest (cachyos-11.0-20261201-base)");
+    assert (rows[0].get_child_visible () && rows[1].get_child_visible () && !rows[2].get_child_visible ());
+    assert (box.controller_activate (toggle));
+    settle ();
+    assert (toggle.active && rows[2].get_child_visible ());
+    assert (find_label (box, "Preview").get_mapped ());
+    assert (rows[2].title == "Preview (cachyos-11.0-20261201-nightly)");
+    var preview_job = rows[2].get_data<Services.InstallJob> ("job");
+    assert (preview_job.mode == Services.InstallJob.Mode.VERSIONED && preview_job.release.is_preview);
+    assert (find_button (rows[2], "Install") != null);
+    assert (box.controller_focus_direction (toggle, Utils.ControllerNavigationDirection.DOWN));
+    assert (window.get_focus () == rows[0]);
+    toggle.active = false;
+    settle ();
+    assert (!rows[2].get_child_visible () && rows[0].get_mapped ());
+
+    box.set_selected_tool.begin (unsupported);
+    settle ();
+    assert (!toggle.get_mapped ());
+    close_fixture_window (window);
+    Globals.CPU_CAPABILITIES = original_cpu;
 }
 
 void collect_rows (Gtk.Widget widget, Gee.ArrayList<Widgets.Tools.ReleaseRow> rows) {
@@ -1018,6 +1087,7 @@ int main (string[] args) {
     close_fixture_window (window);
     check_build_choices (group);
     check_sarek_build_choices (group);
+    check_preview_section (group);
     check_inline_transitions (launcher, group);
     check_offline_installed_rows (root);
     check_tools_views_and_latest (root);

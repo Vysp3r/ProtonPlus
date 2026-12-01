@@ -35,10 +35,12 @@ namespace ProtonPlus.Models.Providers {
                     endpoint = "https://api.github.com/repos/CachyOS/proton-cachyos/releases",
                     repository_url = "https://github.com/CachyOS/proton-cachyos",
                     sort_priority = 2,
+                    supports_previews = true,
+                    preview_version_pattern = "^Version: (cachyos-[0-9.]+-[0-9]{8}-base-[0-9]+-g[0-9a-f]+)\\r?$",
                     variants = {
-                        new VariantDefinition ("x86-64", "x86_64", "proton-$tag_name-x86_64", true, VariantCompatibility.for_x86_64_level (X86_64Level.BASELINE)),
-                        new VariantDefinition ("x86-64-v3", "x86_64_v3", "proton-$tag_name-x86_64_v3", false, VariantCompatibility.for_x86_64_level (X86_64Level.V3)),
-                        new VariantDefinition ("arm64", "arm64", "proton-$tag_name-arm64", false, VariantCompatibility.for_aarch64_level (Aarch64Level.V8_1))
+                        new VariantDefinition ("x86-64", "x86_64", "proton-$release_name-x86_64", true, VariantCompatibility.for_x86_64_level (X86_64Level.BASELINE)),
+                        new VariantDefinition ("x86-64-v3", "x86_64_v3", "proton-$release_name-x86_64_v3", false, VariantCompatibility.for_x86_64_level (X86_64Level.V3)),
+                        new VariantDefinition ("arm64", "arm64", "proton-$release_name-arm64", false, VariantCompatibility.for_aarch64_level (Aarch64Level.V8_1))
                     },
                     install_layouts = { InstallLayout.template ("default", "$release_name") },
                     tag = N_ ("Recommended")

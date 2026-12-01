@@ -1,0 +1,14 @@
+[
+  {
+    "id": 10000,
+    "tag_name": "cachyos-11.0-20261201-base",
+    "prerelease": false,
+    "draft": false,
+    "assets": [
+      {
+        "name": "proton-cachyos-11.0-20261201-base-x86_64.tar.xz",
+        "browser_download_url": "https://example.test/stable-x86_64.tar.xz"
+      }
+    ]
+  }
+]

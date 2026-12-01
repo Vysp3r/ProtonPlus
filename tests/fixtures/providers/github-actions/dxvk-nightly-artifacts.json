@@ -1,0 +1,20 @@
+{
+  "artifacts": [
+    {
+      "id": 15532450252,
+      "name": "dxvk-master-c5a1e6355114b03cea7782f9eb14abd129e218e3-other",
+      "size_in_bytes": 51497064,
+      "expired": false,
+      "expires_at": "@EXPIRES@",
+      "digest": "sha256:abe103ed9fcf69208fcf2787315a7e4db0e2f2c438f7b6a8c89694caac2dd185"
+    },
+    {
+      "id": 15532450253,
+      "name": "dxvk-master-c5a1e6355114b03cea7782f9eb14abd129e218e3",
+      "size_in_bytes": 51497064,
+      "expired": false,
+      "expires_at": "@EXPIRES@",
+      "digest": "sha256:abe103ed9fcf69208fcf2787315a7e4db0e2f2c438f7b6a8c89694caac2dd185"
+    }
+  ]
+}

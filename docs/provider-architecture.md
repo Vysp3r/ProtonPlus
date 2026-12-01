@@ -103,6 +103,28 @@ assembles a tool from a definition alone.
   archive. This allows a fallback when the exact name is missing. Use a closed
   archive-install requirement for layouts such as a nested archive.
 
+### Preview releases
+
+Set `supports_previews` for a provider whose source publishes installable
+preview builds. GitHub-compatible sources use the upstream prerelease flag
+and always exclude drafts. If the archive version comes from release notes,
+set `preview_version_pattern` to capture it for the asset template's
+`$release_name` or `$release_version`. The normalized release keeps its
+original tag, ID, and title for versioned installation and metadata.
+
+Tools > Browse exposes previews through a per-selection opt-in. Preview rows
+create versioned installations. Latest discovery skips previews and continues
+through upstream pages until it finds a stable release or exhausts the feed.
+
+DXVK Nightly and VKD3D-Proton Nightly use separate `preview_only` provider
+definitions. Each checks the five most recent successful upstream GitHub
+Actions pushes on its configured branch and exposes matching, non-expired ZIPs
+by commit SHA. Like Proton-TKG, downloads use run-specific `nightly.link` URLs.
+The archive workflow installs the CI ZIP's flat contents as one versioned
+directory. Selecting the dedicated provider exposes the development builds in
+Browse and interactive CLI installs. Stable Latest and automatic updates keep
+using the stable providers.
+
 ### Release variant sets
 
 Providers whose packaging changes between releases can declare ordered
@@ -208,5 +230,5 @@ dependency policy, unsupported targets and explicit configuration migration.
 
 `TinkerGameReleaseSource` is stateless and uses GitHub source archives, including
 prereleases. Its `ReleaseCatalog` owns caching; update checks bypass the browse
-cache. Ordinary GitHub providers retain their uploaded-asset and stable-release
-policies.
+cache. Ordinary GitHub providers use uploaded assets and can explicitly enable
+preview browsing.

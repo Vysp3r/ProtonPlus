@@ -1,0 +1,45 @@
+[
+  {
+    "id": 10001,
+    "tag_name": "cachyos-11.0-20261201-nightly",
+    "name": "Snapshot 11.0-20261201-nightly",
+    "body": "Version: cachyos-11.0-20261201-base-234-g3ea84ffd\n**Full Changelog**: https://github.com/CachyOS/proton-cachyos/compare/cachyos-11.0-20261201-base...cachyos-11.0-20261201-nightly",
+    "created_at": "2026-12-01T09:40:08Z",
+    "html_url": "https://github.com/CachyOS/proton-cachyos/releases/tag/cachyos-11.0-20261201-nightly",
+    "draft": false,
+    "prerelease": true,
+    "assets": [
+      {
+        "name": "proton-cachyos-11.0-20261201-base-234-g3ea84ffd-arm64.tar.xz",
+        "browser_download_url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261201-nightly/proton-cachyos-11.0-20261201-base-234-g3ea84ffd-arm64.tar.xz",
+        "digest": "sha256:a196ba6a8a188e9f9b742b3b0cd50f87db390bd6520a2d40a424120efc1ec005"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64-llvm.tar.xz",
+        "browser_download_url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261201-nightly/proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64-llvm.tar.xz",
+        "digest": "sha256:b4003609817c93554e0fef0ea92d54440b97d1502f83284f1fc6ab7b5e6eb349"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64.sha512sum",
+        "browser_download_url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261201-nightly/proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64.sha512sum",
+        "size": 192,
+        "digest": "sha256:ad6e78afc94f002746b8eea513f833400c9c5695e98962c6c58e4a9ff7b77d43"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64.tar.xz",
+        "browser_download_url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261201-nightly/proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64.tar.xz",
+        "digest": "sha256:52d2b8641ae02494f37a327e2643f1797fa6cc11c30c15fba9e5c6720eecb1da"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64_v3-llvm.tar.xz",
+        "browser_download_url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261201-nightly/proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64_v3-llvm.tar.xz",
+        "digest": "sha256:d8d190810a0a9201b37de8fbbf1e5967dd6655378d2e0efde62cf2476ce0b226"
+      },
+      {
+        "name": "proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64_v3.tar.xz",
+        "browser_download_url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261201-nightly/proton-cachyos-11.0-20261201-base-234-g3ea84ffd-x86_64_v3.tar.xz",
+        "digest": "sha256:c1e22647fe6dd516caa8ed75a85e77ff1b4e56aa3deb0a3f8f15c4fb0aa821b0"
+      }
+    ]
+  }
+]

@@ -22,7 +22,8 @@ namespace ProtonPlus.Utils {
 
         // Miscellaneous.
 
-        public async static string? extract (string install_location, string tool_name, string extension, Cancellable cancellable) {
+        public async static string? extract (string install_location, string tool_name, string extension,
+            Cancellable cancellable, bool flat_archive = false) {
             SourceFunc callback = extract.callback;
 
             string output = "";
@@ -36,6 +37,15 @@ namespace ProtonPlus.Utils {
                     warning ("Could not resolve extraction directory: %s", install_location);
                     Idle.add ((owned) callback, Priority.DEFAULT);
                     return;
+                }
+
+                var payload_path = (!) extraction_location;
+                if (flat_archive) {
+                    payload_path = Path.build_filename (payload_path, "payload");
+                    if (DirUtils.create (payload_path, 0755) != 0) {
+                        Idle.add ((owned) callback, Priority.DEFAULT);
+                        return;
+                    }
                 }
 
                 var archive = new Archive.Read ();
@@ -99,7 +109,7 @@ namespace ProtonPlus.Utils {
                         first_run = false;
                     }
 
-                    entry.set_pathname (Path.build_filename ((!) extraction_location, entry_path));
+                    entry.set_pathname (Path.build_filename (payload_path, entry_path));
                     r = ext.write_header (entry);
 
                     if (r < Archive.Result.OK) {
@@ -129,7 +139,7 @@ namespace ProtonPlus.Utils {
                 archive.close ();
 
                 if (source_path != "")
-                    output = Path.build_filename (install_location, source_path);
+                    output = flat_archive ? payload_path : Path.build_filename (install_location, source_path);
 
                 if (cancellable.is_cancelled ()) {
                     // The owning async operation removes its whole private

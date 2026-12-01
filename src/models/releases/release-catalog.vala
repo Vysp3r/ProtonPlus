@@ -20,6 +20,17 @@ namespace ProtonPlus.Models {
 
         public signal void releases_changed ();
 
+        public Release? latest_stable_release () {
+            return first_stable_release (releases);
+        }
+
+        private static Release? first_stable_release (Gee.Iterable<Release> candidates) {
+            foreach (var release in candidates)
+                if (!release.is_preview)
+                    return release;
+            return null;
+        }
+
         public ReleaseCatalog (
             string tool_id,
             string tool_title,
@@ -39,10 +50,7 @@ namespace ProtonPlus.Models {
             owned get {
                 if (_last_version != null && _last_version.length > 0)
                     return _last_version;
-                if (releases.size == 0)
-                    return "";
-
-                Release? last_release = releases.get (0);
+                var last_release = latest_stable_release ();
                 if (last_release == null || last_release.title == null || last_release.title == "")
                     return "";
 
@@ -105,19 +113,19 @@ namespace ProtonPlus.Models {
 
             yield begin_browse_request ();
             try {
-                if (!force_refresh && cache_is_fresh (last_updated))
+                if (!force_refresh && browse_snapshot_is_fresh ())
                     return ReleaseCatalogResult.success (releases);
 
                 if (!force_refresh && releases.size == 0 && cache != null) {
                     var snapshot = yield cache.load ();
                     if (snapshot != null && cached_releases_match_definition (snapshot.releases)) {
                         apply_snapshot (snapshot);
-                        if (cache_is_fresh (snapshot.last_updated))
+                        if (browse_snapshot_is_fresh ())
                             return ReleaseCatalogResult.success (releases);
                     }
                 }
 
-                var page_result = yield fetch_page (1);
+                var page_result = yield fetch_initial_browse_pages ();
                 if (!page_result.succeeded)
                     return ReleaseCatalogResult.failure (page_result.code, releases);
                 var release_page = page_result.require_page ();
@@ -138,6 +146,28 @@ namespace ProtonPlus.Models {
             } finally {
                 loading = false;
             }
+        }
+
+        private async Tools.ReleasePageResult fetch_initial_browse_pages () {
+            var result = yield fetch_page (1);
+            if (!result.succeeded || definition == null || !definition.supports_previews || definition.preview_only)
+                return result;
+
+            // Include the first stable release so Browse can show Latest even
+            // when the upstream starts with one or more pages of previews.
+            var first_page = result.require_page ();
+            var combined = first_page.releases;
+            var cursor = first_page;
+            while (cursor.has_more && first_stable_release (cursor.releases) == null) {
+                result = yield fetch_page (cursor.next_page);
+                if (!result.succeeded)
+                    return result;
+                cursor = result.require_page ();
+                combined.add_all (cursor.releases);
+            }
+            return Tools.ReleasePageResult.success (new Tools.ReleasePage (
+                combined, cursor.next_page, cursor.has_more
+            ));
         }
 
         public async ReleaseCatalogResult refresh () {
@@ -189,6 +219,8 @@ namespace ProtonPlus.Models {
         // This discovery path intentionally begins at upstream page one and
         // never publishes a page or alters cached browse state.
         public async ReleaseLookupResult fetch_latest_eligible_release () {
+            if (definition?.preview_only == true)
+                return ReleaseLookupResult.empty ();
             if (static_release != null)
                 return ReleaseLookupResult.found (static_release);
 
@@ -198,8 +230,9 @@ namespace ProtonPlus.Models {
                 if (!page_result.succeeded)
                     return ReleaseLookupResult.failure (page_result.code);
                 var release_page = page_result.require_page ();
-                if (release_page.releases.size > 0)
-                    return ReleaseLookupResult.found (release_page.releases.get (0));
+                var stable = first_stable_release (release_page.releases);
+                if (stable != null)
+                    return ReleaseLookupResult.found (stable);
                 if (!release_page.has_more)
                     return ReleaseLookupResult.empty ();
                 requested_page = release_page.next_page;
@@ -225,8 +258,10 @@ namespace ProtonPlus.Models {
             return age >= 0 && age < CACHE_TTL;
         }
 
-        private bool cache_is_fresh (string timestamp) {
-            return cache_timestamp_is_fresh (timestamp, new DateTime.now_local ());
+        private bool browse_snapshot_is_fresh () {
+            return cache_timestamp_is_fresh (last_updated, new DateTime.now_local ()) &&
+                (definition == null || !definition.supports_previews || definition.preview_only ||
+                 !has_more || latest_stable_release () != null);
         }
 
         private async Tools.ReleasePageResult fetch_page (int requested_page) {
@@ -279,8 +314,17 @@ namespace ProtonPlus.Models {
                 ))
                     return false;
 
+                if ((cached_release.is_preview && !definition.supports_previews) ||
+                    (!cached_release.is_preview && definition.preview_only))
+                    return false;
+                var asset_release_name = ProtonPlus.Providers.Sources.CatalogReleaseBuilder.asset_release_name (
+                    definition, cached_release.title, cached_release.description, cached_release.is_preview
+                );
+                if (asset_release_name == null)
+                    return false;
+
                 if (definition.has_release_variant_sets) {
-                    if (!cached_release_matches_variant_set (cached_release))
+                    if (!cached_release_matches_variant_set (cached_release, asset_release_name))
                         return false;
                     continue;
                 }
@@ -308,7 +352,7 @@ namespace ProtonPlus.Models {
                     if (cached_variant.is_default && !definition.single_archive_releases &&
                         !ProtonPlus.Providers.Sources.CatalogReleaseBuilder.default_variant_matches_asset (
                             definition,
-                            cached_release.title,
+                            asset_release_name,
                             cached_release.source_tag,
                             cached_release.asset
                         ))
@@ -331,7 +375,7 @@ namespace ProtonPlus.Models {
             return true;
         }
 
-        private bool cached_release_matches_variant_set (Release release) {
+        private bool cached_release_matches_variant_set (Release release, string asset_release_name) {
             // Matched immutable assets are sufficient to replay composition.
             // Old collapsed caches lack the new names/formats/complete set and
             // are refreshed instead of guessing archives they did not retain.
@@ -344,7 +388,7 @@ namespace ProtonPlus.Models {
                     assets.add (variant.asset);
             }
             var expected = ProtonPlus.Providers.Sources.CatalogReleaseBuilder.create_variants (
-                (!) definition, release.title,
+                (!) definition, asset_release_name,
                 release.source_tag != "" ? release.source_tag : release.title, assets
             );
             if (expected.size != release.variants.size)

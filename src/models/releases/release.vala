@@ -18,6 +18,7 @@ namespace ProtonPlus.Models {
         // Upstream values are opaque and must never be inferred from title.
         public string upstream_release_id { get; private set; default = ""; }
         public string source_tag { get; private set; default = ""; }
+        public bool is_preview { get; private set; default = false; }
         // Retained for callers that consume Release metadata.  Asset is the
         // sole in-memory owner, so this value cannot diverge from its asset.
         public int64 download_size { get { return asset.download_size; } }
@@ -38,7 +39,8 @@ namespace ProtonPlus.Models {
             string upstream_release_id = "",
             string source_tag = "",
             Kind kind = Kind.GENERIC,
-            string artifacts_url = ""
+            string artifacts_url = "",
+            bool is_preview = false
         ) {
             this.title = title;
             this.description = description;
@@ -54,6 +56,7 @@ namespace ProtonPlus.Models {
             this.source_tag = source_tag;
             this.kind = kind;
             this.artifacts_url = artifacts_url;
+            this.is_preview = is_preview;
             this.variants = new Gee.LinkedList<Variant> ();
         }
 
@@ -67,6 +70,8 @@ namespace ProtonPlus.Models {
             obj.set_string_member ("page_url", page_url);
             obj.set_string_member ("upstream_release_id", upstream_release_id);
             obj.set_string_member ("source_tag", source_tag);
+            if (is_preview)
+                obj.set_boolean_member ("preview", true);
             obj.set_int_member ("download_size", download_size);
             if (artifacts_url != "")
                 obj.set_string_member ("artifacts_url", artifacts_url);
@@ -125,7 +130,8 @@ namespace ProtonPlus.Models {
                 upstream_release_id,
                 source_tag,
                 kind_from_string (kind_string),
-                obj.get_string_member_with_default ("artifacts_url", "")
+                obj.get_string_member_with_default ("artifacts_url", ""),
+                obj.get_boolean_member_with_default ("preview", false)
             );
 
             var variants_array = obj.get_array_member ("variants");
