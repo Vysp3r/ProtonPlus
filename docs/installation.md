@@ -38,12 +38,23 @@ include the ProtonPlus version, the package target, and the architecture
 | AppImage | `anylinux` | `chmod +x ./FILE.AppImage`, then `./FILE.AppImage` |
 
 Releases with native packages also provide AppImage `.zsync` update metadata,
-a source archive, and `SHA256SUMS`. To verify downloads, put the checksum file
-in the same directory and run:
+a source archive, and `SHA256SUMS`. For signed releases, download
+`SHA256SUMS` and `SHA256SUMS.sigstore.json` alongside the files you want to
+verify. Install [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/)
+and set `tag` to the exact release tag you intended to download.
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
+tag=v0.6.10
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "https://github.com/Vysp3r/ProtonPlus/.github/workflows/release.yml@refs/tags/$tag" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  SHA256SUMS &&
+sha256sum --check --strict --ignore-missing SHA256SUMS
 ```
+
+Check that every file you intend to use is listed as `OK`. For older releases
+that predate the signature bundle, the checksum command only checks whether
+your files match the downloaded manifest.
 
 ## Community packages
 

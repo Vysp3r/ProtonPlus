@@ -70,6 +70,14 @@ For a prepared Arch environment, build directly with
 
 ## Prepare a release
 
+After merging the draft workflow and before pushing its first release tag, enable
+[release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes)
+in the GitHub repository settings. Use a
+[tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+for `v[0-9]*` to restrict creation to release maintainers. Use a second ruleset
+with the same pattern and no bypass actors to prevent updates and deletions.
+Create release tags from reviewed commits.
+
 1. Inspect the working tree. Run `./tests/check.sh`, exercise the relevant
    [manual checks](testing.md#manual-validation), and review CI for both
    architectures. Test the local Flatpak when packaging inputs changed.
@@ -91,10 +99,17 @@ For a prepared Arch environment, build directly with
 5. Commit the release changes and push the matching `vVERSION` tag. Review
    [Release tag validation](../.github/workflows/release-tag.yml), which checks
    the tag against Meson, AppStream, and the tagged Flatpak source.
-6. Publish the GitHub release for that tag. [Release](../.github/workflows/release.yml)
-   builds and verifies the source archive, native packages, and AppImages,
-   then attaches them with `SHA256SUMS`. A manual Release run builds artifacts
-   for the selected branch or tag.
+6. Wait for [Release](../.github/workflows/release.yml) to finish. The tag push
+   builds and verifies the source archive, native packages, and AppImages.
+   The final job signs `SHA256SUMS` with Sigstore, verifies the signature and
+   checksums, and attaches the files and signature bundle to a draft release.
+   A manual Release run builds artifacts for the selected branch or tag.
+7. Review the draft notes and confirm that all assets are present, including
+   `SHA256SUMS` and `SHA256SUMS.sigstore.json`, then publish the draft. Confirm
+   that GitHub marks it as immutable. If an upload fails and leaves an
+   incomplete draft, save any edited notes, delete the draft while retaining
+   the tag, then rerun the failed job. The workflow stops when it finds an
+   existing release for the tag.
 
 The tagged Flatpak manifest needs the published source tag. Use the local
 manifest for a checkout before that tag is available.
@@ -108,7 +123,9 @@ manifest for a checkout before that tag is available.
 - AppImage jobs check update metadata and run `protonplus version` in a clean
   container.
 - Downstream recipes can use `ProtonPlus-VERSION-source.tar.gz` from the
-  release and its digest from `SHA256SUMS`. The archive extracts into
+  release and pin its digest after
+  [verifying the signed manifest](installation.md#github-release-packages).
+  The archive extracts into
   `ProtonPlus-VERSION/`. The Arch recipe accepts `PROTONPLUS_VERSION` and
   `PROTONPLUS_SOURCE_SHA256` when run with `makepkg`.
 
