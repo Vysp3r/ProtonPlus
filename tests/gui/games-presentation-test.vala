@@ -487,6 +487,9 @@ void check_optiscaler_management (string root) throws Error {
             ((Gtk.Button) widget).label == "Open OptiScaler _Folder") != null);
         assert (find_widget (dialog, widget => widget is Gtk.LinkButton &&
             ((Gtk.LinkButton) widget).uri.has_suffix ("Known-Issues#initial-checks")) != null);
+        assert (find_widget (dialog, widget => widget is Gtk.Button &&
+            ((Gtk.Button) widget).label == "Check for _Updates") != null);
+        assert (!dialog.has_response ("update"));
         if (native) {
             click_optiscaler_response (dialog, "Remove…");
             wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&

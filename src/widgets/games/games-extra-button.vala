@@ -175,6 +175,8 @@ namespace ProtonPlus.Widgets.Games {
                 return _("Manage _OptiScaler…");
             case Services.OptiScalerInstallStatus.RECOVERY_REQUIRED:
                 return _("Recover _OptiScaler Installation…");
+            case Services.OptiScalerInstallStatus.UPDATE_RECOVERY_REQUIRED:
+                return _("Recover _OptiScaler Update…");
             default:
                 return can_install ? _("Install _OptiScaler…") : null;
             }
@@ -196,7 +198,9 @@ namespace ProtonPlus.Widgets.Games {
                 var restart = window?.restart_orchestrator;
                 var status = optiscaler_status (game);
                 var removing = status != Services.OptiScalerInstallStatus.NOT_INSTALLED;
+                var recovering_update = status == Services.OptiScalerInstallStatus.UPDATE_RECOVERY_REQUIRED;
                 Services.OptiScalerInstallation? installation = null;
+                Services.OptiScalerRelease? update = null;
                 if (status == Services.OptiScalerInstallStatus.INSTALLED ||
                     status == Services.OptiScalerInstallStatus.MANAGE_EXISTING) {
                     installation = yield service.read_installation ();
@@ -205,8 +209,9 @@ namespace ProtonPlus.Widgets.Games {
                     var runtime = steam == null ? _("Wine runner selected")
                         : Services.SteamOptiScaler.supports_install (steam) ? _("Proton selected")
                         : _("Inactive (Proton required)");
-                    if (!(yield show_optiscaler_installation ((!) item, (!) root, installation, runtime))
-                        || !still_selected ((!) item, (!) root))
+                    var action = yield show_optiscaler_installation ((!) item, (!) root, installation, runtime,
+                        status == Services.OptiScalerInstallStatus.INSTALLED, out update);
+                    if ((action != "remove" && update == null) || !still_selected ((!) item, (!) root))
                         return;
                 }
                 string? executable = null;
@@ -216,6 +221,13 @@ namespace ProtonPlus.Widgets.Games {
                 var body = _("ProtonPlus keeps files that have been modified, including your settings.");
                 if (removing && steam != null && !Services.SteamOptiScaler.supports_install (steam))
                     body = _("OptiScaler is inactive. A Proton runtime is required to load it.") + "\n\n" + body;
+                if (recovering_update) {
+                    heading = _("Recover the OptiScaler update?");
+                    body = _("ProtonPlus will recover the interrupted update.");
+                } else if (update != null) {
+                    heading = _("Update OptiScaler to %s?").printf (update.tag);
+                    body = _("ProtonPlus will keep your OptiScaler settings and DLL override.");
+                }
                 if (!removing) {
                     var filter = new Gtk.FileFilter () { name = _("Windows executables") };
                     filter.add_suffix ("exe");
@@ -297,6 +309,16 @@ namespace ProtonPlus.Widgets.Games {
                 }
                 var apply = removing ? _("Remove") : _("Install");
                 var close_and_apply = removing ? _("Close Steam and Remove") : _("Close Steam and Install");
+                var progress_heading = removing ? _("Removing OptiScaler…") : _("Installing OptiScaler…");
+                if (recovering_update) {
+                    apply = _("Recover");
+                    close_and_apply = _("Close Steam and Recover");
+                    progress_heading = _("Recovering OptiScaler…");
+                } else if (update != null) {
+                    apply = _("Update");
+                    close_and_apply = _("Close Steam and Update");
+                    progress_heading = _("Updating OptiScaler…");
+                }
                 var accepted = yield confirm_optiscaler (confirm, (!) root, close_steam ? close_and_apply : apply);
                 if (!accepted || !still_selected ((!) item, (!) root))
                     return;
@@ -313,11 +335,11 @@ namespace ProtonPlus.Widgets.Games {
                     close_steam = true;
                 }
                 var cancellable = new Cancellable ();
-                var progress = new Adw.AlertDialog (removing ? _("Removing OptiScaler…") : _("Installing OptiScaler…"), null);
+                var progress = new Adw.AlertDialog (progress_heading, null);
                 var spinner = new Gtk.Spinner ();
                 spinner.start ();
                 progress.set_extra_child (spinner);
-                if (!removing || close_steam) {
+                if (!removing || close_steam || update != null) {
                     progress.add_response ("cancel", _("Cancel"));
                     progress.set_close_response ("cancel");
                     progress.response.connect (() => cancellable.cancel ());
@@ -335,12 +357,14 @@ namespace ProtonPlus.Widgets.Games {
                         if (!still_selected ((!) item, (!) root))
                             return;
                         cancellable.set_error_if_cancelled ();
-                        progress.heading = removing ? _("Removing OptiScaler…") : _("Installing OptiScaler…");
-                        if (removing) {
+                        progress.heading = progress_heading;
+                        if (update != null) {
+                            yield service.update ((!) installation, update, cancellable);
+                        } else if (removing) {
                             if (close_steam)
                                 progress.set_response_enabled ("cancel", false);
                             progress.set_can_close (false);
-                            yield service.remove (installation?.receipt_snapshot);
+                            yield service.remove (installation?.receipt_snapshot, recovering_update);
                         } else {
                             yield service.install ((!) executable, dll, (!) settings, cancellable);
                         }
@@ -353,7 +377,14 @@ namespace ProtonPlus.Widgets.Games {
                         present_steam_close_failure ((!) root, shutdown.reason);
                     return;
                 }
-                var done = new Adw.AlertDialog (removing ? _("OptiScaler removed") : _("OptiScaler installed"),
+                if (!still_selected ((!) item, (!) root))
+                    return;
+                var done_heading = removing ? _("OptiScaler removed") : _("OptiScaler installed");
+                if (recovering_update)
+                    done_heading = _("OptiScaler update recovered");
+                else if (update != null)
+                    done_heading = _("OptiScaler updated to %s").printf (update.tag);
+                var done = new Adw.AlertDialog (done_heading,
                     removing ? null : _("Launch the game and use Insert to open the OptiScaler overlay."));
                 done.add_response ("close", _("Close"));
                 done.set_close_response ("close");
@@ -369,8 +400,9 @@ namespace ProtonPlus.Widgets.Games {
             }
         }
 
-        async bool show_optiscaler_installation (GameListItem item, Gtk.Window root,
-            Services.OptiScalerInstallation installation, string runtime) {
+        async string show_optiscaler_installation (GameListItem item, Gtk.Window root,
+            Services.OptiScalerInstallation installation, string runtime, bool can_update,
+            out Services.OptiScalerRelease? update) {
             var version = installation.release ?? _("Unknown version");
             var status = _("%s · %s").printf (version, runtime);
             var dialog = new Adw.AlertDialog (_("Manage OptiScaler"), item.game.name + "\n" + status);
@@ -390,16 +422,64 @@ namespace ProtonPlus.Widgets.Games {
             content.append (folder);
             var troubleshooting = new Gtk.LinkButton.with_label (
                 "https://github.com/optiscaler/OptiScaler/wiki/Known-Issues#initial-checks", _("Troubleshooting"));
-            troubleshooting.halign = Gtk.Align.CENTER;
-            content.append (troubleshooting);
+            var links = new Gtk.FlowBox () {
+                halign = Gtk.Align.CENTER,
+                selection_mode = Gtk.SelectionMode.NONE,
+                max_children_per_line = 2
+            };
+            links.append (troubleshooting);
+            content.append (links);
 
+            Services.OptiScalerRelease? candidate = null;
+            var cancellable = new Cancellable ();
+            if (can_update && installation.release != null) {
+                var check = new Gtk.Button.with_mnemonic (_("Check for _Updates"));
+                check.add_css_class ("flat");
+                var result = new Gtk.Label (null) { wrap = true, visible = false };
+                links.append (check);
+                content.append (result);
+                weak Adw.AlertDialog active_dialog = dialog;
+                weak Gtk.Button active_check = check;
+                weak Gtk.Label active_result = result;
+                check.clicked.connect (() => {
+                    active_check.set_sensitive (false);
+                    active_result.set_text (_("Checking for OptiScaler updates…"));
+                    active_result.set_visible (true);
+                    Services.OptiScalerRelease.check.begin ((!) installation.release, cancellable, (obj, res) => {
+                        try {
+                            var latest = Services.OptiScalerRelease.check.end (res);
+                            if (cancellable.is_cancelled () || active_dialog == null || !still_selected (item, root))
+                                return;
+                            candidate = latest;
+                            if (latest == null) {
+                                active_result.set_text (_("OptiScaler is up to date."));
+                                active_check.set_sensitive (true);
+                            } else {
+                                active_result.set_text (_("OptiScaler %s is available.").printf (latest.tag));
+                                active_check.set_visible (false);
+                                active_dialog.add_response ("update", _("Update…"));
+                                active_dialog.set_response_appearance ("update", Adw.ResponseAppearance.SUGGESTED);
+                            }
+                        } catch (Error error) {
+                            if (!cancellable.is_cancelled () && active_dialog != null && still_selected (item, root)) {
+                                active_result.set_text (error.message);
+                                active_check.set_sensitive (true);
+                            }
+                        }
+                    });
+                });
+            }
             dialog.set_extra_child (content);
             dialog.add_response ("close", _("Close"));
             dialog.add_response ("remove", _("Remove…"));
             dialog.set_response_appearance ("remove", Adw.ResponseAppearance.DESTRUCTIVE);
             dialog.set_close_response ("close");
             dialog.set_default_response ("close");
-            return (yield choose_optiscaler_action (dialog, root)) == "remove";
+            dialog.closed.connect (() => cancellable.cancel ());
+            var action = yield choose_optiscaler_action (dialog, root);
+            cancellable.cancel ();
+            update = action == "update" ? candidate : null;
+            return action;
         }
 
         static Adw.ActionRow optiscaler_detail (string title, string subtitle) {
