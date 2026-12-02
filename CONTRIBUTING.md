@@ -51,8 +51,8 @@ The [local manifest](com.vysp3r.ProtonPlus.local.yml) builds your checkout. The
 | Command | Result |
 | --- | --- |
 | `make native` | Build into `build/` with `/usr` as the default install prefix. |
-| `make run` | Build and launch the checkout with its local data and translations. |
-| `make debug` | Build and run under GDB. Requires GDB. |
+| `make run` | Build and launch the checkout in development mode with its local data and translations. |
+| `make debug` | Build and launch in development mode under GDB. Requires GDB. |
 | `make native-debug` | Build into `/tmp/protonplus-build-debug` for an external debugger. |
 | `sudo meson install -C build` | Install an existing native build system-wide. |
 | `make local` | Build and install the checkout as a Flatpak for the current user. |
@@ -61,11 +61,12 @@ The [local manifest](com.vysp3r.ProtonPlus.local.yml) builds your checkout. The
 Use `BUILD_DIR` to override the native build directory. Run `make help` for
 all commands, including packaging, icon generation, and build cleanup.
 
-Run `protonplus --dev` (or `flatpak run com.vysp3r.ProtonPlus --dev`) to
-test Steam and Lutris editor controls for optional software such as
-Gamescope, ScopeBuddy, and MangoHud. The striped header identifies the
-development window. Apply still saves real game settings, so use a disposable
-profile when testing writes.
+Set `RUN_ARGS=` on either native launch target to use normal mode. For direct
+launches, pass `--dev` to `protonplus` or `flatpak run com.vysp3r.ProtonPlus`.
+Development mode lets you test Steam and Lutris editor controls for optional
+software such as Gamescope, ScopeBuddy, and MangoHud. The striped header
+identifies the development window. Apply still saves real game settings, so use
+a disposable profile when testing writes.
 
 After `make native`, launch the checkout directly.
 

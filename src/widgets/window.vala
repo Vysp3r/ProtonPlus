@@ -90,7 +90,7 @@ namespace ProtonPlus.Widgets {
         SimpleAction search_action;
 
         private Services.SteamRestartManager restart_manager;
-        private Services.SteamRestartOrchestrator restart_orchestrator;
+        internal Services.SteamRestartOrchestrator restart_orchestrator { get; private set; }
 
         public Window (Services.SteamRestartManager restart_manager, Services.SteamRestartOrchestrator restart_orchestrator) {
             Object (application: (Adw.Application) GLib.Application.get_default (), title: Config.APP_NAME);

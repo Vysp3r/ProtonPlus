@@ -193,6 +193,50 @@ namespace AppTests.SteamRestartOrchestratorTest {
         orchestrator.restart_target.begin (target, cancellable, (obj, response) => { result = orchestrator.restart_target.end (response); loop.quit (); });
         loop.run (); return (!) result;
     }
+
+    private SteamRestartOperationResult close_target (SteamRestartOrchestrator orchestrator, SteamRestartTarget target) {
+        var loop = new MainLoop ();
+        SteamRestartOperationResult? result = null;
+        orchestrator.close_target.begin (target, null, (source, response) => {
+            result = orchestrator.close_target.end (response);
+            loop.quit ();
+        });
+        loop.run ();
+        return (!) result;
+    }
+
+    private void test_close_without_restart () {
+        var path = state_path ();
+        var target = native_target (path);
+        var session = new SessionFixture ();
+        set_native_running (session, target);
+        var service = new SteamSessionService (session);
+        var manager = new SteamRestartManager (service, new SteamRestartStateStore (path));
+        var control = new ControlFixture (session, target);
+        var orchestrator = new SteamRestartOrchestrator (service, manager, control, 0, 2, 2);
+        var restart_completed = false;
+        orchestrator.operation_completed.connect (() => { restart_completed = true; });
+        assert (manager.pending_count () == 0);
+        var result = close_target (orchestrator, target);
+        assert (result.final_state == SteamRestartOperationState.SUCCEEDED);
+        assert (result.shutdown_request_sent && result.steam_confirmed_stopped && !result.launch_request_sent);
+        assert (control.shutdown_requests == 1 && control.launch_requests == 0 && !restart_completed);
+        assert (orchestrator.state == SteamRestartOperationState.IDLE);
+        result = close_target (orchestrator, target);
+        assert (result.steam_confirmed_stopped && !result.shutdown_request_sent);
+        assert (control.shutdown_requests == 1);
+
+        set_native_running (session, target);
+        session.gaming_mode = true;
+        result = close_target (orchestrator, target);
+        assert (result.reason == SteamRestartFailureReason.STEAMOS_CONFIGURATION_REQUIRES_DESKTOP_MODE);
+        assert (control.shutdown_requests == 1);
+        session.gaming_mode = false;
+        control.stop_on_shutdown = false;
+        result = close_target (orchestrator, target);
+        assert (result.reason == SteamRestartFailureReason.EXIT_TIMEOUT && !result.steam_confirmed_stopped);
+        assert (control.shutdown_requests == 2 && control.launch_requests == 0);
+    }
     private SteamRestartOrchestrator setup_native (out SessionFixture session, out ControlFixture control, out SteamRestartManager manager, out SteamRestartTarget target) {
         var path = state_path (); target = native_target (path); session = new SessionFixture (); set_native_running (session, target);
         var service = new SteamSessionService (session); manager = new SteamRestartManager (service, new SteamRestartStateStore (path));
@@ -663,6 +707,7 @@ namespace AppTests.SteamRestartOrchestratorTest {
     }
 
     public void register_tests () {
+        Test.add_func ("/steam-restart-orchestrator/close-without-restart", test_close_without_restart);
         Test.add_func ("/steam-restart-orchestrator/default-startup-polling-deadline", test_default_startup_polling_deadline);
         Test.add_func ("/steam-restart-orchestrator/default-wait-session-stabilization", test_default_wait_covers_session_stabilization);
         Test.add_func ("/steam-restart-orchestrator/no-pending-rejected", test_no_pending_rejected);

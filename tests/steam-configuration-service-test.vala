@@ -991,7 +991,95 @@ namespace AppTests.SteamConfigurationServiceTest {
         reopened.stop ();
     }
 
+    private void test_optiscaler_configuration_requires_stopped_and_current_options () {
+        var root = temporary_root (); string config; string localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var target = launcher.get_steam_restart_target ();
+        var backend = new SessionFixture ();
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+        var game = new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
+        make_directory (game.installdir);
+        write (Path.build_filename (game.installdir, ".protonplus-optiscaler"), "[install]\nformat=1\nphase=preparing\n");
+        assert (service.change_game_launch_options (game, "PROTON_USE_OPTISCALER=1 %command%", localconfig).result
+            == SteamConfigurationMutationResult.CONFLICT);
+        assert (read (localconfig) == LOCALCONFIG);
+        var desired = "WINEDLLOVERRIDES=dxgi=n,b %command% --flag";
+        set_running (backend, target);
+        try {
+            service.stopped_game_launch_options (target, localconfig, 42, "", desired);
+            assert_not_reached ();
+        } catch (Error error) {
+            assert (error is IOError.BUSY);
+        }
+        assert (read (localconfig) == LOCALCONFIG);
+        assert (manager.get_pending_changes ().size == 0);
+        backend.native_query = new NativeProcessQuery (true);
+        try {
+            service.stopped_game_launch_options (target, localconfig, 42, "", desired);
+            assert (service.stopped_game_launch_options (target, localconfig, 42) == desired);
+            try {
+                service.stopped_game_launch_options (target, localconfig, 42, "", "stale");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.BUSY);
+            }
+            service.stopped_game_launch_options (target, localconfig, 42, desired, "");
+            assert (read (localconfig) == LOCALCONFIG);
+        } catch (Error error) {
+            Test.message (error.message);
+            assert_not_reached ();
+        }
+    }
+
+    private void test_optiscaler_shortcut_settings () {
+        var root = temporary_root ();
+        string config, localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var user = Path.build_filename (root, "userdata", "1");
+        var shortcut_path = Path.build_filename (user, "config", "shortcuts.vdf");
+        var executable = "/fixture/launch.sh";
+        append_shortcut (shortcut_path, 9, "--old", executable);
+        append_shortcut (shortcut_path, 10, "--keep", "/fixture/other.sh");
+        var target = steam (root).get_steam_restart_target ();
+        var backend = new SessionFixture ();
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+        var desired = "WINEDLLOVERRIDES=\"dxgi=n,b\" %command% --old";
+        set_running (backend, target);
+        try {
+            service.stopped_shortcut_launch_options (target, user, 9, executable, "", "--old", desired);
+            assert_not_reached ();
+        } catch (Error error) {
+            assert (error is IOError.BUSY);
+        }
+        assert (manager.pending_count () == 0);
+        backend.native_query = new NativeProcessQuery (true);
+        try {
+            try {
+                service.stopped_shortcut_launch_options (target, user, 9, "/fixture/changed.sh", "", "--old", desired);
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.WRONG_ETAG);
+            }
+            service.stopped_shortcut_launch_options (target, user, 9, executable, "", "--old", desired);
+            assert (service.stopped_shortcut_launch_options (target, user, 9, executable, "") == desired);
+            var shortcuts = ProtonPlus.Utils.VDF.Shortcuts.load (shortcut_path);
+            assert (shortcuts.get_launch_options (10) == "--keep");
+            assert (shortcuts.get_shortcut_by_appid (9).Exe == executable);
+            service.stopped_shortcut_launch_options (target, user, 9, executable, "", desired, "--old");
+            assert (service.stopped_shortcut_launch_options (target, user, 9, executable, "") == "--old");
+            assert (read (localconfig) == LOCALCONFIG);
+        } catch (Error error) {
+            Test.message (error.message);
+            assert_not_reached ();
+        }
+    }
+
     public void register_tests () {
+        Test.add_func ("/steam-configuration/optiscaler-shortcut-settings", test_optiscaler_shortcut_settings);
+        Test.add_func ("/steam-configuration/optiscaler-requires-stopped-and-current", test_optiscaler_configuration_requires_stopped_and_current_options);
         Test.add_func ("/steam-configuration/shared-lifecycle-preserves-pending-edits", test_shared_lifecycle_preserves_pending_edits);
         Test.add_func ("/steam-configuration/tinkergame-reassignment-preserves-launch-options", test_tinkergame_reassignment_preserves_launch_options);
         Test.add_func ("/steam-configuration/stopped-edit-replaces-pending", test_stopped_edit_replaces_pending_configuration);

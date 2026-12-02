@@ -5,6 +5,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 BUILD_DIR ?= build
+RUN_ARGS ?= --dev
 TARGET ?=
 export BUILD_DIR TARGET
 
@@ -15,8 +16,9 @@ export BUILD_DIR TARGET
 help:
 	@printf '%s\n' \
 		'make native                Build the native application.' \
-		'make run                   Build and run the checkout.' \
-		'make debug                 Build and run the checkout under GDB.' \
+		'make run                   Build and run the checkout in development mode.' \
+		'make debug                 Build and run the checkout in development mode under GDB.' \
+		'make run RUN_ARGS=         Run the checkout in normal mode.' \
 		'make native-debug          Build /tmp/protonplus-build-debug for an external debugger.' \
 		'make native-deps           Check native build dependencies.' \
 		'make local | flathub       Build and install a Flatpak from the selected manifest.' \
@@ -61,7 +63,7 @@ run debug: native
 	@$(resolve-build-dir)
 	export LOCALE_DIR="$$build_dir/po"
 	export XDG_DATA_DIRS="$$build_dir/data:$${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-	$(if $(filter debug,$@),gdb -batch -ex run -ex bt )"$$build_dir/src/protonplus"
+	$(if $(filter debug,$@),gdb -batch -ex run -ex bt --args )"$$build_dir/src/protonplus" $(RUN_ARGS)
 
 native-debug:
 	@build_dir=/tmp/protonplus-build-debug

@@ -117,6 +117,8 @@ namespace ProtonPlus.Models.Games {
         public bool awacy_lookup_complete { get; set; default = false; }
         public string launch_options { get; set; }
         public bool is_non_steam { get; set; }
+        internal string shortcut_executable { get; private set; default = ""; }
+        internal string shortcut_start_directory { get; private set; default = ""; }
 
         private bool? _is_native = null;
         public override bool is_native {
@@ -153,13 +155,16 @@ namespace ProtonPlus.Models.Games {
             this.launcher = launcher;
         }
 
-        public Steam.non_steam (uint appid, string name, string launch_options, string compatibility_tool, Launchers.Steam launcher) {
+        public Steam.non_steam (uint appid, string name, string launch_options, string compatibility_tool,
+            Launchers.Steam launcher, string executable = "", string start_directory = "") {
             base (name, "", "%s/steamapps/compatdata/%u".printf (launcher.directory, appid), appid, launcher);
 
             this.appid = appid;
             this.launch_options = launch_options;
             this.compatibility_tool = compatibility_tool;
             this.is_non_steam = true;
+            this.shortcut_executable = executable;
+            this.shortcut_start_directory = start_directory;
         }
 
         private bool detect_native () {

@@ -438,6 +438,180 @@ class GamesSteamSession : Object, Services.SteamSessionBackend {
     public bool is_steamos_gaming_mode () { return false; }
 }
 
+class OptiScalerActionsFixture : ExtraButton {
+    public bool update_available;
+    public bool lookup_failed;
+
+    public OptiScalerActionsFixture (GameActionTarget target) {
+        base (target);
+    }
+
+    protected override async Services.OptiScalerRelease? lookup_optiscaler_update (string installed,
+        Cancellable cancellable) throws Error {
+        Idle.add (lookup_optiscaler_update.callback);
+        yield;
+        cancellable.set_error_if_cancelled ();
+        if (lookup_failed)
+            throw new IOError.FAILED ("Fixture release check failed");
+        if (!update_available)
+            return null;
+        return Services.OptiScalerRelease.parse ("""{
+            "tag_name":"v10.0.0","draft":false,"prerelease":false,"assets":[{
+                "name":"OptiScaler_v10.0.0.7z",
+                "browser_download_url":"https://github.com/optiscaler/OptiScaler/releases/download/v10.0.0/OptiScaler_v10.0.0.7z",
+                "digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "size":1024
+            }]
+        }""", installed);
+    }
+}
+
+void check_optiscaler_management (string root) throws Error {
+    var fixture = Path.build_filename (root, "optiscaler");
+    var launcher = new Models.Launchers.Steam (Models.Launcher.InstallationTypes.SYSTEM);
+    launcher.directory = fixture;
+    var steam_id = "76561197960265729";
+    launcher.profile = new Models.SteamProfile (launcher, "Fixture", steam_id, fixture);
+    var game = new Models.Games.Steam (42, "Fixture Game", "Fixture", 0, fixture, launcher);
+    var directory = Path.build_filename (game.installdir, "Binaries", "Win64");
+    var dll_path = Path.build_filename (directory, "dxgi.dll");
+    var receipt_path = Path.build_filename (game.installdir, ".protonplus-optiscaler");
+    assert (DirUtils.create_with_parents (directory, 0700) == 0);
+    FileUtils.set_contents (dll_path, "fixture");
+    FileUtils.set_contents (receipt_path,
+        "[install]\nformat=1\nowner=%s:42\nphase=installed\nrelease=v0.9.5\ndirectory=Binaries/Win64\ndll=dxgi\n".printf (steam_id));
+
+    var sessions = new Services.SteamSessionService (new GamesSteamSession () { root = fixture });
+    var restarts = new Services.SteamRestartManager (sessions,
+        new Services.SteamRestartStateStore (Path.build_filename (fixture, "restart.ini")));
+    Services.SteamConfigurationService.configure (new Services.SteamConfigurationService (sessions, restarts));
+
+    var target = new GameActionTarget ();
+    var item = new GameListItem (game);
+    var actions = new OptiScalerActionsFixture (target);
+    target.bind (item);
+    actions.bind (item);
+    var window = new Adw.Window () {
+        default_width = 620,
+        default_height = 520,
+        content = new Adw.Clamp () { maximum_size = 40, child = actions.button }
+    };
+    window.present ();
+    foreach (var native in new bool[] { false, true }) {
+        game.is_native = native;
+        assert (actions.button.activate_action ("game.optiscaler", null));
+        wait_for_layout (() => window.visible_dialog != null);
+        var dialog = window.visible_dialog as Adw.AlertDialog;
+        assert (dialog != null && dialog.heading == "Manage OptiScaler");
+        wait_for_layout (() => dialog.get_mapped () && dialog.get_width () > 0);
+        assert (dialog.get_mapped () && dialog.get_width () > 0);
+        var runtime = native ? "Inactive. A Proton runtime is required to load OptiScaler." : "Proton selected";
+        assert (dialog.body == "Fixture Game\nInstalled version v0.9.5\n" + runtime);
+        var details = find_widget (dialog, widget => widget is Adw.ExpanderRow &&
+            ((Adw.ExpanderRow) widget).title == "Installation Details") as Adw.ExpanderRow;
+        assert (details != null && !details.expanded);
+        var path = find_widget (details, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).subtitle == dll_path) as Adw.ActionRow;
+        assert (path != null && path.subtitle_selectable && !path.get_mapped ());
+        details.expanded = true;
+        wait_for_layout (() => path.get_mapped ());
+        assert (path.get_mapped ());
+        assert (find_widget (details, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).subtitle == "dxgi=n,b") != null);
+        assert (find_widget (path, widget => widget is Gtk.Button &&
+            widget.get_tooltip_text () == "Open DLL Folder") != null);
+        details.expanded = false;
+        assert (dialog.get_response_appearance ("remove") == Adw.ResponseAppearance.DEFAULT);
+        var help = find_widget (dialog, widget => widget is Gtk.LinkButton &&
+            ((Gtk.LinkButton) widget).uri.has_suffix ("Known-Issues#initial-checks"));
+        assert (help != null);
+        var updates = find_widget (dialog, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).title == "Updates") as Adw.ActionRow;
+        assert (updates != null);
+        var check = updates.activatable_widget as Gtk.Button;
+        assert (check != null && check.sensitive);
+        assert (check.label == "_Check for Updates" && check.has_css_class ("suggested-action"));
+        if (native) {
+            actions.update_available = false;
+            check.clicked ();
+            wait_for_layout (() => updates.subtitle == "Up to date");
+            assert (updates.subtitle == "Up to date" && check.sensitive && check.label == "_Check for Updates");
+            details.expanded = true;
+            click_optiscaler_response (dialog, "Remove…");
+            wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&
+                ((Adw.AlertDialog) window.visible_dialog).heading == "Remove OptiScaler?");
+            var confirm = window.visible_dialog as Adw.AlertDialog;
+            assert (confirm != null && confirm.heading == "Remove OptiScaler?");
+            assert (confirm.prefer_wide_layout);
+            assert (confirm.body.contains ("OptiScaler is inactive"));
+            assert (confirm.get_response_appearance ("apply") == Adw.ResponseAppearance.DESTRUCTIVE);
+            click_optiscaler_response (confirm, "Cancel");
+        } else {
+            actions.lookup_failed = true;
+            check.clicked ();
+            assert (!check.sensitive && updates.subtitle == "Checking…");
+            wait_for_layout (() => updates.subtitle == "Fixture release check failed");
+            assert (updates.subtitle == "Fixture release check failed" && check.sensitive &&
+                check.label == "_Check for Updates");
+            actions.lookup_failed = false;
+            actions.update_available = true;
+            check.clicked ();
+            wait_for_layout (() => check.label == "_Update…");
+            assert (updates.subtitle == "Version v10.0.0 available" && check.sensitive);
+            settle (40);
+            var close = find_widget (dialog, widget => widget is Gtk.Button &&
+                ((Gtk.Button) widget).label == "Close");
+            Graphene.Rect help_bounds;
+            Graphene.Rect close_bounds;
+            assert (close != null);
+            assert (help.compute_bounds (dialog, out help_bounds));
+            assert (close.compute_bounds (dialog, out close_bounds));
+            assert (help_bounds.origin.y + help_bounds.size.height < close_bounds.origin.y);
+            click_optiscaler_response (dialog, "_Update…");
+            wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&
+                ((Adw.AlertDialog) window.visible_dialog).heading == "Update OptiScaler to v10.0.0?");
+            var confirm = window.visible_dialog as Adw.AlertDialog;
+            assert (confirm != null && confirm.heading == "Update OptiScaler to v10.0.0?");
+            assert (confirm.prefer_wide_layout);
+            assert (confirm.get_response_appearance ("apply") == Adw.ResponseAppearance.DEFAULT);
+            click_optiscaler_response (confirm, "Cancel");
+        }
+        wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&
+            ((Adw.AlertDialog) window.visible_dialog).heading == "Manage OptiScaler");
+        var restored = window.visible_dialog as Adw.AlertDialog;
+        assert (restored != null && restored.heading == "Manage OptiScaler");
+        var restored_details = find_widget (restored, widget => widget is Adw.ExpanderRow &&
+            ((Adw.ExpanderRow) widget).title == "Installation Details") as Adw.ExpanderRow;
+        assert (restored_details != null && restored_details.expanded == native);
+        var restored_updates = find_widget (restored, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).title == "Updates") as Adw.ActionRow;
+        assert (restored_updates != null);
+        assert (restored_updates.subtitle == (native ? "Up to date" : "Version v10.0.0 available"));
+        var restored_check = restored_updates.activatable_widget as Gtk.Button;
+        assert (restored_check != null && restored_check.label == (native ? "_Check for Updates" : "_Update…"));
+        click_optiscaler_response (restored, "Close");
+        wait_for_layout (() => window.visible_dialog == null);
+        assert (window.visible_dialog == null);
+    }
+    assert (FileUtils.test (dll_path, FileTest.IS_REGULAR));
+    assert (FileUtils.test (receipt_path, FileTest.IS_REGULAR));
+    window.destroy ();
+    Services.SteamConfigurationService.reset_configuration ();
+    var cleanup = new MainLoop ();
+    Utils.Filesystem.delete_directory.begin (fixture, (object, result) => {
+        assert (Utils.Filesystem.delete_directory.end (result));
+        cleanup.quit ();
+    });
+    cleanup.run ();
+}
+
+void click_optiscaler_response (Adw.AlertDialog dialog, string label) {
+    var button = find_widget (dialog, widget => widget is Gtk.Button &&
+        ((Gtk.Button) widget).label == label) as Gtk.Button;
+    assert (button != null);
+    button.clicked ();
+}
+
 Gtk.Button steam_editor_button (ProtonPlus.Widgets.Games.Box page, string text) {
     var button = find_widget (page, widget => widget is Gtk.Button && widget.get_mapped () &&
         (((Gtk.Button) widget).label == text || widget.get_tooltip_text () == text)) as Gtk.Button;
@@ -1858,9 +2032,12 @@ int main (string[] args) {
     } catch (Error e) {
         error ("%s", e.message);
     }
-    if ("--lutris" in args) {
+    if ("--lutris" in args || "--optiscaler" in args) {
         try {
-            check_lutris_library_states (root);
+            if ("--optiscaler" in args)
+                check_optiscaler_management (root);
+            else
+                check_lutris_library_states (root);
         } catch (Error error) {
             GLib.error ("%s", error.message);
         }
@@ -1871,6 +2048,7 @@ int main (string[] args) {
     check_pending_focus_cleanup (root);
     check_selection_scope_and_scoped_retry (root);
     try {
+        check_optiscaler_management (root);
         check_steam_compatibility_editor (root);
         check_launch_option_runtime_switch (root);
         check_proton_autogen_game_edit (root);

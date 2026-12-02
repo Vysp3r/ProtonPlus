@@ -1177,7 +1177,104 @@ def get_wine_path_for_version(version):
         }
     }
 
+    private async void optiscaler_settings () throws Error {
+        foreach (var flatpak in new bool[] { false, true }) {
+            var fixture = new Fixture (flatpak);
+            try {
+                fixture.add (7, "Game", "wine", "one");
+                var defaults = Path.build_filename (fixture.data, "runners", "wine.yml");
+                assert (DirUtils.create_with_parents (Path.get_dirname (defaults), 0700) == 0);
+                FileUtils.set_contents (defaults, "wine: {overrides: {d3d11: 'b,n'}}\n");
+                var original = "# Keep this comment\nwine: {version: wine-test}\nsystem: {env: {KEEP: value}}\n";
+                FileUtils.set_contents (fixture.profile, original);
+                var installation = flatpak ? Launcher.InstallationTypes.FLATPAK : Launcher.InstallationTypes.SYSTEM;
+                var launcher = new Launchers.Lutris (installation, fixture.service);
+                assert (load (launcher));
+                var game = (Games.Lutris) launcher.games.nth_data (0);
+                var service = game.optiscaler_service ();
+                var settings = yield service.prepare_settings ("dxgi");
+                assert (settings.before == "" && settings.after == "{\"d3d11\":\"b,n\",\"dxgi\":\"n,b\"}");
+                fixture.backend.flatpak_closed = !flatpak;
+                fixture.backend.native_closed = flatpak;
+                assert (!(yield fixture.service.is_launcher_closed ()));
+                fixture.backend.flatpak_closed = flatpak;
+                fixture.backend.native_closed = !flatpak;
+                assert (yield fixture.service.is_launcher_closed ());
+                if (flatpak)
+                    fixture.backend.flatpak_closed = false;
+                else
+                    fixture.backend.native_closed = false;
+                try {
+                    yield service.write_settings (settings.before, settings.after, "dxgi", true);
+                    assert_not_reached ();
+                } catch (Error error) {
+                    assert (error is IOError.BUSY);
+                }
+                string unchanged;
+                FileUtils.get_contents (fixture.profile, out unchanged);
+                assert (unchanged == original);
+                fixture.backend.flatpak_closed = fixture.backend.native_closed = true;
+                assert (yield fixture.service.is_launcher_closed ());
+                yield service.write_settings (settings.before, settings.after, "dxgi", true);
+                string installed;
+                FileUtils.get_contents (fixture.profile, out installed);
+                assert (installed.contains ("# Keep this comment") && installed.contains ("KEEP: value"));
+                var receipt = Path.build_filename (game.installdir, ".protonplus-optiscaler");
+                FileUtils.set_contents (receipt, "[install]\nformat=1\nphase=preparing\n");
+                var edits = new Gee.HashMap<string, string?> ();
+                edits.set (LutrisGameOptions.ENVIRONMENT, "KEEP=value\nPROTON_USE_OPTISCALER=1");
+                assert (!save_options (game, false, null, edits));
+                edits.set (LutrisGameOptions.ENVIRONMENT, "KEEP=value\nWINEDLLOVERRIDES=dxgi=b");
+                assert (!save_options (game, false, null, edits));
+                assert (FileUtils.unlink (receipt) == 0);
+                var reuse = yield service.prepare_settings ("dxgi");
+                assert (reuse.before == settings.after && reuse.after == settings.after);
+
+                var restored = service.restore_settings (settings.after, settings.before, settings.after, "dxgi");
+                assert (restored == "");
+                assert (service.restore_settings ("{\"dxgi\":\"n,b\",\"d3d11\":\"b,n\"}",
+                    settings.before, settings.after, "dxgi") == restored);
+                yield service.write_settings (settings.after, restored, "dxgi", false);
+                var repeated = yield service.prepare_settings ("dxgi");
+                assert (repeated.before == "" && repeated.after == settings.after);
+
+                var later = "{\"d3d11\":\"b\",\"dxgi\":\"n,b\",\"winmm\":\"n\"}";
+                assert (service.restore_settings (later, settings.before, settings.after, "dxgi")
+                    == "{\"d3d11\":\"b\",\"winmm\":\"n\"}");
+                FileUtils.set_contents (defaults, "wine: {overrides: {d3d11: n}}\n");
+                try {
+                    yield service.write_settings (settings.before, settings.after, "dxgi", true);
+                    assert_not_reached ();
+                } catch (Error error) {
+                    assert (error is IOError.WRONG_ETAG);
+                }
+                FileUtils.set_contents (Path.build_filename (fixture.data, "system.yml"),
+                    "system: {env: {WINEDLLOVERRIDES: 'dxgi=b'}}\n");
+                try {
+                    yield service.prepare_settings ("dxgi");
+                    assert_not_reached ();
+                } catch (Error error) {
+                    assert (error is IOError.BUSY);
+                }
+            } finally {
+                fixture.close ();
+            }
+        }
+    }
+
     public void register_tests () {
+        Test.add_func ("/lutris/optiscaler-settings", () => {
+            var loop = new MainLoop ();
+            optiscaler_settings.begin ((source, result) => {
+                try {
+                    optiscaler_settings.end (result);
+                } catch (Error error) {
+                    GLib.error ("%s", error.message);
+                }
+                loop.quit ();
+            });
+            loop.run ();
+        });
         Test.add_func ("/lutris/graphics-settings", () => {
             try {
                 graphics_settings ();

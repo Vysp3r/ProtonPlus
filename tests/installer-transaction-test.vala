@@ -158,7 +158,250 @@ namespace AppTests.InstallerTransactionTest {
         }
     }
 
+    private string read_optiscaler_fixture (string path) throws Error {
+        string contents;
+        FileUtils.get_contents (path, out contents);
+        return contents;
+    }
+
+    private void test_optiscaler_collisions_and_owned_removal () {
+        string root = "";
+        try {
+            root = DirUtils.make_tmp ("protonplus-optiscaler-test-XXXXXX");
+            var payload = Path.build_filename (root, "payload");
+            var game = Path.build_filename (root, "game");
+            assert (DirUtils.create_with_parents (Path.build_filename (payload, "D3D12_Optiscaler"), 0700) == 0);
+            assert (DirUtils.create_with_parents (Path.build_filename (payload, "Licenses"), 0700) == 0);
+            assert (DirUtils.create_with_parents (Path.build_filename (game, "Licenses"), 0700) == 0);
+            foreach (var name in new string[] {
+                "OptiScaler.dll", "OptiScaler.ini", "fakenvapi.ini", "D3D12_Optiscaler/D3D12Core.dll",
+                "Licenses/DirectX_LICENSE.txt", "Licenses/FidelityFX_v1_LICENSE.md",
+                "Licenses/FidelityFX_v2_LICENSE.md", "Licenses/XeSS_LICENSE.txt",
+                "amd_fidelityfx_dx12.dll", "amd_fidelityfx_vk.dll", "amd_fidelityfx_framegeneration_dx12.dll",
+                "amd_fidelityfx_framegeneration_vk.dll", "amd_fidelityfx_upscaler_dx12.dll",
+                "amd_fidelityfx_upscaler_vk.dll", "dlssg_to_fsr3_amd_is_better.dll", "fakenvapi.dll",
+                "libxell.dll", "libxess.dll", "libxess_dx11.dll", "libxess_fg.dll"
+            })
+                FileUtils.set_contents (Path.build_filename (payload, name), name);
+            var receipt = new KeyFile ();
+            receipt.set_integer ("install", "format", 1);
+            receipt.set_string ("install", "directory", ".");
+            receipt.set_string ("install", "dll", "dxgi");
+            var receipt_path = Path.build_filename (game, ".protonplus-optiscaler");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.NOT_INSTALLED);
+            var conflict = Path.build_filename (game, "DXGI.DLL");
+            FileUtils.set_contents (conflict, "existing mod");
+            try {
+                GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.EXISTS);
+            }
+            assert (!FileUtils.test (receipt_path, FileTest.EXISTS));
+            assert (FileUtils.unlink (conflict) == 0);
+            var user_file = Path.build_filename (game, "Licenses", "game-license.txt");
+            FileUtils.set_contents (user_file, "keep");
+            GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.RECOVERY_REQUIRED);
+            GameOptiScaler.promote_install (receipt, receipt_path, game, "dxgi");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.MANAGE_EXISTING);
+            receipt.set_string ("install", "phase", "installed");
+            FileUtils.set_contents (receipt_path, receipt.to_data ());
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.INSTALLED);
+            var installed = Path.build_filename (game, "dxgi.dll");
+            var ini = Path.build_filename (game, "OptiScaler.ini");
+            assert (FileUtils.test (installed, FileTest.IS_REGULAR));
+            FileUtils.set_contents (ini, "edited");
+            GameOptiScaler.clean_install (receipt, receipt_path, game, "dxgi");
+            assert (!FileUtils.test (installed, FileTest.EXISTS));
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.RECOVERY_REQUIRED);
+            assert (!FileUtils.test (Path.build_filename (game, "D3D12_Optiscaler"), FileTest.EXISTS));
+            assert (FileUtils.test (ini, FileTest.IS_REGULAR));
+            assert (FileUtils.test (user_file, FileTest.IS_REGULAR));
+
+            assert (FileUtils.unlink (receipt_path) == 0);
+            receipt = new KeyFile ();
+            GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+            // Another writer created this file after staging. Even matching
+            // bytes do not make it ours if promotion never moved our copy.
+            FileUtils.set_contents (installed, "OptiScaler.dll");
+            try {
+                GameOptiScaler.promote_install (receipt, receipt_path, game, "dxgi");
+                assert_not_reached ();
+            } catch (Error error) {
+                assert (error is IOError.EXISTS);
+            }
+            GameOptiScaler.clean_install (receipt, receipt_path, game, "dxgi");
+            assert (FileUtils.test (installed, FileTest.IS_REGULAR));
+            assert (read_optiscaler_fixture (ini) == "edited");
+            assert (FileUtils.test (user_file, FileTest.IS_REGULAR));
+        } catch (Error error) {
+            Test.message (error.message);
+            assert_not_reached ();
+        }
+        assert (delete_directory (root));
+    }
+
+    private void test_optiscaler_release_check () {
+        const string SHA = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        const string URL = "https://github.com/optiscaler/OptiScaler/releases/download/v10.0.0/OptiScaler_v10.0.0.7z";
+        var response = """{"draft":false,"prerelease":false,"tag_name":"v10.0.0","assets":[
+            {"name":"OptiScaler_v10.0.0.7z","browser_download_url":"%s","size":1024,"digest":"%s"}]}""".printf (URL, SHA);
+        try {
+            var release = OptiScalerRelease.parse (response, "v0.9.5");
+            assert (release != null && release.tag == "v10.0.0" && release.asset.digest == SHA);
+            assert (OptiScalerRelease.parse (response, "v10") == null);
+            assert (OptiScalerRelease.parse (response.replace ("\"prerelease\":false", "\"prerelease\":true"), "v0.9.5") == null);
+            assert (!OptiScalerRelease.is_newer ("v10.0.0-pre1", "v0.9.5"));
+            assert (OptiScalerRelease.is_newer ("v0.9.10", "v0.9.9"));
+            foreach (var invalid in new string[] {
+                response.replace (SHA, ""), response.replace (URL, "https://example.invalid/file"),
+                response.replace ("\"tag_name\":\"v10.0.0\"", "\"tag_name\":\"broken\""), "{}"
+            }) {
+                try {
+                    OptiScalerRelease.parse (invalid, "v0.9.5");
+                    assert_not_reached ();
+                } catch (IOError.INVALID_DATA error) {
+                }
+            }
+        } catch (Error error) {
+            GLib.error ("%s", error.message);
+        }
+    }
+
+    private void test_optiscaler_update_and_recovery () {
+        string root = "";
+        try {
+            root = DirUtils.make_tmp ("protonplus-optiscaler-update-XXXXXX");
+            var nested = Path.build_filename (root, "nested");
+            var game = Path.build_filename (root, "game");
+            var receipt_path = Path.build_filename (game, ".protonplus-optiscaler");
+            var ini = Path.build_filename (game, "OptiScaler.ini");
+            var legacy_library = Path.build_filename (game, "libxess.dll");
+            var new_library = Path.build_filename (game, "OptiScaler", "libxess.dll");
+            var dll = Path.build_filename (game, "winmm.dll");
+            assert (DirUtils.create (game, 0700) == 0);
+            assert (DirUtils.create_with_parents (Path.build_filename (nested, "OptiScaler", "D3D12_OptiScaler"), 0700) == 0);
+            assert (DirUtils.create_with_parents (Path.build_filename (nested, "Licenses"), 0700) == 0);
+            foreach (var name in new string[] {
+                "OptiScaler.dll", "OptiScaler.ini",
+                "Licenses/DirectX_LICENSE.txt", "Licenses/FidelityFX_v1_LICENSE.md",
+                "Licenses/FidelityFX_v2_LICENSE.md", "Licenses/XeSS_LICENSE.txt",
+                "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+                "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll", "OptiScaler/amd_fidelityfx_framegeneration_vk.dll",
+                "OptiScaler/amd_fidelityfx_loader_dx12.dll", "OptiScaler/amd_fidelityfx_loader_vk.dll",
+                "OptiScaler/amd_fidelityfx_upscaler_dx12.dll", "OptiScaler/amd_fidelityfx_upscaler_vk.dll",
+                "OptiScaler/dlssg_to_fsr3_amd_is_better.dll",
+                "OptiScaler/libxell.dll", "OptiScaler/libxess.dll", "OptiScaler/libxess_dx11.dll", "OptiScaler/libxess_fg.dll"
+            })
+                FileUtils.set_contents (Path.build_filename (nested, name), "new");
+            var receipt = new KeyFile ();
+            receipt.set_integer ("install", "format", 1);
+            receipt.set_string ("install", "phase", "installed");
+            receipt.set_string ("install", "release", "v0.9.5");
+            receipt.set_string ("install", "directory", ".");
+            receipt.set_string ("install", "dll", "winmm");
+            receipt.set_string ("install", "after", "WINEDLLOVERRIDES=winmm=n,b %command%");
+            receipt.set_string_list ("install", "created", {});
+            foreach (var name in new string[] { "libxess.dll", "winmm.dll", "OptiScaler.ini" }) {
+                FileUtils.set_contents (Path.build_filename (game, name), "old");
+                receipt.set_string ("files", name, Checksum.compute_for_string (ChecksumType.SHA256, "old"));
+            }
+            FileUtils.set_contents (receipt_path, receipt.to_data ());
+            FileUtils.set_contents (ini, "my settings");
+            assert (DirUtils.create_with_parents (Path.get_dirname (new_library), 0700) == 0);
+            GameOptiScaler.stage_update (receipt, receipt_path, game, nested, "winmm");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.UPDATE_RECOVERY_REQUIRED);
+            FileUtils.set_contents (new_library, "foreign file");
+            try {
+                GameOptiScaler.promote_update (receipt, receipt_path, game, "winmm", "v10.0.0");
+                assert_not_reached ();
+            } catch (IOError.EXISTS error) {
+            }
+            receipt = new KeyFile ();
+            receipt.load_from_file (receipt_path, KeyFileFlags.NONE);
+            GameOptiScaler.recover_update_files (receipt, receipt_path, game, "winmm");
+            assert (receipt.get_string ("install", "release") == "v0.9.5");
+            assert (read_optiscaler_fixture (legacy_library) == "old");
+            assert (read_optiscaler_fixture (dll) == "old");
+            assert (read_optiscaler_fixture (new_library) == "foreign file");
+            assert (read_optiscaler_fixture (ini) == "my settings");
+            assert (FileUtils.unlink (new_library) == 0);
+            assert (DirUtils.remove (Path.get_dirname (new_library)) == 0);
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.INSTALLED);
+
+            GameOptiScaler.stage_update (receipt, receipt_path, game, nested, "winmm");
+            GameOptiScaler.promote_update (receipt, receipt_path, game, "winmm", "v10.0.0");
+            assert (receipt.get_string ("install", "release") == "v10.0.0");
+            assert (receipt.get_string ("install", "after") == "WINEDLLOVERRIDES=winmm=n,b %command%");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.INSTALLED);
+            assert (!FileUtils.test (legacy_library, FileTest.EXISTS));
+            assert (read_optiscaler_fixture (new_library) == "new");
+            assert (read_optiscaler_fixture (dll) == "new");
+            assert (read_optiscaler_fixture (ini) == "my settings");
+            GameOptiScaler.clean_install (receipt, receipt_path, game, "winmm");
+            assert (!FileUtils.test (Path.get_dirname (new_library), FileTest.EXISTS));
+            assert (read_optiscaler_fixture (ini) == "my settings");
+        } catch (Error error) {
+            GLib.error ("%s", error.message);
+        }
+        assert (delete_directory (root));
+    }
+
     public void register_tests () {
+        Test.add_func ("/installer-transaction/optiscaler-release-check", test_optiscaler_release_check);
+        Test.add_func ("/installer-transaction/optiscaler-update-and-recovery", test_optiscaler_update_and_recovery);
+        Test.add_func ("/installer-transaction/optiscaler-executable-architecture", () => {
+            try {
+                var root = DirUtils.make_tmp ("protonplus-optiscaler-pe-XXXXXX");
+                var file = Path.build_filename (root, "Game.exe");
+                uint8[] header = new uint8[90];
+                header[0] = 'M';
+                header[1] = 'Z';
+                header[60] = 64;
+                header[64] = 'P';
+                header[65] = 'E';
+                header[68] = 0x64;
+                header[69] = 0x86;
+                header[86] = 0x02;
+                header[88] = 0x0b;
+                header[89] = 0x02;
+                FileUtils.set_data (file, header);
+                assert (GameOptiScaler.is_supported_executable (file));
+                var win64 = Path.build_filename (root, "Game", "Binaries", "Win64");
+                assert (DirUtils.create_with_parents (win64, 0700) == 0);
+                var shipping = Path.build_filename (win64, "Game-Win64-Shipping.exe");
+                FileUtils.set_data (shipping, header);
+                assert (GameOptiScaler.unreal_shipping_executable (file) == shipping);
+                assert (GameOptiScaler.suggest_game_executable (root) == shipping);
+
+                var unity = Path.build_filename (root, "Unity");
+                assert (DirUtils.create_with_parents (Path.build_filename (unity, "Player_Data"), 0700) == 0);
+                var player = Path.build_filename (unity, "Player.exe");
+                FileUtils.set_data (player, header);
+                FileUtils.set_contents (Path.build_filename (unity, "UnityPlayer.dll"), "fixture");
+                FileUtils.set_data (Path.build_filename (unity, "CrashHandler.exe"), header);
+                assert (GameOptiScaler.suggest_game_executable (unity) == player);
+                assert (DirUtils.create (Path.build_filename (unity, "Other_Data"), 0700) == 0);
+                FileUtils.set_data (Path.build_filename (unity, "Other.exe"), header);
+                assert (GameOptiScaler.suggest_game_executable (unity) == null);
+
+                var link = Path.build_filename (root, "Linked.exe");
+                assert (Posix.symlink (file, link) == 0);
+                assert (!GameOptiScaler.is_supported_executable (link));
+                header[68] = 0x4c;
+                header[69] = 0x01;
+                FileUtils.set_data (file, header);
+                assert (!GameOptiScaler.is_supported_executable (file));
+                FileUtils.set_contents (file, "#!/bin/sh\n");
+                assert (!GameOptiScaler.is_supported_executable (file));
+                assert (delete_directory (root));
+            } catch (Error error) {
+                Test.message (error.message);
+                assert_not_reached ();
+            }
+        });
+        Test.add_func ("/installer-transaction/optiscaler-collisions-and-owned-removal", test_optiscaler_collisions_and_owned_removal);
         Test.add_func ("/installer-transaction/stages-promotes-cleans-and-writes-metadata", test_stages_promotes_and_writes_metadata);
         Test.add_func ("/installer-transaction/canceled-download-cleans-private-workspace", test_canceled_download_cleans_workspace);
         Test.add_func ("/installer-transaction/download-failure-retained-and-retried", test_download_failure_retained_and_retried);
