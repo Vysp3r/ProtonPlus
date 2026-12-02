@@ -25,12 +25,14 @@ namespace ProtonPlus.Services {
         public string? release { get; private set; }
         public string directory { get; private set; }
         public string dll { get; private set; }
+        internal bool can_update { get; private set; }
         internal string receipt_snapshot { get; private set; }
 
-        internal OptiScalerInstallation (string? release, string directory, string dll, string receipt_snapshot) {
+        internal OptiScalerInstallation (string? release, string directory, string dll, bool can_update, string receipt_snapshot) {
             this.release = release;
             this.directory = directory;
             this.dll = dll;
+            this.can_update = can_update;
             this.receipt_snapshot = receipt_snapshot;
         }
     }
@@ -154,7 +156,7 @@ namespace ProtonPlus.Services {
                     throw new IOError.BUSY (_("The OptiScaler installation changed. Try again."));
                 installation = new OptiScalerInstallation (
                     receipt.has_key ("install", "release") ? receipt.get_string ("install", "release") : null,
-                    directory, dll, receipt.to_data ());
+                    directory, dll, phase == "installed", receipt.to_data ());
             });
             return (!) installation;
         }
@@ -270,7 +272,8 @@ namespace ProtonPlus.Services {
 
         internal async void update (OptiScalerInstallation installation, OptiScalerRelease latest,
             Cancellable cancellable) throws Error {
-            if (installation.release == null || !OptiScalerRelease.is_newer (latest.tag, installation.release))
+            if (!installation.can_update || installation.release == null ||
+                !OptiScalerRelease.is_newer (latest.tag, installation.release))
                 throw new IOError.INVALID_ARGUMENT (_("The OptiScaler installation changed. Try again."));
             var external_path = standalone_receipt_path ();
             var root = canonical_root (external_path == null ? game.installdir : installation.directory);

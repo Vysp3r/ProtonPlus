@@ -905,7 +905,7 @@ namespace ProtonPlus.Services {
             // game mapping with the runner's values so they stay effective.
             var overrides = parse_override_mapping (before == "" ? inherited : before);
             var existing = find_optiscaler_override (overrides, dll);
-            var summary = _("Lutris DLL override %s").printf (dll + "=n,b");
+            var summary = dll + "=n,b";
             if (existing != null) {
                 if (existing != dll || overrides.get_string_member (existing) != "n,b")
                     throw new IOError.BUSY (_("The selected DLL conflicts with an existing Lutris override."));
@@ -1202,8 +1202,18 @@ namespace ProtonPlus.Services {
                 !FileUtils.test (Path.build_filename (prefix, "version"), FileTest.EXISTS);
         }
 
+        public async bool is_launcher_closed () throws Error {
+            bool closed = false;
+            yield GameOptiScaler.run_files (() => { closed = is_closed (); });
+            return closed;
+        }
+
+        private bool is_closed () throws Error {
+            return backend.is_closed (flatpak);
+        }
+
         private void require_closed () throws Error {
-            if (!backend.is_closed (flatpak))
+            if (!is_closed ())
                 throw new IOError.BUSY (_("Close the selected Lutris installation before saving."));
         }
 

@@ -26,6 +26,10 @@ namespace ProtonPlus.Models.Games {
 
         internal string configured_executable { get { return record.executable; } }
 
+        internal async bool is_launcher_closed () throws Error {
+            return yield configuration.is_launcher_closed ();
+        }
+
         public Services.GameOptiScaler optiscaler_service () {
             return new Services.LutrisOptiScaler (this, record, configuration);
         }

@@ -1194,6 +1194,12 @@ def get_wine_path_for_version(version):
                 var service = game.optiscaler_service ();
                 var settings = yield service.prepare_settings ("dxgi");
                 assert (settings.before == "" && settings.after == "{\"d3d11\":\"b,n\",\"dxgi\":\"n,b\"}");
+                fixture.backend.flatpak_closed = !flatpak;
+                fixture.backend.native_closed = flatpak;
+                assert (!(yield fixture.service.is_launcher_closed ()));
+                fixture.backend.flatpak_closed = flatpak;
+                fixture.backend.native_closed = !flatpak;
+                assert (yield fixture.service.is_launcher_closed ());
                 if (flatpak)
                     fixture.backend.flatpak_closed = false;
                 else
@@ -1208,6 +1214,7 @@ def get_wine_path_for_version(version):
                 FileUtils.get_contents (fixture.profile, out unchanged);
                 assert (unchanged == original);
                 fixture.backend.flatpak_closed = fixture.backend.native_closed = true;
+                assert (yield fixture.service.is_launcher_closed ());
                 yield service.write_settings (settings.before, settings.after, "dxgi", true);
                 string installed;
                 FileUtils.get_contents (fixture.profile, out installed);
