@@ -951,7 +951,9 @@ namespace ProtonPlus.Services {
                 if (before == after)
                     return current;
                 var updated = current.config.yaml.set_mapping ("wine", "overrides", after == "" ? null : after);
-                var yaml = updated == null ? null : LutrisYaml.parse (updated);
+                if (updated == null)
+                    throw new IOError.INVALID_DATA (_("The Lutris DLL overrides could not be saved."));
+                var yaml = LutrisYaml.parse (updated);
                 if (yaml == null || optiscaler_mapping (yaml) != after)
                     throw new IOError.INVALID_DATA (_("The Lutris DLL overrides could not be saved."));
                 require_closed ();

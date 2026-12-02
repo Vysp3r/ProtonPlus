@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 21:14-0500\n"
+"POT-Creation-Date: 2026-12-01 21:18-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3267,7 +3267,7 @@ msgstr ""
 
 #: src/services/game-optiscaler.vala:276 src/services/game-optiscaler.vala:541
 #: src/services/game-optiscaler.vala:590
-#: src/services/lutris/lutris-configuration-service.vala:976
+#: src/services/lutris/lutris-configuration-service.vala:978
 #: src/services/steam/steam-optiscaler.vala:108
 msgid "The OptiScaler installation record is invalid."
 msgstr ""
@@ -3518,7 +3518,7 @@ msgstr ""
 #: src/services/lutris/lutris-configuration-service.vala:232
 #: src/services/lutris/lutris-configuration-service.vala:237
 #: src/services/lutris/lutris-configuration-service.vala:455
-#: src/services/lutris/lutris-configuration-service.vala:1186
+#: src/services/lutris/lutris-configuration-service.vala:1188
 msgid "The Lutris game configuration is invalid."
 msgstr ""
 
@@ -3609,7 +3609,7 @@ msgid "The selected DLL conflicts with an existing Lutris override."
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:931
-#: src/services/lutris/lutris-configuration-service.vala:1165
+#: src/services/lutris/lutris-configuration-service.vala:1167
 msgid "The Lutris environment variables could not be read."
 msgstr ""
 
@@ -3624,97 +3624,98 @@ msgstr ""
 msgid "The Lutris DLL overrides changed. Review them and try again."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:956
+#: src/services/lutris/lutris-configuration-service.vala:955
+#: src/services/lutris/lutris-configuration-service.vala:958
 msgid "The Lutris DLL overrides could not be saved."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:985
+#: src/services/lutris/lutris-configuration-service.vala:987
 msgid ""
 "The OptiScaler Lutris override was edited. Remove it before uninstalling."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:993
-#: src/services/lutris/lutris-configuration-service.vala:1002
-#: src/services/lutris/lutris-configuration-service.vala:1007
+#: src/services/lutris/lutris-configuration-service.vala:995
+#: src/services/lutris/lutris-configuration-service.vala:1004
+#: src/services/lutris/lutris-configuration-service.vala:1009
 msgid "The Lutris DLL overrides could not be read."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1030
+#: src/services/lutris/lutris-configuration-service.vala:1032
 msgid "The Lutris DLL overrides are ambiguous."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1040
+#: src/services/lutris/lutris-configuration-service.vala:1042
 msgid "The Lutris game configuration is read-only."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1043
+#: src/services/lutris/lutris-configuration-service.vala:1045
 msgid "Another Lutris configuration change is in progress."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1063
+#: src/services/lutris/lutris-configuration-service.vala:1065
 #: src/widgets/games/games-mass-edit-view.vala:496
 msgid "This tool is no longer available. Choose a different tool."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1068
+#: src/services/lutris/lutris-configuration-service.vala:1070
 msgid "The Lutris runner changed. Reopen the editor and try again."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1108
+#: src/services/lutris/lutris-configuration-service.vala:1110
 msgid "The selected runner does not support this Lutris option."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1114
+#: src/services/lutris/lutris-configuration-service.vala:1116
 msgid "DXVK and VKD3D versions can be changed for Wine runners only."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1121
+#: src/services/lutris/lutris-configuration-service.vala:1123
 #, c-format
 msgid "The selected %s version is no longer available."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1134
+#: src/services/lutris/lutris-configuration-service.vala:1136
 msgid "Enable the Lutris Runtime before changing the library preference."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1154
+#: src/services/lutris/lutris-configuration-service.vala:1156
 msgid "The Lutris system option cannot be edited."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1167
+#: src/services/lutris/lutris-configuration-service.vala:1169
 msgid ""
 "Remove standalone OptiScaler before defining WINEDLLOVERRIDES in the Lutris "
 "environment settings."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1169
+#: src/services/lutris/lutris-configuration-service.vala:1171
 msgid ""
 "Remove standalone OptiScaler before enabling the runner's OptiScaler "
 "integration."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1193
+#: src/services/lutris/lutris-configuration-service.vala:1195
 #, c-format
 msgid "This tool is no longer available. %s."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1205
+#: src/services/lutris/lutris-configuration-service.vala:1207
 msgid "Close the selected Lutris installation before saving."
 msgstr ""
 
 #. Native and Flatpak Lutris share a GApplication ID. If the other
 #. client owns it, GLib could hand the game ID to the wrong library.
-#: src/services/lutris/lutris-configuration-service.vala:1212
+#: src/services/lutris/lutris-configuration-service.vala:1214
 msgid "Close the other Lutris installation before launching this game."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1215
+#: src/services/lutris/lutris-configuration-service.vala:1217
 msgid ""
 "The selected Lutris game changed or its ID is no longer unique. Reload the "
 "Games list and try again."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1228
+#: src/services/lutris/lutris-configuration-service.vala:1230
 msgid "Could not read the Lutris game database."
 msgstr ""
 
