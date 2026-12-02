@@ -2,6 +2,7 @@ namespace ProtonPlus.Services {
     public class OptiScalerRelease : Object {
         const string API = "https://api.github.com/repos/optiscaler/OptiScaler/releases/latest";
         const string DOWNLOAD = "https://github.com/optiscaler/OptiScaler/releases/download/";
+        const string VERSION = "\\Av?[0-9]{1,5}(\\.[0-9]{1,5}){0,2}\\z";
 
         public string tag { get; private set; }
         public Models.Assets.Asset asset { get; private set; }
@@ -20,7 +21,6 @@ namespace ProtonPlus.Services {
         }
 
         public static bool is_newer (string candidate, string installed) {
-            const string VERSION = "\\Av?[0-9]{1,5}(\\.[0-9]{1,5}){0,2}\\z";
             if (!Regex.match_simple (VERSION, candidate) || !Regex.match_simple (VERSION, installed))
                 return false;
             var next = candidate.substring (candidate.has_prefix ("v") ? 1 : 0).split (".");
@@ -42,9 +42,14 @@ namespace ProtonPlus.Services {
                 throw new IOError.INVALID_DATA (_("The OptiScaler release information is invalid."));
             var release = root.get_object ();
             var tag = release.get_string_member_with_default ("tag_name", "");
+            if (!release.has_member ("draft") || !release.has_member ("prerelease"))
+                throw new IOError.INVALID_DATA (_("The OptiScaler release information is invalid."));
             if (release.get_boolean_member_with_default ("draft", true)
-                || release.get_boolean_member_with_default ("prerelease", true)
-                || !is_newer (tag, installed))
+                || release.get_boolean_member_with_default ("prerelease", true))
+                return null;
+            if (!Regex.match_simple (VERSION, tag) || !Regex.match_simple (VERSION, installed))
+                throw new IOError.INVALID_DATA (_("The OptiScaler release information is invalid."));
+            if (!is_newer (tag, installed))
                 return null;
 
             OptiScalerRelease? selected = null;

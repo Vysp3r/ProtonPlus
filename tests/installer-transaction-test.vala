@@ -254,7 +254,10 @@ namespace AppTests.InstallerTransactionTest {
             assert (OptiScalerRelease.parse (response.replace ("\"prerelease\":false", "\"prerelease\":true"), "v0.9.5") == null);
             assert (!OptiScalerRelease.is_newer ("v10.0.0-pre1", "v0.9.5"));
             assert (OptiScalerRelease.is_newer ("v0.9.10", "v0.9.9"));
-            foreach (var invalid in new string[] { response.replace (SHA, ""), response.replace (URL, "https://example.invalid/file") }) {
+            foreach (var invalid in new string[] {
+                response.replace (SHA, ""), response.replace (URL, "https://example.invalid/file"),
+                response.replace ("\"tag_name\":\"v10.0.0\"", "\"tag_name\":\"broken\""), "{}"
+            }) {
                 try {
                     OptiScalerRelease.parse (invalid, "v0.9.5");
                     assert_not_reached ();

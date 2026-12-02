@@ -406,63 +406,76 @@ namespace ProtonPlus.Widgets.Games {
             var version = installation.release ?? _("Unknown version");
             var status = _("%s · %s").printf (version, runtime);
             var dialog = new Adw.AlertDialog (_("Manage OptiScaler"), item.game.name + "\n" + status);
-            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
+            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 8);
             var details = new Adw.PreferencesGroup ();
-            details.add (optiscaler_detail (_("DLL Path"),
-                Path.build_filename (installation.directory, installation.dll + ".dll")));
-            details.add (optiscaler_detail (_("Recorded DLL Override"), installation.dll + "=n,b"));
-            content.append (details);
-
-            var folder = new Gtk.Button.with_mnemonic (_("Open OptiScaler _Folder"));
-            folder.halign = Gtk.Align.CENTER;
+            var path = optiscaler_detail (_("DLL Path"),
+                Path.build_filename (installation.directory, installation.dll + ".dll"));
+            var folder = new Gtk.Button.from_icon_name ("folder-open-symbolic");
+            folder.valign = Gtk.Align.CENTER;
+            folder.add_css_class ("flat");
+            folder.set_tooltip_text (_("Open OptiScaler Folder"));
+            folder.update_property (Gtk.AccessibleProperty.LABEL, _("Open OptiScaler Folder"), -1);
             folder.clicked.connect (() => {
                 if (still_selected (item, root))
                     Utils.System.open_path (installation.directory);
             });
-            content.append (folder);
+            path.add_suffix (folder);
+            details.add (path);
+            details.add (optiscaler_detail (_("Recorded DLL Override"), installation.dll + "=n,b"));
+            content.append (details);
+
             var troubleshooting = new Gtk.LinkButton.with_label (
                 "https://github.com/optiscaler/OptiScaler/wiki/Known-Issues#initial-checks", _("Troubleshooting"));
-            var links = new Gtk.FlowBox () {
-                halign = Gtk.Align.CENTER,
-                selection_mode = Gtk.SelectionMode.NONE,
-                max_children_per_line = 2
-            };
-            links.append (troubleshooting);
-            content.append (links);
+            troubleshooting.halign = Gtk.Align.CENTER;
+            content.append (troubleshooting);
 
             Services.OptiScalerRelease? candidate = null;
+            bool update_requested = false;
             var cancellable = new Cancellable ();
             if (can_update && installation.release != null) {
-                var check = new Gtk.Button.with_mnemonic (_("Check for _Updates"));
-                check.add_css_class ("flat");
-                var result = new Gtk.Label (null) { wrap = true, visible = false };
-                links.append (check);
-                content.append (result);
+                var check = new Gtk.Button.with_mnemonic (_("_Check"));
+                check.valign = Gtk.Align.CENTER;
+                var updates = new Adw.ActionRow () {
+                    title = _("Updates"),
+                    use_markup = false,
+                    activatable_widget = check
+                };
+                check.update_property (Gtk.AccessibleProperty.LABEL, _("Check for Updates"), -1);
+                updates.add_suffix (check);
+                details.add (updates);
                 weak Adw.AlertDialog active_dialog = dialog;
                 weak Gtk.Button active_check = check;
-                weak Gtk.Label active_result = result;
+                weak Adw.ActionRow active_updates = updates;
                 check.clicked.connect (() => {
+                    if (candidate != null) {
+                        if (active_dialog != null && still_selected (item, root)) {
+                            update_requested = true;
+                            active_dialog.close ();
+                        }
+                        return;
+                    }
                     active_check.set_sensitive (false);
-                    active_result.set_text (_("Checking for OptiScaler updates…"));
-                    active_result.set_visible (true);
-                    Services.OptiScalerRelease.check.begin ((!) installation.release, cancellable, (obj, res) => {
+                    active_updates.subtitle = _("Checking…");
+                    lookup_optiscaler_update.begin ((!) installation.release, cancellable, (obj, res) => {
                         try {
-                            var latest = Services.OptiScalerRelease.check.end (res);
+                            var latest = lookup_optiscaler_update.end (res);
                             if (cancellable.is_cancelled () || active_dialog == null || !still_selected (item, root))
                                 return;
                             candidate = latest;
                             if (latest == null) {
-                                active_result.set_text (_("OptiScaler is up to date."));
+                                active_updates.subtitle = _("Up to date");
                                 active_check.set_sensitive (true);
                             } else {
-                                active_result.set_text (_("OptiScaler %s is available.").printf (latest.tag));
-                                active_check.set_visible (false);
-                                active_dialog.add_response ("update", _("Update…"));
-                                active_dialog.set_response_appearance ("update", Adw.ResponseAppearance.SUGGESTED);
+                                active_updates.subtitle = _("%s is available").printf (latest.tag);
+                                active_check.set_label (_("_Update…"));
+                                active_check.update_property (
+                                    Gtk.AccessibleProperty.LABEL, _("Update OptiScaler"), -1);
+                                active_check.add_css_class ("suggested-action");
+                                active_check.set_sensitive (true);
                             }
                         } catch (Error error) {
                             if (!cancellable.is_cancelled () && active_dialog != null && still_selected (item, root)) {
-                                active_result.set_text (error.message);
+                                active_updates.subtitle = error.message;
                                 active_check.set_sensitive (true);
                             }
                         }
@@ -478,8 +491,13 @@ namespace ProtonPlus.Widgets.Games {
             dialog.closed.connect (() => cancellable.cancel ());
             var action = yield choose_optiscaler_action (dialog, root);
             cancellable.cancel ();
-            update = action == "update" ? candidate : null;
+            update = update_requested ? candidate : null;
             return action;
+        }
+
+        protected virtual async Services.OptiScalerRelease? lookup_optiscaler_update (string installed,
+            Cancellable cancellable) throws Error {
+            return yield Services.OptiScalerRelease.check (installed, cancellable);
         }
 
         static Adw.ActionRow optiscaler_detail (string title, string subtitle) {

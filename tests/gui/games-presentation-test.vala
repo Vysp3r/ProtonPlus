@@ -438,6 +438,34 @@ class GamesSteamSession : Object, Services.SteamSessionBackend {
     public bool is_steamos_gaming_mode () { return false; }
 }
 
+class OptiScalerActionsFixture : ExtraButton {
+    public bool update_available;
+    public bool lookup_failed;
+
+    public OptiScalerActionsFixture (GameActionTarget target) {
+        base (target);
+    }
+
+    protected override async Services.OptiScalerRelease? lookup_optiscaler_update (string installed,
+        Cancellable cancellable) throws Error {
+        Idle.add (lookup_optiscaler_update.callback);
+        yield;
+        cancellable.set_error_if_cancelled ();
+        if (lookup_failed)
+            throw new IOError.FAILED ("Fixture release check failed");
+        if (!update_available)
+            return null;
+        return Services.OptiScalerRelease.parse ("""{
+            "tag_name":"v10.0.0","draft":false,"prerelease":false,"assets":[{
+                "name":"OptiScaler_v10.0.0.7z",
+                "browser_download_url":"https://github.com/optiscaler/OptiScaler/releases/download/v10.0.0/OptiScaler_v10.0.0.7z",
+                "digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "size":1024
+            }]
+        }""", installed);
+    }
+}
+
 void check_optiscaler_management (string root) throws Error {
     var fixture = Path.build_filename (root, "optiscaler");
     var launcher = new Models.Launchers.Steam (Models.Launcher.InstallationTypes.SYSTEM);
@@ -460,7 +488,7 @@ void check_optiscaler_management (string root) throws Error {
 
     var target = new GameActionTarget ();
     var item = new GameListItem (game);
-    var actions = new ExtraButton (target);
+    var actions = new OptiScalerActionsFixture (target);
     target.bind (item);
     actions.bind (item);
     var window = new Adw.Window () {
@@ -484,13 +512,21 @@ void check_optiscaler_management (string root) throws Error {
         assert (find_widget (dialog, widget => widget is Adw.ActionRow &&
             ((Adw.ActionRow) widget).subtitle == "dxgi=n,b") != null);
         assert (find_widget (dialog, widget => widget is Gtk.Button &&
-            ((Gtk.Button) widget).label == "Open OptiScaler _Folder") != null);
-        assert (find_widget (dialog, widget => widget is Gtk.LinkButton &&
-            ((Gtk.LinkButton) widget).uri.has_suffix ("Known-Issues#initial-checks")) != null);
-        assert (find_widget (dialog, widget => widget is Gtk.Button &&
-            ((Gtk.Button) widget).label == "Check for _Updates") != null);
-        assert (!dialog.has_response ("update"));
+            widget.get_tooltip_text () == "Open OptiScaler Folder") != null);
+        var help = find_widget (dialog, widget => widget is Gtk.LinkButton &&
+            ((Gtk.LinkButton) widget).uri.has_suffix ("Known-Issues#initial-checks"));
+        assert (help != null);
+        var updates = find_widget (dialog, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).title == "Updates") as Adw.ActionRow;
+        assert (updates != null);
+        var check = updates.activatable_widget as Gtk.Button;
+        assert (check != null && check.sensitive);
+        assert (check.label == "_Check");
         if (native) {
+            actions.update_available = false;
+            check.clicked ();
+            wait_for_layout (() => updates.subtitle == "Up to date");
+            assert (updates.subtitle == "Up to date" && check.sensitive && check.label == "_Check");
             click_optiscaler_response (dialog, "Remove…");
             wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&
                 ((Adw.AlertDialog) window.visible_dialog).heading == "Remove OptiScaler?");
@@ -499,7 +535,32 @@ void check_optiscaler_management (string root) throws Error {
             assert (confirm.body.contains ("OptiScaler is inactive"));
             click_optiscaler_response (confirm, "Cancel");
         } else {
-            click_optiscaler_response (dialog, "Close");
+            actions.lookup_failed = true;
+            check.clicked ();
+            assert (!check.sensitive && updates.subtitle == "Checking…");
+            wait_for_layout (() => updates.subtitle == "Fixture release check failed");
+            assert (updates.subtitle == "Fixture release check failed" && check.sensitive &&
+                check.label == "_Check");
+            actions.lookup_failed = false;
+            actions.update_available = true;
+            check.clicked ();
+            wait_for_layout (() => check.label == "_Update…");
+            assert (updates.subtitle == "v10.0.0 is available" && check.sensitive);
+            settle (40);
+            var close = find_widget (dialog, widget => widget is Gtk.Button &&
+                ((Gtk.Button) widget).label == "Close");
+            Graphene.Rect help_bounds;
+            Graphene.Rect close_bounds;
+            assert (close != null);
+            assert (help.compute_bounds (dialog, out help_bounds));
+            assert (close.compute_bounds (dialog, out close_bounds));
+            assert (help_bounds.origin.y + help_bounds.size.height < close_bounds.origin.y);
+            click_optiscaler_response (dialog, "_Update…");
+            wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&
+                ((Adw.AlertDialog) window.visible_dialog).heading == "Update OptiScaler to v10.0.0?");
+            var confirm = window.visible_dialog as Adw.AlertDialog;
+            assert (confirm != null && confirm.heading == "Update OptiScaler to v10.0.0?");
+            click_optiscaler_response (confirm, "Cancel");
         }
         wait_for_layout (() => window.visible_dialog == null);
         assert (window.visible_dialog == null);

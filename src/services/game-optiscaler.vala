@@ -842,20 +842,34 @@ namespace ProtonPlus.Services {
             if (exists (stage))
                 validate_directory (directory, stage);
             if (receipt.get_string ("install", "phase") == "updating") {
-                validate_directory (directory, stage);
+                validate_directory (stage, Path.build_filename (stage, "new"));
+                validate_directory (stage, Path.build_filename (stage, "old"));
                 foreach (var name in managed_files (dll)) {
+                    var changed = receipt.has_key ("update-new", name);
+                    var had_original = receipt.has_key ("update-old", name);
+                    if (!changed && !had_original)
+                        continue;
                     var path = Path.build_filename (directory, name);
                     var staged = Path.build_filename (stage, "new", name);
                     var backup = Path.build_filename (stage, "old", name);
+                    if (changed)
+                        validate_directory (stage, Path.get_dirname (staged));
+                    if (had_original) {
+                        validate_directory (stage, Path.get_dirname (backup));
+                        if (!exists (backup)) {
+                            if (!exists (path))
+                                throw new IOError.INVALID_DATA (_("The OptiScaler update backup could not be verified."));
+                            continue;
+                        }
+                    }
                     // A missing staged copy plus a matching destination identifies a promoted file.
                     // Move it back into staging so another recovery pass can distinguish it from the old file.
-                    if (receipt.has_key ("update-new", name) && !exists (staged) && exists (path)) {
+                    if (changed && !exists (staged) && exists (path)) {
                         validate_directory (directory, Path.get_dirname (path));
                         if (regular (path) && digest (path) == receipt.get_string ("update-new", name))
                             move_update_file (path, staged, stage);
                     }
-                    if (receipt.has_key ("update-old", name) && exists (backup)) {
-                        validate_directory (stage, Path.get_dirname (backup));
+                    if (had_original) {
                         if (digest (backup) != receipt.get_string ("update-old", name))
                             throw new IOError.INVALID_DATA (_("The OptiScaler update backup could not be verified."));
                         move_update_file (backup, path, directory);
