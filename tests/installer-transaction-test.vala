@@ -178,7 +178,11 @@ namespace AppTests.InstallerTransactionTest {
             })
                 FileUtils.set_contents (Path.build_filename (payload, name), name);
             var receipt = new KeyFile ();
+            receipt.set_integer ("install", "format", 1);
+            receipt.set_string ("install", "directory", ".");
+            receipt.set_string ("install", "dll", "dxgi");
             var receipt_path = Path.build_filename (game, ".protonplus-optiscaler");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.NOT_INSTALLED);
             var conflict = Path.build_filename (game, "DXGI.DLL");
             FileUtils.set_contents (conflict, "existing mod");
             try {
@@ -192,13 +196,19 @@ namespace AppTests.InstallerTransactionTest {
             var user_file = Path.build_filename (game, "Licenses", "game-license.txt");
             FileUtils.set_contents (user_file, "keep");
             GameOptiScaler.stage_install (receipt, receipt_path, game, payload, "dxgi");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.RECOVERY_REQUIRED);
             GameOptiScaler.promote_install (receipt, receipt_path, game, "dxgi");
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.MANAGE_EXISTING);
+            receipt.set_string ("install", "phase", "installed");
+            FileUtils.set_contents (receipt_path, receipt.to_data ());
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.INSTALLED);
             var installed = Path.build_filename (game, "dxgi.dll");
             var ini = Path.build_filename (game, "OptiScaler.ini");
             assert (FileUtils.test (installed, FileTest.IS_REGULAR));
             FileUtils.set_contents (ini, "edited");
             GameOptiScaler.clean_install (receipt, receipt_path, game, "dxgi");
             assert (!FileUtils.test (installed, FileTest.EXISTS));
+            assert (GameOptiScaler.install_status (game) == OptiScalerInstallStatus.RECOVERY_REQUIRED);
             assert (!FileUtils.test (Path.build_filename (game, "D3D12_Optiscaler"), FileTest.EXISTS));
             assert (FileUtils.test (ini, FileTest.IS_REGULAR));
             assert (FileUtils.test (user_file, FileTest.IS_REGULAR));
@@ -228,6 +238,56 @@ namespace AppTests.InstallerTransactionTest {
     }
 
     public void register_tests () {
+        Test.add_func ("/installer-transaction/optiscaler-executable-architecture", () => {
+            try {
+                var root = DirUtils.make_tmp ("protonplus-optiscaler-pe-XXXXXX");
+                var file = Path.build_filename (root, "Game.exe");
+                uint8[] header = new uint8[90];
+                header[0] = 'M';
+                header[1] = 'Z';
+                header[60] = 64;
+                header[64] = 'P';
+                header[65] = 'E';
+                header[68] = 0x64;
+                header[69] = 0x86;
+                header[86] = 0x02;
+                header[88] = 0x0b;
+                header[89] = 0x02;
+                FileUtils.set_data (file, header);
+                assert (GameOptiScaler.is_supported_executable (file));
+                var win64 = Path.build_filename (root, "Game", "Binaries", "Win64");
+                assert (DirUtils.create_with_parents (win64, 0700) == 0);
+                var shipping = Path.build_filename (win64, "Game-Win64-Shipping.exe");
+                FileUtils.set_data (shipping, header);
+                assert (GameOptiScaler.unreal_shipping_executable (file) == shipping);
+                assert (GameOptiScaler.suggest_game_executable (root) == shipping);
+
+                var unity = Path.build_filename (root, "Unity");
+                assert (DirUtils.create_with_parents (Path.build_filename (unity, "Player_Data"), 0700) == 0);
+                var player = Path.build_filename (unity, "Player.exe");
+                FileUtils.set_data (player, header);
+                FileUtils.set_contents (Path.build_filename (unity, "UnityPlayer.dll"), "fixture");
+                FileUtils.set_data (Path.build_filename (unity, "CrashHandler.exe"), header);
+                assert (GameOptiScaler.suggest_game_executable (unity) == player);
+                assert (DirUtils.create (Path.build_filename (unity, "Other_Data"), 0700) == 0);
+                FileUtils.set_data (Path.build_filename (unity, "Other.exe"), header);
+                assert (GameOptiScaler.suggest_game_executable (unity) == null);
+
+                var link = Path.build_filename (root, "Linked.exe");
+                assert (Posix.symlink (file, link) == 0);
+                assert (!GameOptiScaler.is_supported_executable (link));
+                header[68] = 0x4c;
+                header[69] = 0x01;
+                FileUtils.set_data (file, header);
+                assert (!GameOptiScaler.is_supported_executable (file));
+                FileUtils.set_contents (file, "#!/bin/sh\n");
+                assert (!GameOptiScaler.is_supported_executable (file));
+                assert (delete_directory (root));
+            } catch (Error error) {
+                Test.message (error.message);
+                assert_not_reached ();
+            }
+        });
         Test.add_func ("/installer-transaction/optiscaler-collisions-and-owned-removal", test_optiscaler_collisions_and_owned_removal);
         Test.add_func ("/installer-transaction/stages-promotes-cleans-and-writes-metadata", test_stages_promotes_and_writes_metadata);
         Test.add_func ("/installer-transaction/canceled-download-cleans-private-workspace", test_canceled_download_cleans_workspace);

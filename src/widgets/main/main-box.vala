@@ -180,10 +180,7 @@ namespace ProtonPlus.Widgets.Main {
                     send_toast (_ ("Couldn’t save the Steam restart reminder"));
                 }
             });
-            state_changed_handler_id = orchestrator.state_changed.connect ((state) => {
-                if (orchestrator.is_operation_active)
-                    restart_banner.show_progress (state);
-            });
+            state_changed_handler_id = orchestrator.state_changed.connect (update_restart_banner);
             operation_completed_handler_id = orchestrator.operation_completed.connect (on_restart_completed);
             if (manager.last_load_error != null) {
                 Idle.add (() => {

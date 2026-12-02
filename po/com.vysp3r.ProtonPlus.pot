@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 17:49-0500\n"
+"POT-Creation-Date: 2026-12-01 20:57-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -670,35 +670,33 @@ msgid ""
 msgstr ""
 
 #: src/launch-options/launch-command-writer.vala:280
-#: src/services/game-optiscaler.vala:264
+#: src/services/game-optiscaler.vala:432
 msgid "Choose a supported OptiScaler DLL name."
 msgstr ""
 
-#: src/launch-options/launch-command-writer.vala:296
-#: src/launch-options/launch-command-writer.vala:300
+#: src/launch-options/launch-command-writer.vala:284
 #: src/services/lutris/lutris-configuration-service.vala:939
-#: src/services/lutris/lutris-configuration-service.vala:942
 msgid ""
 "Disable the runner's OptiScaler integration before installing standalone "
 "OptiScaler."
 msgstr ""
 
-#: src/launch-options/launch-command-writer.vala:306
-#: src/launch-options/launch-command-writer.vala:378
+#: src/launch-options/launch-command-writer.vala:299
+#: src/launch-options/launch-command-writer.vala:405
 msgid "The game's Wine DLL overrides are ambiguous."
 msgstr ""
 
-#: src/launch-options/launch-command-writer.vala:329
+#: src/launch-options/launch-command-writer.vala:359
 msgid "The selected DLL conflicts with an existing Wine override."
 msgstr ""
 
-#: src/launch-options/launch-command-writer.vala:361
+#: src/launch-options/launch-command-writer.vala:388
 msgid ""
 "The OptiScaler Wine override was edited. Remove it from Steam launch options "
 "before uninstalling."
 msgstr ""
 
-#: src/launch-options/launch-command-writer.vala:387
+#: src/launch-options/launch-command-writer.vala:414
 msgid "The game's launch options cannot be changed safely."
 msgstr ""
 
@@ -3225,19 +3223,27 @@ msgstr ""
 msgid "The Faugus library cannot be updated atomically."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:73
+#: src/services/game-optiscaler.vala:108
+msgid "Choose a Windows executable on the local filesystem."
+msgstr ""
+
+#: src/services/game-optiscaler.vala:123
 msgid "The OptiScaler download failed."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:77
+#: src/services/game-optiscaler.vala:127
 msgid "The OptiScaler download failed integrity verification."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:82
+#: src/services/game-optiscaler.vala:132
 msgid "The OptiScaler archive could not be extracted."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:127
+#: src/services/game-optiscaler.vala:159
+msgid "This game directory already has a ProtonPlus OptiScaler installation."
+msgstr ""
+
+#: src/services/game-optiscaler.vala:188
 #, c-format
 msgid ""
 "%s\n"
@@ -3245,85 +3251,93 @@ msgid ""
 "Use Manage OptiScaler to recover this installation. %s"
 msgstr ""
 
-#: src/services/game-optiscaler.vala:152
+#: src/services/game-optiscaler.vala:211 src/services/game-optiscaler.vala:224
+msgid "The recorded shortcut installation directory changed."
+msgstr ""
+
+#: src/services/game-optiscaler.vala:222
 msgid "Use the launcher and profile that installed OptiScaler for this game."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:158 src/services/game-optiscaler.vala:325
-#: src/services/game-optiscaler.vala:374
-#: src/services/lutris/lutris-configuration-service.vala:980
-#: src/services/steam/steam-optiscaler.vala:48
+#: src/services/game-optiscaler.vala:228 src/services/game-optiscaler.vala:493
+#: src/services/game-optiscaler.vala:542
+#: src/services/lutris/lutris-configuration-service.vala:976
+#: src/services/steam/steam-optiscaler.vala:108
 msgid "The OptiScaler installation record is invalid."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:180
+#: src/services/game-optiscaler.vala:253 src/services/game-optiscaler.vala:256
 msgid "The game directory is unavailable."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:186
+#: src/services/game-optiscaler.vala:262
 msgid "The game's installation changed. Try again."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:192
+#: src/services/game-optiscaler.vala:277
+msgid "The OptiScaler state directory could not be created."
+msgstr ""
+
+#: src/services/game-optiscaler.vala:284
 msgid "Choose a directory inside the game installation without symbolic links."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:199
-msgid "Choose the Windows game executable inside the game installation."
+#: src/services/game-optiscaler.vala:291
+msgid "Choose the game's 64-bit Windows executable inside the installation."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:206
+#: src/services/game-optiscaler.vala:374
 msgid "The game directory could not be opened."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:209
+#: src/services/game-optiscaler.vala:377
 msgid "Another operation is using this game directory."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:221
+#: src/services/game-optiscaler.vala:389
 msgid "Close the game before managing OptiScaler."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:237 src/services/game-optiscaler.vala:241
+#: src/services/game-optiscaler.vala:405 src/services/game-optiscaler.vala:409
 #, c-format
 msgid "Expected a regular OptiScaler file at %s."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:248
+#: src/services/game-optiscaler.vala:416
 #, c-format
 msgid "Could not verify the OptiScaler file at %s."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:276
+#: src/services/game-optiscaler.vala:444
 #, c-format
 msgid "An existing file or folder blocks the OptiScaler installation. %s"
 msgstr ""
 
-#: src/services/game-optiscaler.vala:284
+#: src/services/game-optiscaler.vala:452
 msgid "This game already has a ProtonPlus OptiScaler installation."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:306
+#: src/services/game-optiscaler.vala:474
 msgid "Could not create the OptiScaler staging directory."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:309
+#: src/services/game-optiscaler.vala:477
 msgid "Could not prepare the OptiScaler files."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:327
+#: src/services/game-optiscaler.vala:495
 msgid "Could not create an OptiScaler destination directory."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:350
+#: src/services/game-optiscaler.vala:518
 msgid "The OptiScaler archive layout is invalid."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:384
+#: src/services/game-optiscaler.vala:552
 msgid "The OptiScaler staging directory is invalid."
 msgstr ""
 
-#: src/services/game-optiscaler.vala:395
+#: src/services/game-optiscaler.vala:563
 msgid "The OptiScaler staging directory could not be cleared."
 msgstr ""
 
@@ -3498,7 +3512,7 @@ msgstr ""
 #: src/services/lutris/lutris-configuration-service.vala:232
 #: src/services/lutris/lutris-configuration-service.vala:237
 #: src/services/lutris/lutris-configuration-service.vala:455
-#: src/services/lutris/lutris-configuration-service.vala:1169
+#: src/services/lutris/lutris-configuration-service.vala:1186
 msgid "The Lutris game configuration is invalid."
 msgstr ""
 
@@ -3588,6 +3602,7 @@ msgid "The selected DLL conflicts with an existing Lutris override."
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:931
+#: src/services/lutris/lutris-configuration-service.vala:1165
 msgid "The Lutris environment variables could not be read."
 msgstr ""
 
@@ -3597,90 +3612,102 @@ msgid ""
 "installing OptiScaler."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:954
+#: src/services/lutris/lutris-configuration-service.vala:950
 #: src/services/lutris/lutris-optiscaler.vala:32
 msgid "The Lutris DLL overrides changed. Review them and try again."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:960
+#: src/services/lutris/lutris-configuration-service.vala:956
 msgid "The Lutris DLL overrides could not be saved."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:989
+#: src/services/lutris/lutris-configuration-service.vala:985
 msgid ""
 "The OptiScaler Lutris override was edited. Remove it before uninstalling."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:997
-#: src/services/lutris/lutris-configuration-service.vala:1006
-#: src/services/lutris/lutris-configuration-service.vala:1011
+#: src/services/lutris/lutris-configuration-service.vala:993
+#: src/services/lutris/lutris-configuration-service.vala:1002
+#: src/services/lutris/lutris-configuration-service.vala:1007
 msgid "The Lutris DLL overrides could not be read."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1034
+#: src/services/lutris/lutris-configuration-service.vala:1030
 msgid "The Lutris DLL overrides are ambiguous."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1044
+#: src/services/lutris/lutris-configuration-service.vala:1040
 msgid "The Lutris game configuration is read-only."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1047
+#: src/services/lutris/lutris-configuration-service.vala:1043
 msgid "Another Lutris configuration change is in progress."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1067
+#: src/services/lutris/lutris-configuration-service.vala:1063
 #: src/widgets/games/games-mass-edit-view.vala:496
 msgid "This tool is no longer available. Choose a different tool."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1072
+#: src/services/lutris/lutris-configuration-service.vala:1068
 msgid "The Lutris runner changed. Reopen the editor and try again."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1112
+#: src/services/lutris/lutris-configuration-service.vala:1108
 msgid "The selected runner does not support this Lutris option."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1118
+#: src/services/lutris/lutris-configuration-service.vala:1114
 msgid "DXVK and VKD3D versions can be changed for Wine runners only."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1125
+#: src/services/lutris/lutris-configuration-service.vala:1121
 #, c-format
 msgid "The selected %s version is no longer available."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1138
+#: src/services/lutris/lutris-configuration-service.vala:1134
 msgid "Enable the Lutris Runtime before changing the library preference."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1155
+#: src/services/lutris/lutris-configuration-service.vala:1154
 msgid "The Lutris system option cannot be edited."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1176
+#: src/services/lutris/lutris-configuration-service.vala:1167
+msgid ""
+"Remove standalone OptiScaler before defining WINEDLLOVERRIDES in the Lutris "
+"environment settings."
+msgstr ""
+
+#: src/services/lutris/lutris-configuration-service.vala:1169
+msgid ""
+"Remove standalone OptiScaler before enabling the runner's OptiScaler "
+"integration."
+msgstr ""
+
+#: src/services/lutris/lutris-configuration-service.vala:1193
 #, c-format
 msgid "This tool is no longer available. %s."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1188
+#: src/services/lutris/lutris-configuration-service.vala:1205
 msgid "Close the selected Lutris installation before saving."
 msgstr ""
 
 #. Native and Flatpak Lutris share a GApplication ID. If the other
 #. client owns it, GLib could hand the game ID to the wrong library.
-#: src/services/lutris/lutris-configuration-service.vala:1195
+#: src/services/lutris/lutris-configuration-service.vala:1212
 msgid "Close the other Lutris installation before launching this game."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1198
+#: src/services/lutris/lutris-configuration-service.vala:1215
 msgid ""
 "The selected Lutris game changed or its ID is no longer unique. Reload the "
 "Games list and try again."
 msgstr ""
 
-#: src/services/lutris/lutris-configuration-service.vala:1211
+#: src/services/lutris/lutris-configuration-service.vala:1228
 msgid "Could not read the Lutris game database."
 msgstr ""
 
@@ -3688,94 +3715,113 @@ msgstr ""
 msgid "The Proton-Autogen profile requires an absolute executable path."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:116
-msgid "Exit Steam completely and try again."
+#: src/services/steam/steam-configuration-service.vala:71
+#: src/widgets/games/games-mass-edit-view.vala:537
+msgid ""
+"Remove the standalone installation from the game's actions menu before "
+"enabling Proton's OptiScaler integration."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:120
-#: src/services/steam/steam-configuration-service.vala:127
+#: src/services/steam/steam-configuration-service.vala:121
+#: src/services/steam/steam-configuration-service.vala:128
 msgid "The Steam profile configuration is unavailable."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:123
+#: src/services/steam/steam-configuration-service.vala:124
+#: src/services/steam/steam-configuration-service.vala:162
 msgid ""
 "Apply the pending Steam launch-options change before managing OptiScaler."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:134
-#: src/services/steam/steam-configuration-service.vala:137
+#: src/services/steam/steam-configuration-service.vala:135
+#: src/services/steam/steam-configuration-service.vala:138
 msgid "The Steam profile configuration could not be read."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:140
+#: src/services/steam/steam-configuration-service.vala:141
+#: src/services/steam/steam-configuration-service.vala:173
 msgid "The game's Steam launch options changed. Review them and try again."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:144
+#: src/services/steam/steam-configuration-service.vala:145
+#: src/services/steam/steam-configuration-service.vala:176
 msgid "The Steam launch options could not be saved."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:269
+#: src/services/steam/steam-configuration-service.vala:159
+#: src/services/steam/steam-configuration-service.vala:194
+msgid "The Steam shortcut configuration is unavailable."
+msgstr ""
+
+#: src/services/steam/steam-configuration-service.vala:170
+msgid "The Steam shortcut changed. Reload the Games list and try again."
+msgstr ""
+
+#: src/services/steam/steam-configuration-service.vala:187
+msgid "Exit Steam completely and try again."
+msgstr ""
+
+#: src/services/steam/steam-configuration-service.vala:317
 msgid "A Steam compatibility key repair is in progress."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:337
+#: src/services/steam/steam-configuration-service.vala:385
 msgid "Unable to create shortcuts.vdf."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:346
+#: src/services/steam/steam-configuration-service.vala:394
 msgid "Configuration file is missing."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:351
+#: src/services/steam/steam-configuration-service.vala:399
 msgid "Configuration file could not be parsed."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:354
+#: src/services/steam/steam-configuration-service.vala:402
 msgid "The targeted Steam setting changed externally."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:356
+#: src/services/steam/steam-configuration-service.vala:404
 msgid "Unable to apply a pending Steam setting."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:452
-#: src/services/steam/steam-configuration-service.vala:457
+#: src/services/steam/steam-configuration-service.vala:500
+#: src/services/steam/steam-configuration-service.vala:505
 msgid "Steam compatibility mappings could not be read."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:470
+#: src/services/steam/steam-configuration-service.vala:518
 msgid "Steam compatibility mappings contain an invalid or repeated AppID."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:476
+#: src/services/steam/steam-configuration-service.vala:524
 msgid "A Steam compatibility mapping has an ambiguous tool name."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:490
+#: src/services/steam/steam-configuration-service.vala:538
 #, c-format
 msgid "Steam configuration has an ambiguous %s section."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:498
+#: src/services/steam/steam-configuration-service.vala:546
 msgid "A Steam compatibility mapping changed since the preview."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:501
+#: src/services/steam/steam-configuration-service.vala:549
 msgid "A Steam compatibility mapping could not be rewritten."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:520
+#: src/services/steam/steam-configuration-service.vala:568
 #, c-format
 msgid "The Steam mapping for AppID %u changed during the repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:552
+#: src/services/steam/steam-configuration-service.vala:600
 #: src/services/steam/steam-key-repair.vala:343
 msgid "Exit Steam completely before applying or resuming this repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:554
+#: src/services/steam/steam-configuration-service.vala:602
 msgid "Steam config.vdf changed during the repair."
 msgstr ""
 
@@ -3874,19 +3920,18 @@ msgid "A repair directory is missing or unsafe."
 msgstr ""
 
 #: src/services/steam/steam-optiscaler.vala:19
-msgid ""
-"OptiScaler requires an installed Steam game and a selected Steam profile."
+msgid "OptiScaler requires a selected Steam profile."
 msgstr ""
 
-#: src/services/steam/steam-optiscaler.vala:27
+#: src/services/steam/steam-optiscaler.vala:87
 msgid "Select a Windows game running with Proton."
 msgstr ""
 
-#: src/services/steam/steam-optiscaler.vala:40
+#: src/services/steam/steam-optiscaler.vala:100
 msgid "The OptiScaler launch options changed. Try again."
 msgstr ""
 
-#: src/services/steam/steam-optiscaler.vala:58
+#: src/services/steam/steam-optiscaler.vala:118
 msgid "The selected Steam profile changed. Try again."
 msgstr ""
 
@@ -3997,7 +4042,9 @@ msgid "Exit"
 msgstr ""
 
 #: src/widgets/controller-hint-bar.vala:121
-#: src/widgets/games/games-extra-button.vala:237
+#: src/widgets/games/games-extra-button.vala:346
+#: src/widgets/games/games-extra-button.vala:379
+#: src/widgets/games/games-mass-edit-view.vala:538
 #: src/widgets/preferences/preferences-dialog.vala:200
 msgid "Close"
 msgstr ""
@@ -4110,105 +4157,175 @@ msgstr ""
 msgid "Top face button"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:58
+#: src/widgets/games/games-extra-button.vala:65
 msgid "Game Actions"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:79
+#: src/widgets/games/games-extra-button.vala:86
 #: src/widgets/tools/tools-release-row.vala:284
 #: src/widgets/tools/tools-release-row.vala:729
 #, c-format
 msgid "Actions for %s"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:129
+#: src/widgets/games/games-extra-button.vala:137
 msgid "_Run Custom Executable…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:131
+#: src/widgets/games/games-extra-button.vala:139
 msgid "Open _Game Folder"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:133
+#: src/widgets/games/games-extra-button.vala:141
 msgid "Open _Prefix Folder"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:135
+#: src/widgets/games/games-extra-button.vala:143
 msgid "Open in Proton_tricks"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:137
+#: src/widgets/games/games-extra-button.vala:145
 msgid "Open Proton_DB"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:141
-msgid "Manage _OptiScaler…"
+#: src/widgets/games/games-extra-button.vala:174
+msgid "Remove _OptiScaler…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:170
-msgid "Remove OptiScaler?"
+#: src/widgets/games/games-extra-button.vala:174
+msgid "Remove _OptiScaler (Inactive)…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:171
-msgid ""
-"Close the launcher and game before removing OptiScaler. ProtonPlus keeps "
-"files that have been modified, including your settings."
+#: src/widgets/games/games-extra-button.vala:176
+msgid "Manage Existing _OptiScaler Files…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:173
-msgid "Windows executables"
+#: src/widgets/games/games-extra-button.vala:176
+msgid "Manage _OptiScaler Files (Inactive)…"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:178
+msgid "Recover _OptiScaler Installation…"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:180
+msgid "Install _OptiScaler…"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:203
+msgid "Remove OptiScaler?"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:204
+msgid ""
+"ProtonPlus keeps files that have been modified, including your settings."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:206
+msgid "OptiScaler is inactive. A Proton runtime is required to load it."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:208
+msgid "Windows executables"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:212
 msgid "Select the game executable"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:190
+#: src/widgets/games/games-extra-button.vala:236
+msgid "Choose the game's 64-bit Windows executable."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:242
+msgid "Use the game executable?"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:243
+msgid ""
+"The selected executable launches the Unreal game below. Install OptiScaler "
+"beside that game executable."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:248
+msgid "Use Game Executable"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:254
 msgid "Choose the OptiScaler DLL"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:191
+#: src/widgets/games/games-extra-button.vala:255
 msgid ""
 "Use dxgi.dll unless the game's OptiScaler compatibility notes specify "
 "another DLL."
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:197
+#: src/widgets/games/games-extra-button.vala:261
 msgid "Continue"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:204
+#: src/widgets/games/games-extra-button.vala:268
 #, c-format
 msgid "Install OptiScaler %s?"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:205
+#: src/widgets/games/games-extra-button.vala:269
 #, c-format
 msgid ""
-"This installs %s alongside the selected executable. Close the launcher and "
-"game before applying. OptiScaler can trigger anti-cheat and cause bans in "
-"online games."
+"This installs %s alongside the selected executable. OptiScaler can trigger "
+"anti-cheat and cause bans in online games."
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:211
+#: src/widgets/games/games-extra-button.vala:276
+msgid ""
+"ProtonPlus will close Steam before continuing. Save your progress and close "
+"any running games first."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:278
+msgid "Close Lutris and the game before continuing."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:286
 msgid "Remove"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:211
+#: src/widgets/games/games-extra-button.vala:286
 #: src/widgets/tools/tools-release-row.vala:908
 msgid "Install"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:215
+#: src/widgets/games/games-extra-button.vala:287
+msgid "Close Steam and Remove"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:287
+msgid "Close Steam and Install"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:296
+msgid "Close Steam?"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:297
+msgid ""
+"Steam opened while you were reviewing the operation. Save your progress and "
+"close any running games first."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:304
+#: src/widgets/games/games-extra-button.vala:326
 msgid "Removing OptiScaler…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:215
+#: src/widgets/games/games-extra-button.vala:304
+#: src/widgets/games/games-extra-button.vala:326
 msgid "Installing OptiScaler…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:220
-#: src/widgets/games/games-extra-button.vala:252
+#: src/widgets/games/games-extra-button.vala:309
+#: src/widgets/games/games-extra-button.vala:389
 #: src/widgets/games/games-mass-edit-view.vala:377
 #: src/widgets/header/header-downloads-indicator.vala:423
 #: src/widgets/header/header-downloads-indicator.vala:425
@@ -4220,85 +4337,114 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:235
+#: src/widgets/games/games-extra-button.vala:319
+#: src/widgets/main/steam-restart-presentation.vala:93
+msgid "Waiting for Steam to close…"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:344
 msgid "OptiScaler removed"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:235
+#: src/widgets/games/games-extra-button.vala:344
 msgid "OptiScaler installed"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:236
+#: src/widgets/games/games-extra-button.vala:345
 msgid "Launch the game and use Insert to open the OptiScaler overlay."
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:243
+#: src/widgets/games/games-extra-button.vala:352
 msgid "Could Not Manage OptiScaler"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:281
+#: src/widgets/games/games-extra-button.vala:360
+msgid "Close Steam manually or try again."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:363
+msgid "Wait for the current Steam operation to finish, then try again."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:366
+msgid "Close running games and compatibility tools, then try again."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:369
+msgid "Switch to Desktop Mode to manage OptiScaler."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:373
+msgid "Wait for Steam to finish starting or updating, then try again."
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:378
+msgid "Steam couldn’t close"
+msgstr ""
+
+#: src/widgets/games/games-extra-button.vala:418
 msgid "Supported"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:284
+#: src/widgets/games/games-extra-button.vala:421
 msgid "Running"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:287
+#: src/widgets/games/games-extra-button.vala:424
 msgid "Planned"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:290
+#: src/widgets/games/games-extra-button.vala:427
 msgid "Broken"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:293
+#: src/widgets/games/games-extra-button.vala:430
 msgid "Denied"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:296
+#: src/widgets/games/games-extra-button.vala:433
 #: src/widgets/tools/tools-releases-box.vala:1201
 msgid "Loading…"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:299
+#: src/widgets/games/games-extra-button.vala:436
 msgid "Unknown"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:302
+#: src/widgets/games/games-extra-button.vala:439
 #, c-format
 msgid "Anti-Cheat: %s"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:314
+#: src/widgets/games/games-extra-button.vala:451
 msgid "Select executable"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:340
+#: src/widgets/games/games-extra-button.vala:477
 msgid "Executables (*.exe, *.msi, *.msu, *.bat)"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:370
+#: src/widgets/games/games-extra-button.vala:507
 msgid "Compatibility Tool Not Found"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:371
+#: src/widgets/games/games-extra-button.vala:508
 #, c-format
 msgid ""
 "The compatibility tool required for %s is missing from your system. Please "
 "ensure it is correctly installed."
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:389
+#: src/widgets/games/games-extra-button.vala:526
 #, c-format
 msgid "Exit status: %d"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:395
+#: src/widgets/games/games-extra-button.vala:532
 msgid "Custom Executable Failed"
 msgstr ""
 
-#: src/widgets/games/games-extra-button.vala:396
+#: src/widgets/games/games-extra-button.vala:533
 #, c-format
 msgid "The custom executable for %s could not be launched."
 msgstr ""
@@ -4443,26 +4589,31 @@ msgid ""
 "safely."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:547
-#: src/widgets/games/games-mass-edit-view.vala:615
+#: src/widgets/games/games-mass-edit-view.vala:536
+#, c-format
+msgid "Standalone OptiScaler is installed for %s"
+msgstr ""
+
+#: src/widgets/games/games-mass-edit-view.vala:556
+#: src/widgets/games/games-mass-edit-view.vala:624
 msgid "The change could not be saved."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:548
+#: src/widgets/games/games-mass-edit-view.vala:557
 msgid "Could Not Change the Runner"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:590
+#: src/widgets/games/games-mass-edit-view.vala:599
 msgid "Batch Update Failed"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:591
+#: src/widgets/games/games-mass-edit-view.vala:600
 msgid ""
 "Some games could not be updated. Their tool or configuration may have "
 "changed or become unavailable."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:617
+#: src/widgets/games/games-mass-edit-view.vala:626
 msgid "Could Not Save Lutris Settings"
 msgstr ""
 
@@ -6172,101 +6323,101 @@ msgstr ""
 msgid "Couldn’t save the Steam restart reminder"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:192
+#: src/widgets/main/main-box.vala:189
 msgid "Saved Steam restart reminders couldn’t be loaded"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:228
+#: src/widgets/main/main-box.vala:225
 #, c-format
 msgid "Steam needs to restart before this change takes effect."
 msgid_plural "Steam needs to restart before these %u changes take effect."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/main/main-box.vala:229
+#: src/widgets/main/main-box.vala:226
 msgid ""
 "Save your progress and close any running games before continuing. In SteamOS "
 "Gaming Mode, Steam, running games, and ProtonPlus will close while Steam "
 "restarts."
 msgstr ""
 
-#: src/widgets/main/main-box.vala:230
+#: src/widgets/main/main-box.vala:227
 #: src/widgets/main/steam-restart-dialog.vala:8
 msgid "Restart Steam?"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:231 src/widgets/main/main-box.vala:285
+#: src/widgets/main/main-box.vala:228 src/widgets/main/main-box.vala:282
 #: src/widgets/main/steam-restart-dialog.vala:28
 msgid "Later"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:232
+#: src/widgets/main/main-box.vala:229
 #: src/widgets/main/steam-restart-banner.vala:13
 #: src/widgets/main/steam-restart-banner.vala:21
 msgid "Restart Steam"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:289
+#: src/widgets/main/main-box.vala:286
 msgid "Try Again"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:326
+#: src/widgets/main/main-box.vala:323
 msgid "Checking for updates"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:337 src/widgets/tools/tools-page.vala:685
+#: src/widgets/main/main-box.vala:334 src/widgets/tools/tools-page.vala:685
 msgid "Can't update while a game is running"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:340 src/widgets/tools/tools-page.vala:688
+#: src/widgets/main/main-box.vala:337 src/widgets/tools/tools-page.vala:688
 msgid "Nothing to update"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:347
+#: src/widgets/main/main-box.vala:344
 msgid "Everything is now up-to-date"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:350
+#: src/widgets/main/main-box.vala:347
 #, c-format
 msgid "Couldn't check for updates (Reason: %s)"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:357
+#: src/widgets/main/main-box.vala:354
 msgid "Update started"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:359
+#: src/widgets/main/main-box.vala:356
 msgid "Download started"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:365
+#: src/widgets/main/main-box.vala:362
 msgid "Download finished"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:367
+#: src/widgets/main/main-box.vala:364
 msgid "Download canceled"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:373
+#: src/widgets/main/main-box.vala:370
 #: src/widgets/tools/tools-release-row.vala:1360
 msgid "Download failed"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:391 src/widgets/main/main-box.vala:393
+#: src/widgets/main/main-box.vala:388 src/widgets/main/main-box.vala:390
 msgid "Update finished"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:391
+#: src/widgets/main/main-box.vala:388
 #, c-format
 msgid "%s is now up-to-date"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:393
+#: src/widgets/main/main-box.vala:390
 #, c-format
 msgid "%s is already up-to-date"
 msgstr ""
 
-#: src/widgets/main/main-box.vala:398
+#: src/widgets/main/main-box.vala:395
 msgid "Deleted"
 msgstr ""
 
@@ -6367,10 +6518,6 @@ msgstr ""
 
 #: src/widgets/main/steam-restart-presentation.vala:92
 msgid "Closing Steam…"
-msgstr ""
-
-#: src/widgets/main/steam-restart-presentation.vala:93
-msgid "Waiting for Steam to close…"
 msgstr ""
 
 #: src/widgets/main/steam-restart-presentation.vala:94

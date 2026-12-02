@@ -162,7 +162,10 @@ namespace ProtonPlus.Models {
                 if (compatibility_tool == null)
                     compatibility_tool = "Default";
 
-                var game = new Games.Steam.non_steam (appid, name, launch_options, compatibility_tool, launcher);
+                var executable = get_shortcut_field (entry.value, "Exe", VariantType.STRING);
+                var start_directory = get_shortcut_field (entry.value, "StartDir", VariantType.STRING);
+                var game = new Games.Steam.non_steam (appid, name, launch_options, compatibility_tool, launcher,
+                    executable?.get_string () ?? "", start_directory?.get_string () ?? "");
 
                 non_steam_games.append (game);
             }

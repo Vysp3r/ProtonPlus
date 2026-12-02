@@ -531,6 +531,15 @@ namespace ProtonPlus.Widgets.Games {
                         ProtonPlus.Widgets.Window.present_dialog_for_controller (dialog, (Gtk.Window) this.get_root ());
                         return;
                     }
+                    if (launch_write.requires_persistence &&
+                        Services.SteamOptiScaler.runner_integration_conflicts (steam_game, launch_write.launch_line)) {
+                        var dialog = new Adw.AlertDialog (_("Standalone OptiScaler is installed for %s").printf (steam_game.name),
+                            _("Remove the standalone installation from the game's actions menu before enabling Proton's OptiScaler integration."));
+                        dialog.add_response ("close", _("Close"));
+                        dialog.set_close_response ("close");
+                        Window.present_dialog_for_controller (dialog, this);
+                        return;
+                    }
                     launch_writes.set (steam_game, launch_write);
                 }
             }

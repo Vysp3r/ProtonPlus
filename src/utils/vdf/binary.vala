@@ -133,8 +133,8 @@ namespace ProtonPlus.Utils.VDF {
             writer.put_byte (BIN_TYPES.BIN_TYPE_END);
         }
 
-        public void save () throws Error {
-            var output_stream = file.replace (null, false, FileCreateFlags.PRIVATE);
+        public void save (string? etag = null) throws Error {
+            var output_stream = file.replace (etag, false, FileCreateFlags.PRIVATE);
             writer = new DataOutputStream (output_stream);
             writer.set_byte_order (DataStreamByteOrder.LITTLE_ENDIAN);
 

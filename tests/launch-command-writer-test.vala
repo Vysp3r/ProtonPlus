@@ -44,6 +44,10 @@ namespace AppTests.LaunchCommandWriterTest {
 
     private void test_optiscaler_override () {
         var writer = new LaunchCommandWriter ();
+        assert (LaunchCommandWriter.enables_runner_optiscaler ("PROTON_USE_OPTISCALER='v0.9.5' %command%"));
+        assert (LaunchCommandWriter.enables_runner_optiscaler ("PROTON_ADD_CONFIG=wow64,optiscaler %command%"));
+        assert (!LaunchCommandWriter.enables_runner_optiscaler ("PROTON_USE_OPTISCALER=0 %command%"));
+        assert (!LaunchCommandWriter.enables_runner_optiscaler ("%command% PROTON_USE_OPTISCALER=1"));
         try {
             assert (writer.prepare_optiscaler_override ("--flag --flag", "dxgi")
                 == "WINEDLLOVERRIDES=dxgi=n,b %command% --flag --flag");
@@ -53,6 +57,8 @@ namespace AppTests.LaunchCommandWriterTest {
             assert (writer.prepare_optiscaler_override (after, "dxgi") == after);
             assert (writer.remove_optiscaler_override (after, before, after, "dxgi") == before);
             assert (writer.remove_optiscaler_override (after + " --new", before, after, "dxgi") == before + " --new");
+            var edited = "PROTON_USE_OPTISCALER=1 WINEDLLOVERRIDES=wined3d=b %command%";
+            assert (writer.remove_optiscaler_override (edited, before, after, "dxgi") == edited);
             var new_override = writer.prepare_optiscaler_override ("%command%", "dxgi");
             assert (writer.remove_optiscaler_override (new_override + " --new", "%command%", new_override, "dxgi")
                 == "%command% --new");

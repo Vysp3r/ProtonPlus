@@ -40,6 +40,25 @@ namespace ProtonPlus.Services {
          * cancelled GTask would erase our typed result.  Callers pass a
          * GCancellable here; it is checked and forwarded below. */
         public async SteamRestartOperationResult restart_target (SteamRestartTarget target, Object? cancellation = null) {
+            return yield run_operation (target, false, cancellation);
+        }
+
+        public async SteamRestartOperationResult close_target (SteamRestartTarget target, Object? cancellation = null) {
+            return yield run_operation (target, true, cancellation);
+        }
+
+        internal async bool requires_shutdown (SteamRestartTarget target) {
+            bool required = true;
+            SourceFunc resume = requires_shutdown.callback;
+            new Thread<void> ("steam-close-preview", () => {
+                required = !is_confirmed_stopped (session_service.inspect (target));
+                Idle.add ((owned) resume);
+            });
+            yield;
+            return required;
+        }
+
+        private async SteamRestartOperationResult run_operation (SteamRestartTarget target, bool close_only, Object? cancellation) {
             if (operation_active)
                 return result (target, SteamRestartOperationState.FAILED, SteamRestartFailureReason.ALREADY_IN_PROGRESS, false, false, false, false, false, false, last_snapshot, "Another Steam restart transaction is still active.");
             operation_active = true;
@@ -49,15 +68,18 @@ namespace ProtonPlus.Services {
                  * completes through the main context like all other async
                  * transactions. */
                 yield yield_main_context ();
-                completed = yield run (target, cancellation);
+                completed = yield run (target, close_only, cancellation);
             } finally {
                 operation_active = false;
             }
-            operation_completed (completed);
+            if (close_only)
+                transition (SteamRestartOperationState.IDLE);
+            else
+                operation_completed (completed);
             return completed;
         }
 
-        private async SteamRestartOperationResult run (SteamRestartTarget target, Object? cancellation) {
+        private async SteamRestartOperationResult run (SteamRestartTarget target, bool close_only, Object? cancellation) {
             var cancellable = cancellation as Cancellable;
             var shutdown_sent = false;
             var stopped = false;
@@ -66,44 +88,64 @@ namespace ProtonPlus.Services {
             transition (SteamRestartOperationState.PREFLIGHT);
             if (cancelled (cancellable))
                 return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Cancelled before preflight.");
-            if (restart_manager.pending_count_for_target (target) == 0)
+            if (!close_only && restart_manager.pending_count_for_target (target) == 0)
                 return fail (target, SteamRestartFailureReason.NO_PENDING_CHANGES, shutdown_sent, stopped, launch_sent, started, "No pending restart receipts exist for this physical target.");
-            var preflight = observe (target);
+            var preflight = observe (target, !close_only);
             var steamos_handoff = preflight.session_mode == SteamSessionMode.STEAMOS_GAMING_MODE;
-            var preflight_reason = reject_preflight (target, preflight, steamos_handoff);
+            var preflight_reason = reject_preflight (target, preflight, steamos_handoff && !close_only);
             if (preflight_reason != SteamRestartFailureReason.NONE) {
                 var detail = "Restart preflight rejected the current Steam observation (%s). %s".printf (
                     preflight_reason.to_string (), string.joinv (" ", preflight.diagnostics.to_array ()));
                 return fail (target, preflight_reason, shutdown_sent, stopped, launch_sent, started, detail);
             }
+            if (close_only && is_confirmed_stopped (preflight))
+                return confirmed_closed (target, false);
+            if (close_only && steamos_handoff)
+                return fail (target, SteamRestartFailureReason.STEAMOS_CONFIGURATION_REQUIRES_DESKTOP_MODE,
+                    false, false, false, false, "SteamOS Gaming Mode cannot continue a close-only operation in ProtonPlus.");
             if (steamos_handoff)
                 return yield request_steamos_handoff (target, preflight, cancellable);
-            var original_identity = identity (target, preflight) ?? pending_identity (target);
+            var original_identity = identity (target, preflight);
+            if (close_only) {
+                if (target.installation_kind != SteamInstallationKind.NATIVE && target.installation_kind != SteamInstallationKind.FLATPAK)
+                    return fail (target, SteamRestartFailureReason.GRACEFUL_SHUTDOWN_UNSUPPORTED,
+                        false, false, false, false, "This installation kind has no validated graceful shutdown strategy.");
+                if (original_identity == null)
+                    return fail (target, SteamRestartFailureReason.STATE_UNKNOWN_OR_AMBIGUOUS,
+                        false, false, false, false, "Closing Steam requires a confirmed running session with a stable identity.");
+            } else {
+                original_identity = original_identity ?? pending_identity (target);
 
-            /* Check that relaunch is available before asking Steam to exit. */
-            var use_host_flatpak = target.installation_kind == SteamInstallationKind.FLATPAK && ProtonPlus.Globals.IS_FLATPAK;
-            var relaunch_available = use_host_flatpak
-                ? target.flatpak_application_id == SteamRestartTarget.FLATPAK_APPLICATION_ID
-                    && (yield backend.has_host_flatpak_steam (cancellable))
-                : has_relaunch_strategy (target);
-            if (cancelled (cancellable))
-                return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Cancelled while checking Steam relaunch availability.");
-            if (!relaunch_available)
-                return fail (target, SteamRestartFailureReason.RELAUNCH_UNAVAILABLE, shutdown_sent, stopped, launch_sent, started, "No validated target-specific relaunch strategy is currently available.");
+                /* Check that relaunch is available before asking Steam to exit. */
+                var use_host_flatpak = target.installation_kind == SteamInstallationKind.FLATPAK && ProtonPlus.Globals.IS_FLATPAK;
+                var relaunch_available = use_host_flatpak
+                    ? target.flatpak_application_id == SteamRestartTarget.FLATPAK_APPLICATION_ID
+                        && (yield backend.has_host_flatpak_steam (cancellable))
+                    : has_relaunch_strategy (target);
+                if (cancelled (cancellable))
+                    return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Cancelled while checking Steam relaunch availability.");
+                if (!relaunch_available)
+                    return fail (target, SteamRestartFailureReason.RELAUNCH_UNAVAILABLE, shutdown_sent, stopped, launch_sent, started, "No validated target-specific relaunch strategy is currently available.");
 
-            /* The stopped path intentionally persists the stop observation then
-             * launches only through the narrow installation-kind policy. */
-            if (is_confirmed_stopped (preflight)) {
-                if (use_host_flatpak && !is_confirmed_stopped (observe (target)))
-                    return fail (target, SteamRestartFailureReason.TARGET_SNAPSHOT_MISMATCH,
-                        shutdown_sent, stopped, launch_sent, started, "Steam state changed during the host relaunch check.");
-                stopped = true;
-                return yield reconcile_and_launch (target, original_identity, shutdown_sent, stopped, cancellable);
+                /* The stopped path intentionally persists the stop observation then
+                 * launches only through the narrow installation-kind policy. */
+                if (is_confirmed_stopped (preflight)) {
+                    if (use_host_flatpak && !is_confirmed_stopped (observe (target)))
+                        return fail (target, SteamRestartFailureReason.TARGET_SNAPSHOT_MISMATCH,
+                            shutdown_sent, stopped, launch_sent, started, "Steam state changed during the host relaunch check.");
+                    stopped = true;
+                    return yield reconcile_and_launch (target, original_identity, shutdown_sent, stopped, cancellable);
+                }
             }
-            var dispatch_snapshot = observe (target);
+            var dispatch_snapshot = observe (target, !close_only);
             var dispatch_reason = reject_preflight (target, dispatch_snapshot);
             if (dispatch_reason != SteamRestartFailureReason.NONE)
                 return fail (target, dispatch_reason, shutdown_sent, stopped, launch_sent, started, "Steam observation changed before shutdown dispatch.");
+            if (close_only && is_confirmed_stopped (dispatch_snapshot))
+                return confirmed_closed (target, false);
+            if (close_only && dispatch_snapshot.session_mode == SteamSessionMode.STEAMOS_GAMING_MODE)
+                return fail (target, SteamRestartFailureReason.STEAMOS_CONFIGURATION_REQUIRES_DESKTOP_MODE,
+                    false, false, false, false, "Steam entered Gaming Mode before shutdown dispatch.");
             if (!same_identity (original_identity, identity (target, dispatch_snapshot)))
                 return fail (target, SteamRestartFailureReason.TARGET_SNAPSHOT_MISMATCH, shutdown_sent, stopped, launch_sent, started, "Steam generation changed between preflight and shutdown dispatch.");
             if (cancelled (cancellable))
@@ -124,8 +166,10 @@ namespace ProtonPlus.Services {
             for (uint poll = 0; poll < exit_poll_limit; poll++) {
                 if (cancelled (cancellable))
                     return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Shutdown was dispatched; no automatic relaunch follows cancellation.");
-                var observed = observe (target);
+                var observed = observe (target, !close_only);
                 if (is_confirmed_stopped (observed)) {
+                    if (close_only)
+                        return confirmed_closed (target, shutdown_sent);
                     stopped = true;
                     return yield reconcile_and_launch (target, original_identity, shutdown_sent, stopped, cancellable);
                 }
@@ -135,6 +179,11 @@ namespace ProtonPlus.Services {
                     return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Shutdown was dispatched; polling was cancelled.");
             }
             return fail (target, SteamRestartFailureReason.EXIT_TIMEOUT, shutdown_sent, stopped, launch_sent, started, "Timed out waiting for confirmed Steam exit; no force termination was attempted.");
+        }
+
+        private SteamRestartOperationResult confirmed_closed (SteamRestartTarget target, bool shutdown_sent) {
+            return result (target, SteamRestartOperationState.SUCCEEDED, SteamRestartFailureReason.NONE,
+                shutdown_sent, true, false, false, false, false, last_snapshot, "Steam exit was confirmed.");
         }
 
         private async SteamRestartOperationResult request_steamos_handoff (

@@ -280,6 +280,8 @@ namespace ProtonPlus.LaunchOptions {
                 throw new IOError.INVALID_ARGUMENT (_("Choose a supported OptiScaler DLL name."));
             var parsed = parser.parse (source);
             validate_optiscaler_source (parsed);
+            if (runner_optiscaler_enabled_in (parsed))
+                throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
 
             var assignment = "WINEDLLOVERRIDES=";
             var override_index = -1;
@@ -291,15 +293,6 @@ namespace ProtonPlus.LaunchOptions {
                 raw_offset = offset + token.raw.length;
                 if (i >= (parsed.command_boundaries.size == 0 ? 0 : parsed.command_boundary_indexes[0]))
                     break;
-                if (token.value.has_prefix ("PROTON_USE_OPTISCALER=")
-                    && token.value != "PROTON_USE_OPTISCALER=0")
-                    throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
-                if (token.value.has_prefix ("PROTON_ADD_CONFIG=")) {
-                    foreach (var config in token.value.substring ("PROTON_ADD_CONFIG=".length).split (",")) {
-                        if (config == "optiscaler" || config.has_prefix ("optiscaler="))
-                            throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
-                    }
-                }
                 if (!token.value.has_prefix (assignment))
                     continue;
                 if (override_index >= 0 || !token.raw.has_prefix (assignment) || offset < 0)
@@ -316,25 +309,58 @@ namespace ProtonPlus.LaunchOptions {
 
             var word = parsed.tokens[override_index];
             var value = word.value.substring (assignment.length);
-            var found = false;
-            foreach (var entry in value.split (";")) {
-                var parts = entry.split ("=", 2);
-                foreach (var name in parts[0].split (",")) {
-                    var stem = name.strip ().ascii_down ();
-                    if (stem.has_suffix (".dll"))
-                        stem = stem.substring (0, stem.length - 4);
-                    if (stem != dll && stem != "*" + dll && stem != "*")
-                        continue;
-                    if (found || stem != dll || parts.length != 2 || parts[1] != "n,b")
-                        throw new IOError.BUSY (_("The selected DLL conflicts with an existing Wine override."));
-                    found = true;
-                }
-            }
-            if (found)
+            if (has_optiscaler_dll_override (value, dll))
                 return source;
             var end = override_offset + word.raw.length;
             return source.substring (0, end) + Shell.quote ((value == "" ? "" : ";") + dll + "=n,b")
                 + source.substring (end);
+        }
+
+        public static bool enables_runner_optiscaler (string source) {
+            return runner_optiscaler_enabled_in (new LaunchCommandParser ().parse (source));
+        }
+
+        private static bool runner_optiscaler_enabled_in (LaunchCommandParseResult parsed) {
+            const string FLAG = "PROTON_USE_OPTISCALER=";
+            const string CONFIG = "PROTON_ADD_CONFIG=";
+            var end = parsed.command_boundary_indexes.size == 0 ? 0 : parsed.command_boundary_indexes[0];
+            for (var i = 0; i < end; i++) {
+                var value = parsed.tokens[i].value;
+                if (value.has_prefix (FLAG) && runner_optiscaler_enabled (value.substring (FLAG.length), null))
+                    return true;
+                if (value.has_prefix (CONFIG) && runner_optiscaler_enabled (null, value.substring (CONFIG.length)))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static bool runner_optiscaler_enabled (string? flag, string? configuration) {
+            if (flag != null && flag != "" && flag != "0")
+                return true;
+            foreach (var entry in (configuration ?? "").split (",")) {
+                if (entry == "optiscaler" || entry.has_prefix ("optiscaler="))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool has_optiscaler_dll_override (string value, string dll) throws Error {
+            var found = false;
+            foreach (var entry in value.split (";")) {
+                var parts = entry.split ("=", 2);
+                foreach (var name in parts[0].split (",")) {
+                    var spelling = name.strip ().ascii_down ().replace ("\\", "/");
+                    var stem = Path.get_basename (spelling);
+                    if (stem.has_suffix (".dll"))
+                        stem = stem.substring (0, stem.length - 4);
+                    if (stem != dll && stem != "*" + dll && stem != "*")
+                        continue;
+                    if (found || stem != dll || spelling.contains ("/") || parts.length != 2 || parts[1] != "n,b")
+                        throw new IOError.BUSY (_("The selected DLL conflicts with an existing Wine override."));
+                    found = true;
+                }
+            }
+            return found;
         }
 
         public string remove_optiscaler_override (string current, string before, string after, string dll) throws Error {
@@ -356,7 +382,8 @@ namespace ProtonPlus.LaunchOptions {
                     end++;
                 return current.substring (0, offset) + (before_word ?? "") + current.substring (end);
             }
-            if (prepare_optiscaler_override (current, dll) != current)
+            var current_token = new LaunchOptionShellTokenizer ().tokenize (current_word)[0];
+            if (!has_optiscaler_dll_override (current_token.value.substring ("WINEDLLOVERRIDES=".length), dll))
                 return current;
             throw new IOError.BUSY (_("The OptiScaler Wine override was edited. Remove it from Steam launch options before uninstalling."));
         }

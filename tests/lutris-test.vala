@@ -1212,6 +1212,14 @@ def get_wine_path_for_version(version):
                 string installed;
                 FileUtils.get_contents (fixture.profile, out installed);
                 assert (installed.contains ("# Keep this comment") && installed.contains ("KEEP: value"));
+                var receipt = Path.build_filename (game.installdir, ".protonplus-optiscaler");
+                FileUtils.set_contents (receipt, "[install]\nformat=1\nphase=preparing\n");
+                var edits = new Gee.HashMap<string, string?> ();
+                edits.set (LutrisGameOptions.ENVIRONMENT, "KEEP=value\nPROTON_USE_OPTISCALER=1");
+                assert (!save_options (game, false, null, edits));
+                edits.set (LutrisGameOptions.ENVIRONMENT, "KEEP=value\nWINEDLLOVERRIDES=dxgi=b");
+                assert (!save_options (game, false, null, edits));
+                assert (FileUtils.unlink (receipt) == 0);
                 var reuse = yield service.prepare_settings ("dxgi");
                 assert (reuse.before == settings.after && reuse.after == settings.after);
 

@@ -1,6 +1,13 @@
 namespace ProtonPlus.Services {
     using ProtonPlus.Models;
 
+    public enum OptiScalerInstallStatus {
+        NOT_INSTALLED,
+        INSTALLED,
+        MANAGE_EXISTING,
+        RECOVERY_REQUIRED
+    }
+
     public class OptiScalerSettings : Object {
         public string before { get; private set; }
         public string after { get; private set; }
@@ -47,10 +54,48 @@ namespace ProtonPlus.Services {
         internal abstract async string read_settings (string? expected = null) throws Error;
         public abstract async void write_settings (string expected, string replacement, string dll, bool installing) throws Error;
         public abstract string restore_settings (string current, string before, string after, string dll) throws Error;
+        protected virtual string? standalone_receipt_path () { return null; }
 
         public static bool has_receipt (string root) {
             return FileUtils.test (Path.build_filename (root, RECEIPT),
                 FileTest.EXISTS | FileTest.IS_SYMLINK);
+        }
+
+        public static OptiScalerInstallStatus install_status (string root) {
+            return status_for_receipt (Path.build_filename (root, RECEIPT), root);
+        }
+
+        internal static OptiScalerInstallStatus status_for_receipt (string path, string? root = null) {
+            if (!FileUtils.test (path, FileTest.EXISTS | FileTest.IS_SYMLINK))
+                return OptiScalerInstallStatus.NOT_INSTALLED;
+            try {
+                var receipt = read_receipt (path);
+                if (receipt.get_integer ("install", "format") == 1) {
+                    switch (receipt.get_string ("install", "phase")) {
+                    case "installed":
+                        var game_root = canonical_root (root ?? receipt.get_string ("install", "root"));
+                        var directory = receipt_directory (receipt, game_root);
+                        var dll = receipt.get_string ("install", "dll");
+                        validate_dll (dll);
+                        if (!regular (Path.build_filename (directory, dll + ".dll")))
+                            break;
+                        return OptiScalerInstallStatus.INSTALLED;
+                    case "deployed":
+                        // Older receipts used this phase for completed installs.
+                        return OptiScalerInstallStatus.MANAGE_EXISTING;
+                    }
+                }
+            } catch (Error error) {
+                debug ("Could not read OptiScaler status: %s", error.message);
+            }
+            return OptiScalerInstallStatus.RECOVERY_REQUIRED;
+        }
+
+        static KeyFile read_receipt (string path) throws Error {
+            var receipt = new KeyFile ();
+            var contents = Utils.Filesystem.read_regular_text (path);
+            receipt.load_from_data (contents, contents.length, KeyFileFlags.NONE);
+            return receipt;
         }
 
         public async void install (owned string executable, string dll, OptiScalerSettings settings,
@@ -58,8 +103,13 @@ namespace ProtonPlus.Services {
             validate_dll (dll);
             var before = settings.before;
             var after = settings.after;
-            var root = resolve_root ();
-            if (executable.has_prefix (game.installdir + "/"))
+            var external_path = standalone_receipt_path ();
+            if (!Path.is_absolute (executable))
+                throw new IOError.INVALID_FILENAME (_("Choose a Windows executable on the local filesystem."));
+            var root = canonical_root (external_path == null ? game.installdir : Path.get_dirname (executable));
+            if (external_path != null)
+                executable = Path.build_filename (root, Path.get_basename (executable));
+            else if (executable.has_prefix (game.installdir + "/"))
                 executable = root + executable.substring (game.installdir.length);
             var directory = executable_directory (root, executable);
             yield read_settings (before);
@@ -82,37 +132,48 @@ namespace ProtonPlus.Services {
                     throw new IOError.INVALID_DATA (_("The OptiScaler archive could not be extracted."));
                 cancellable.set_error_if_cancelled ();
 
-                var lock_fd = lock_root (root);
+                var lock_fd = -1;
+                var state_lock_fd = -1;
                 try {
-                    check_current_game (root);
+                    state_lock_fd = lock_receipt_directory (external_path, true);
+                    lock_fd = lock_root (root);
+                    check_current_game (root, external_path);
                     executable_directory (root, executable);
                     yield read_settings (before);
                     var receipt = new KeyFile ();
                     receipt.set_integer ("install", "format", 1);
                     receipt.set_string ("install", "owner", owner ());
                     receipt.set_string ("install", "release", RELEASE);
+                    if (external_path != null)
+                        receipt.set_string ("install", "root", root);
                     receipt.set_string ("install", "directory", directory == root ? "." : directory.substring (root.length + 1));
                     receipt.set_string ("install", "dll", dll);
                     receipt.set_string ("install", "before", before);
                     receipt.set_string ("install", "after", after);
-                    var receipt_path = Path.build_filename (root, RECEIPT);
+                    var receipt_path = external_path ?? Path.build_filename (root, RECEIPT);
                     var activation_attempted = false;
                     try {
                         yield run_files (() => {
                             validate_directory (root, directory);
+                            if (external_path != null && has_receipt (root))
+                                throw new IOError.EXISTS (_("This game directory already has a ProtonPlus OptiScaler installation."));
                             stage_install (receipt, receipt_path, directory, (!) payload, dll);
                         });
                         yield check_processes (root, CompatibilityProcessOperationKind.INSTALL);
                         cancellable.set_error_if_cancelled ();
-                        check_current_game (root);
+                        check_current_game (root, external_path);
                         yield read_settings (before);
                         yield run_files (() => {
                             validate_directory (root, directory);
                             promote_install (receipt, receipt_path, directory, dll);
                         });
-                        check_current_game (root);
+                        check_current_game (root, external_path);
                         activation_attempted = true;
                         yield write_settings (before, after, dll, true);
+                        yield run_files (() => {
+                            validate_directory (root, directory);
+                            save_phase (receipt, receipt_path, "installed");
+                        });
                     } catch (Error install_error) {
                         if (receipt.has_key ("install", "phase") && exists (receipt_path)) {
                             try {
@@ -131,7 +192,10 @@ namespace ProtonPlus.Services {
                         throw install_error;
                     }
                 } finally {
-                    Posix.close (lock_fd);
+                    if (lock_fd >= 0)
+                        Posix.close (lock_fd);
+                    if (state_lock_fd >= 0)
+                        Posix.close (state_lock_fd);
                 }
             } finally {
                 yield Utils.Filesystem.delete_directory (workspace);
@@ -139,20 +203,26 @@ namespace ProtonPlus.Services {
         }
 
         public async void remove () throws Error {
-            var root = resolve_root ();
+            var external_path = standalone_receipt_path ();
+            var recorded_root = external_path == null ? game.installdir
+                : read_receipt ((!) external_path).get_string ("install", "root");
+            var root = canonical_root (recorded_root);
+            if (external_path != null && root != recorded_root)
+                throw new IOError.INVALID_DATA (_("The recorded shortcut installation directory changed."));
             yield check_processes (root, CompatibilityProcessOperationKind.REMOVAL);
-            var lock_fd = lock_root (root);
+            var lock_fd = -1;
+            var state_lock_fd = -1;
             try {
-                check_current_game (root);
-                var path = Path.build_filename (root, RECEIPT);
-                var receipt = new KeyFile ();
-                var contents = Utils.Filesystem.read_regular_text (path);
-                receipt.load_from_data (contents, contents.length, KeyFileFlags.NONE);
+                state_lock_fd = lock_receipt_directory (external_path, false);
+                lock_fd = lock_root (root);
+                check_current_game (root, external_path);
+                var path = external_path ?? Path.build_filename (root, RECEIPT);
+                var receipt = read_receipt (path);
                 if (receipt.get_integer ("install", "format") != 1 || receipt.get_string ("install", "owner") != owner ())
                     throw new IOError.PERMISSION_DENIED (_("Use the launcher and profile that installed OptiScaler for this game."));
-                var relative = receipt.get_string ("install", "directory");
-                var directory = relative == "." ? root : Path.build_filename (root, relative);
-                validate_directory (root, directory);
+                if (external_path != null && receipt.get_string ("install", "root") != root)
+                    throw new IOError.WRONG_ETAG (_("The recorded shortcut installation directory changed."));
+                var directory = receipt_directory (receipt, root);
                 var dll = receipt.get_string ("install", "dll");
                 if (!(dll in DLLS))
                     throw new IOError.INVALID_DATA (_("The OptiScaler installation record is invalid."));
@@ -160,7 +230,8 @@ namespace ProtonPlus.Services {
                 var before = receipt.get_string ("install", "before");
                 var after = receipt.get_string ("install", "after");
                 var current = yield read_settings ();
-                if (receipt.get_string ("install", "phase") == "deployed") {
+                var phase = receipt.get_string ("install", "phase");
+                if (phase == "deployed" || phase == "installed") {
                     var replacement = restore_settings (current, before, after, dll);
                     yield write_settings (current, replacement, dll, false);
                 }
@@ -170,20 +241,41 @@ namespace ProtonPlus.Services {
                     File.new_for_path (path).delete ();
                 });
             } finally {
-                Posix.close (lock_fd);
+                if (lock_fd >= 0)
+                    Posix.close (lock_fd);
+                if (state_lock_fd >= 0)
+                    Posix.close (state_lock_fd);
             }
         }
 
-        string resolve_root () throws Error {
-            var root = Posix.realpath (game.installdir);
+        static string canonical_root (string path) throws Error {
+            if (!Path.is_absolute (path))
+                throw new IOError.NOT_FOUND (_("The game directory is unavailable."));
+            var root = Posix.realpath (path);
             if (root == null || root == "/" || !FileUtils.test (root, FileTest.IS_DIR))
                 throw new IOError.NOT_FOUND (_("The game directory is unavailable."));
             return root;
         }
 
-        void check_current_game (string root) throws Error {
-            if (resolve_root () != root)
+        void check_current_game (string root, string? external_path) throws Error {
+            if (canonical_root (external_path == null ? game.installdir : root) != root)
                 throw new IOError.BUSY (_("The game's installation changed. Try again."));
+        }
+
+        static string receipt_directory (KeyFile receipt, string root) throws Error {
+            var relative = receipt.get_string ("install", "directory");
+            var directory = relative == "." ? root : Path.build_filename (root, relative);
+            validate_directory (root, directory);
+            return directory;
+        }
+
+        static int lock_receipt_directory (string? path, bool create) throws Error {
+            if (path == null)
+                return -1;
+            var directory = Path.get_dirname (path);
+            if (create && DirUtils.create_with_parents (directory, 0700) != 0)
+                throw new IOError.FAILED (_("The OptiScaler state directory could not be created."));
+            return lock_root (directory);
         }
 
         static void validate_directory (string root, string directory) throws Error {
@@ -195,9 +287,85 @@ namespace ProtonPlus.Services {
         static string executable_directory (string root, string executable) throws Error {
             var directory = Path.get_dirname (executable);
             validate_directory (root, directory);
-            if (!executable.ascii_down ().has_suffix (".exe") || !regular (executable))
-                throw new IOError.INVALID_FILENAME (_("Choose the Windows game executable inside the game installation."));
+            if (!is_supported_executable (executable))
+                throw new IOError.INVALID_FILENAME (_("Choose the game's 64-bit Windows executable inside the installation."));
             return directory;
+        }
+
+        public static bool is_supported_executable (string executable) {
+            if (!executable.ascii_down ().has_suffix (".exe"))
+                return false;
+            var fd = Posix.open (executable, Posix.O_RDONLY | Posix.O_NOFOLLOW | Posix.O_NONBLOCK | Posix.O_CLOEXEC);
+            if (fd < 0)
+                return false;
+            try {
+                Posix.Stat info;
+                uint8 dos[64];
+                if (Posix.fstat (fd, out info) != 0 || !Posix.S_ISREG (info.st_mode)
+                    || Posix.pread (fd, dos, dos.length, 0) != dos.length || dos[0] != 'M' || dos[1] != 'Z')
+                    return false;
+                // e_lfanew points to the PE signature and COFF header.
+                var offset = (uint32) dos[60] | ((uint32) dos[61] << 8)
+                    | ((uint32) dos[62] << 16) | ((uint32) dos[63] << 24);
+                uint8 pe[26];
+                return offset >= dos.length && Posix.pread (fd, pe, pe.length, (Posix.off_t) offset) == pe.length
+                    && pe[0] == 'P' && pe[1] == 'E' && pe[2] == 0 && pe[3] == 0
+                    && pe[4] == 0x64 && pe[5] == 0x86 // IMAGE_FILE_MACHINE_AMD64
+                    && (pe[22] & 0x02) != 0 && (pe[23] & 0x20) == 0 // Executable image, not a DLL.
+                    && pe[24] == 0x0b && pe[25] == 0x02; // PE32+
+            } finally {
+                Posix.close (fd);
+            }
+        }
+
+        public static string? unreal_shipping_executable (string launcher) {
+            if (!Path.is_absolute (launcher) || !is_supported_executable (launcher))
+                return null;
+            var basename = Path.get_basename (launcher);
+            var project = basename.substring (0, basename.length - ".exe".length);
+            if (project == "" || project.ascii_down () == "engine")
+                return null;
+            var root = Posix.realpath (Path.get_dirname (launcher));
+            if (root == null)
+                return null;
+            var directory = Path.build_filename (root, project, "Binaries", "Win64");
+            var shipping = Path.build_filename (directory, project + "-Win64-Shipping.exe");
+            return Posix.realpath (directory) == directory && is_supported_executable (shipping) ? shipping : null;
+        }
+
+        public static string? suggest_game_executable (string folder) {
+            if (!Path.is_absolute (folder))
+                return null;
+            var root = Posix.realpath (folder);
+            if (root == null || root == "/")
+                return null;
+            var unity = regular (Path.build_filename (root, "UnityPlayer.dll"));
+            try {
+                var entries = Dir.open (root);
+                string? candidate = null;
+                string? entry;
+                while ((entry = entries.read_name ()) != null) {
+                    if (!entry.ascii_down ().has_suffix (".exe"))
+                        continue;
+                    var executable = Path.build_filename (root, entry);
+                    var match = unreal_shipping_executable (executable);
+                    if (match == null && unity) {
+                        var stem = entry.substring (0, entry.length - ".exe".length);
+                        var data = Path.build_filename (root, stem + "_Data");
+                        if (Posix.realpath (data) == data && FileUtils.test (data, FileTest.IS_DIR)
+                            && is_supported_executable (executable))
+                            match = executable;
+                    }
+                    if (match == null)
+                        continue;
+                    if (candidate != null)
+                        return null;
+                    candidate = match;
+                }
+                return candidate;
+            } catch (FileError error) {
+                return null;
+            }
         }
 
         static int lock_root (string root) throws Error {
@@ -357,7 +525,7 @@ namespace ProtonPlus.Services {
             var phase = receipt.get_string ("install", "phase");
             if (phase == "publishing")
                 validate_directory (directory, stage);
-            if (phase == "publishing" || phase == "deployed") {
+            if (phase == "publishing" || phase == "deployed" || phase == "installed") {
                 foreach (var name in files (dll)) {
                     var destination = Path.build_filename (directory, name);
                     if (!exists (destination) || (phase == "publishing" && exists (Path.build_filename (stage, name))))

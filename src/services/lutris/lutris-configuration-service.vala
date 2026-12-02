@@ -934,13 +934,9 @@ namespace ProtonPlus.Services {
             }
             if (effective.has_key ("WINEDLLOVERRIDES"))
                 throw new IOError.BUSY (_("Remove WINEDLLOVERRIDES from the Lutris environment settings before installing OptiScaler."));
-            var runner_flag = effective["PROTON_USE_OPTISCALER"];
-            if (runner_flag != null && runner_flag != "" && runner_flag != "0")
+            if (LaunchOptions.LaunchCommandWriter.runner_optiscaler_enabled (
+                    effective["PROTON_USE_OPTISCALER"], effective["PROTON_ADD_CONFIG"]))
                 throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
-            foreach (var config in (effective["PROTON_ADD_CONFIG"] ?? "").split (",")) {
-                if (config == "optiscaler" || config.has_prefix ("optiscaler="))
-                    throw new IOError.BUSY (_("Disable the runner's OptiScaler integration before installing standalone OptiScaler."));
-            }
         }
 
         internal LutrisGameRecord? write_optiscaler_settings (LutrisGameRecord expected, string dll, bool installing,
@@ -1151,11 +1147,32 @@ namespace ProtonPlus.Services {
                     updated = patch_setting (updated, "system", key, value);
                 } else if (key == LutrisGameOptions.ENVIRONMENT && options.environment != null) {
                     updated = patch_environment (updated, value ?? "");
+                    if (record.game_directory != ""
+                        && GameOptiScaler.install_status (record.game_directory) != OptiScalerInstallStatus.NOT_INSTALLED)
+                        check_optiscaler_environment_edit (record.config.yaml, updated);
                 } else {
                     throw new IOError.INVALID_DATA (_("The Lutris system option cannot be edited."));
                 }
             }
             return updated;
+        }
+
+        private static void check_optiscaler_environment_edit (LutrisYaml before, string updated) throws Error {
+            var yaml = LutrisYaml.parse (updated);
+            var original = read_environment_mapping (before);
+            var proposed = yaml == null ? null : read_environment_mapping (yaml);
+            if (original == null || proposed == null)
+                throw new IOError.INVALID_DATA (_("The Lutris environment variables could not be read."));
+            if (!original.has_member ("WINEDLLOVERRIDES") && proposed.has_member ("WINEDLLOVERRIDES"))
+                throw new IOError.BUSY (_("Remove standalone OptiScaler before defining WINEDLLOVERRIDES in the Lutris environment settings."));
+            if (!local_runner_optiscaler_enabled (original) && local_runner_optiscaler_enabled (proposed))
+                throw new IOError.BUSY (_("Remove standalone OptiScaler before enabling the runner's OptiScaler integration."));
+        }
+
+        private static bool local_runner_optiscaler_enabled (Json.Object environment) {
+            return LaunchOptions.LaunchCommandWriter.runner_optiscaler_enabled (
+                environment.has_member ("PROTON_USE_OPTISCALER") ? environment.get_string_member ("PROTON_USE_OPTISCALER") : null,
+                environment.has_member ("PROTON_ADD_CONFIG") ? environment.get_string_member ("PROTON_ADD_CONFIG") : null);
         }
 
         private static string patch_setting (string source, string section, string key, string? value,

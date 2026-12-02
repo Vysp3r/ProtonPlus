@@ -66,6 +66,9 @@ namespace ProtonPlus.Services {
                 SteamChangeKind.GAME_COMPATIBILITY_TOOL_CHANGED);
         }
         public SteamConfigurationMutation change_game_launch_options (Games.Steam game, string value, string localconfig_path) {
+            if (SteamOptiScaler.runner_integration_conflicts (game, value))
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.CONFLICT,
+                    _("Remove the standalone installation from the game's actions menu before enabling Proton's OptiScaler integration."));
             var launcher = (Launchers.Steam) game.launcher;
             var target = launcher.get_steam_restart_target ();
             if (target == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
@@ -111,9 +114,7 @@ namespace ProtonPlus.Services {
 
         private string stopped_game_launch_options_locked (SteamRestartTarget target, string localconfig_path,
             uint appid, string? expected, string? replacement) throws Error {
-            var snapshot = sessions.inspect (target);
-            if (snapshot.state != SteamSessionState.STOPPED || snapshot.state_confidence != SteamEvidenceLevel.CONFIRMED)
-                throw new IOError.BUSY (_("Exit Steam completely and try again."));
+            require_confirmed_stop (target);
 
             var path = target.resolve_configuration_path (localconfig_path, SteamConfigurationFile.LOCALCONFIG);
             if (path == null)
@@ -145,6 +146,53 @@ namespace ProtonPlus.Services {
                 file.replace_contents ((!) modified.data, etag, false, FileCreateFlags.NONE, null);
             }
             return value;
+        }
+
+        public string stopped_shortcut_launch_options (SteamRestartTarget target, string userdata_path, uint appid,
+            string executable, string start_directory, string? expected = null, string? replacement = null) throws Error {
+            string value = "";
+            manager.with_configuration_lock (() => {
+                require_confirmed_stop (target);
+                var raw_path = Path.build_filename (userdata_path, "config", "shortcuts.vdf");
+                var path = target.resolve_configuration_path (raw_path, SteamConfigurationFile.SHORTCUTS);
+                if (path == null)
+                    throw new IOError.NOT_FOUND (_("The Steam shortcut configuration is unavailable."));
+                var key = "%s#shortcut/%u/LaunchOptions".printf (path, appid);
+                if (manager.get_pending_configuration_intent (target, key) != null)
+                    throw new IOError.BUSY (_("Apply the pending Steam launch-options change before managing OptiScaler."));
+                var file = File.new_for_path (path);
+                var etag = shortcut_etag (file);
+                var shortcuts = Utils.VDF.Shortcuts.load (path);
+                var shortcut = shortcuts.get_shortcut_by_appid (appid);
+                var current = shortcuts.get_launch_options (appid);
+                if (current == null || (shortcut.Exe ?? "") != executable || (shortcut.StartDir ?? "") != start_directory ||
+                    etag != shortcut_etag (file))
+                    throw new IOError.WRONG_ETAG (_("The Steam shortcut changed. Reload the Games list and try again."));
+                value = current.replace ("\\\"", "\"");
+                if (expected != null && expected != value)
+                    throw new IOError.WRONG_ETAG (_("The game's Steam launch options changed. Review them and try again."));
+                if (replacement != null && replacement != value) {
+                    if (!shortcuts.set_launch_options (appid, replacement.replace ("\"", "\\\"")))
+                        throw new IOError.FAILED (_("The Steam launch options could not be saved."));
+                    require_confirmed_stop (target);
+                    shortcuts.save (etag);
+                }
+            });
+            return value;
+        }
+
+        private void require_confirmed_stop (SteamRestartTarget target) throws Error {
+            var snapshot = sessions.inspect (target);
+            if (snapshot.state != SteamSessionState.STOPPED || snapshot.state_confidence != SteamEvidenceLevel.CONFIRMED)
+                throw new IOError.BUSY (_("Exit Steam completely and try again."));
+        }
+
+        private static string shortcut_etag (File file) throws Error {
+            var info = file.query_info ("standard::type,etag::value", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            var etag = info.get_etag ();
+            if (info.get_file_type () != FileType.REGULAR || etag == null)
+                throw new IOError.INVALID_DATA (_("The Steam shortcut configuration is unavailable."));
+            return etag;
         }
 
         public bool protonplus_shortcut_is_effectively_installed (SteamProfile profile) {
