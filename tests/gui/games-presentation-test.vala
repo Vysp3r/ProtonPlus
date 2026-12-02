@@ -438,6 +438,88 @@ class GamesSteamSession : Object, Services.SteamSessionBackend {
     public bool is_steamos_gaming_mode () { return false; }
 }
 
+void check_optiscaler_management (string root) throws Error {
+    var fixture = Path.build_filename (root, "optiscaler");
+    var launcher = new Models.Launchers.Steam (Models.Launcher.InstallationTypes.SYSTEM);
+    launcher.directory = fixture;
+    var steam_id = "76561197960265729";
+    launcher.profile = new Models.SteamProfile (launcher, "Fixture", steam_id, fixture);
+    var game = new Models.Games.Steam (42, "Fixture Game", "Fixture", 0, fixture, launcher);
+    var directory = Path.build_filename (game.installdir, "Binaries", "Win64");
+    var dll_path = Path.build_filename (directory, "dxgi.dll");
+    var receipt_path = Path.build_filename (game.installdir, ".protonplus-optiscaler");
+    assert (DirUtils.create_with_parents (directory, 0700) == 0);
+    FileUtils.set_contents (dll_path, "fixture");
+    FileUtils.set_contents (receipt_path,
+        "[install]\nformat=1\nowner=%s:42\nphase=installed\nrelease=v0.9.5\ndirectory=Binaries/Win64\ndll=dxgi\n".printf (steam_id));
+
+    var sessions = new Services.SteamSessionService (new GamesSteamSession () { root = fixture });
+    var restarts = new Services.SteamRestartManager (sessions,
+        new Services.SteamRestartStateStore (Path.build_filename (fixture, "restart.ini")));
+    Services.SteamConfigurationService.configure (new Services.SteamConfigurationService (sessions, restarts));
+
+    var target = new GameActionTarget ();
+    var item = new GameListItem (game);
+    var actions = new ExtraButton (target);
+    target.bind (item);
+    actions.bind (item);
+    var window = new Adw.Window () {
+        default_width = 620,
+        default_height = 520,
+        content = new Adw.Clamp () { maximum_size = 40, child = actions.button }
+    };
+    window.present ();
+    foreach (var native in new bool[] { false, true }) {
+        game.is_native = native;
+        assert (actions.button.activate_action ("game.optiscaler", null));
+        wait_for_layout (() => window.visible_dialog != null);
+        var dialog = window.visible_dialog as Adw.AlertDialog;
+        assert (dialog != null && dialog.heading == "Manage OptiScaler");
+        wait_for_layout (() => dialog.get_mapped () && dialog.get_width () > 0);
+        assert (dialog.get_mapped () && dialog.get_width () > 0);
+        var runtime = native ? "Inactive (Proton required)" : "Proton selected";
+        assert (dialog.body == "Fixture Game\nv0.9.5 · " + runtime);
+        assert (find_widget (dialog, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).subtitle == dll_path) != null);
+        assert (find_widget (dialog, widget => widget is Adw.ActionRow &&
+            ((Adw.ActionRow) widget).subtitle == "dxgi=n,b") != null);
+        assert (find_widget (dialog, widget => widget is Gtk.Button &&
+            ((Gtk.Button) widget).label == "Open OptiScaler _Folder") != null);
+        assert (find_widget (dialog, widget => widget is Gtk.LinkButton &&
+            ((Gtk.LinkButton) widget).uri.has_suffix ("Known-Issues#initial-checks")) != null);
+        if (native) {
+            click_optiscaler_response (dialog, "Remove…");
+            wait_for_layout (() => window.visible_dialog is Adw.AlertDialog &&
+                ((Adw.AlertDialog) window.visible_dialog).heading == "Remove OptiScaler?");
+            var confirm = window.visible_dialog as Adw.AlertDialog;
+            assert (confirm != null && confirm.heading == "Remove OptiScaler?");
+            assert (confirm.body.contains ("OptiScaler is inactive"));
+            click_optiscaler_response (confirm, "Cancel");
+        } else {
+            click_optiscaler_response (dialog, "Close");
+        }
+        wait_for_layout (() => window.visible_dialog == null);
+        assert (window.visible_dialog == null);
+    }
+    assert (FileUtils.test (dll_path, FileTest.IS_REGULAR));
+    assert (FileUtils.test (receipt_path, FileTest.IS_REGULAR));
+    window.destroy ();
+    Services.SteamConfigurationService.reset_configuration ();
+    var cleanup = new MainLoop ();
+    Utils.Filesystem.delete_directory.begin (fixture, (object, result) => {
+        assert (Utils.Filesystem.delete_directory.end (result));
+        cleanup.quit ();
+    });
+    cleanup.run ();
+}
+
+void click_optiscaler_response (Adw.AlertDialog dialog, string label) {
+    var button = find_widget (dialog, widget => widget is Gtk.Button &&
+        ((Gtk.Button) widget).label == label) as Gtk.Button;
+    assert (button != null);
+    button.clicked ();
+}
+
 Gtk.Button steam_editor_button (ProtonPlus.Widgets.Games.Box page, string text) {
     var button = find_widget (page, widget => widget is Gtk.Button && widget.get_mapped () &&
         (((Gtk.Button) widget).label == text || widget.get_tooltip_text () == text)) as Gtk.Button;
@@ -1871,6 +1953,7 @@ int main (string[] args) {
     check_pending_focus_cleanup (root);
     check_selection_scope_and_scoped_retry (root);
     try {
+        check_optiscaler_management (root);
         check_steam_compatibility_editor (root);
         check_launch_option_runtime_switch (root);
         check_proton_autogen_game_edit (root);

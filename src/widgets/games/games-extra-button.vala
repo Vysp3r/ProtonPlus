@@ -171,9 +171,8 @@ namespace ProtonPlus.Widgets.Games {
                 return null;
             switch (optiscaler_status (item.game)) {
             case Services.OptiScalerInstallStatus.INSTALLED:
-                return can_install ? _("Remove _OptiScaler…") : _("Remove _OptiScaler (Inactive)…");
             case Services.OptiScalerInstallStatus.MANAGE_EXISTING:
-                return can_install ? _("Manage Existing _OptiScaler Files…") : _("Manage _OptiScaler Files (Inactive)…");
+                return _("Manage _OptiScaler…");
             case Services.OptiScalerInstallStatus.RECOVERY_REQUIRED:
                 return _("Recover _OptiScaler Installation…");
             default:
@@ -197,6 +196,19 @@ namespace ProtonPlus.Widgets.Games {
                 var restart = window?.restart_orchestrator;
                 var status = optiscaler_status (game);
                 var removing = status != Services.OptiScalerInstallStatus.NOT_INSTALLED;
+                Services.OptiScalerInstallation? installation = null;
+                if (status == Services.OptiScalerInstallStatus.INSTALLED ||
+                    status == Services.OptiScalerInstallStatus.MANAGE_EXISTING) {
+                    installation = yield service.read_installation ();
+                    if (!still_selected ((!) item, (!) root))
+                        return;
+                    var runtime = steam == null ? _("Wine runner selected")
+                        : Services.SteamOptiScaler.supports_install (steam) ? _("Proton selected")
+                        : _("Inactive (Proton required)");
+                    if (!(yield show_optiscaler_installation ((!) item, (!) root, installation, runtime))
+                        || !still_selected ((!) item, (!) root))
+                        return;
+                }
                 string? executable = null;
                 var dll = "dxgi";
                 Services.OptiScalerSettings? settings = null;
@@ -328,7 +340,7 @@ namespace ProtonPlus.Widgets.Games {
                             if (close_steam)
                                 progress.set_response_enabled ("cancel", false);
                             progress.set_can_close (false);
-                            yield service.remove ();
+                            yield service.remove (installation?.receipt_snapshot);
                         } else {
                             yield service.install ((!) executable, dll, (!) settings, cancellable);
                         }
@@ -349,11 +361,54 @@ namespace ProtonPlus.Widgets.Games {
             } catch (Error error) {
                 if (error is Gtk.DialogError.DISMISSED || error is Gtk.DialogError.CANCELLED || error is IOError.CANCELLED)
                     return;
-                present_error_dialog ((!) root, new Main.ErrorDialog (_("Could Not Manage OptiScaler"), game.name, error.message));
+                if (still_selected ((!) item, (!) root))
+                    present_error_dialog ((!) root, new Main.ErrorDialog (_("Could Not Manage OptiScaler"), game.name, error.message));
             } finally {
                 if (still_selected ((!) item, (!) root))
                     refresh ();
             }
+        }
+
+        async bool show_optiscaler_installation (GameListItem item, Gtk.Window root,
+            Services.OptiScalerInstallation installation, string runtime) {
+            var version = installation.release ?? _("Unknown version");
+            var status = _("%s · %s").printf (version, runtime);
+            var dialog = new Adw.AlertDialog (_("Manage OptiScaler"), item.game.name + "\n" + status);
+            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
+            var details = new Adw.PreferencesGroup ();
+            details.add (optiscaler_detail (_("DLL Path"),
+                Path.build_filename (installation.directory, installation.dll + ".dll")));
+            details.add (optiscaler_detail (_("Recorded DLL Override"), installation.dll + "=n,b"));
+            content.append (details);
+
+            var folder = new Gtk.Button.with_mnemonic (_("Open OptiScaler _Folder"));
+            folder.halign = Gtk.Align.CENTER;
+            folder.clicked.connect (() => {
+                if (still_selected (item, root))
+                    Utils.System.open_path (installation.directory);
+            });
+            content.append (folder);
+            var troubleshooting = new Gtk.LinkButton.with_label (
+                "https://github.com/optiscaler/OptiScaler/wiki/Known-Issues#initial-checks", _("Troubleshooting"));
+            troubleshooting.halign = Gtk.Align.CENTER;
+            content.append (troubleshooting);
+
+            dialog.set_extra_child (content);
+            dialog.add_response ("close", _("Close"));
+            dialog.add_response ("remove", _("Remove…"));
+            dialog.set_response_appearance ("remove", Adw.ResponseAppearance.DESTRUCTIVE);
+            dialog.set_close_response ("close");
+            dialog.set_default_response ("close");
+            return (yield choose_optiscaler_action (dialog, root)) == "remove";
+        }
+
+        static Adw.ActionRow optiscaler_detail (string title, string subtitle) {
+            return new Adw.ActionRow () {
+                use_markup = false,
+                title = title,
+                subtitle = subtitle,
+                subtitle_selectable = true
+            };
         }
 
         static void present_steam_close_failure (Gtk.Window root, Models.SteamRestartFailureReason reason) {
@@ -390,15 +445,19 @@ namespace ProtonPlus.Widgets.Games {
             dialog.add_response ("apply", action);
             dialog.set_close_response ("cancel");
             dialog.set_default_response ("cancel");
-            bool confirmed = false;
-            SourceFunc resume = confirm_optiscaler.callback;
+            return (yield choose_optiscaler_action (dialog, root)) == "apply";
+        }
+
+        static async string choose_optiscaler_action (Adw.AlertDialog dialog, Gtk.Window root) {
+            string chosen = "";
+            SourceFunc resume = choose_optiscaler_action.callback;
             dialog.response.connect ((response) => {
-                confirmed = response == "apply";
+                chosen = response;
                 Idle.add ((owned) resume);
             });
             Window.present_dialog_for_controller (dialog, root);
             yield;
-            return confirmed;
+            return chosen;
         }
 
         static SimpleAction create_action (SimpleActionGroup group, string name,

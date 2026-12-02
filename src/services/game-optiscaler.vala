@@ -20,6 +20,20 @@ namespace ProtonPlus.Services {
         }
     }
 
+    internal class OptiScalerInstallation : Object {
+        public string? release { get; private set; }
+        public string directory { get; private set; }
+        public string dll { get; private set; }
+        internal string receipt_snapshot { get; private set; }
+
+        internal OptiScalerInstallation (string? release, string directory, string dll, string receipt_snapshot) {
+            this.release = release;
+            this.directory = directory;
+            this.dll = dll;
+            this.receipt_snapshot = receipt_snapshot;
+        }
+    }
+
     public abstract class GameOptiScaler : Object {
         internal const string RELEASE = "v0.9.5";
         const string ASSET = "Optiscaler_0.9.5-final.20261116";
@@ -96,6 +110,39 @@ namespace ProtonPlus.Services {
             var contents = Utils.Filesystem.read_regular_text (path);
             receipt.load_from_data (contents, contents.length, KeyFileFlags.NONE);
             return receipt;
+        }
+
+        internal async OptiScalerInstallation read_installation () throws Error {
+            var external_path = standalone_receipt_path ();
+            var game_directory = game.installdir;
+            var receipt_owner = owner ();
+            OptiScalerInstallation? installation = null;
+            yield run_files (() => {
+                var path = external_path ?? Path.build_filename (game_directory, RECEIPT);
+                var receipt = read_receipt (path);
+                validate_receipt_owner (receipt, receipt_owner);
+                var phase = receipt.get_string ("install", "phase");
+                if (phase != "installed" && phase != "deployed")
+                    throw new IOError.BUSY (_("The OptiScaler installation changed. Try again."));
+                var recorded_root = external_path == null ? game_directory : receipt.get_string ("install", "root");
+                var root = canonical_root (recorded_root);
+                if (external_path != null && root != recorded_root)
+                    throw new IOError.INVALID_DATA (_("The recorded shortcut installation directory changed."));
+                var directory = receipt_directory (receipt, root);
+                var dll = receipt.get_string ("install", "dll");
+                validate_dll (dll);
+                if (phase == "installed" && !regular (Path.build_filename (directory, dll + ".dll")))
+                    throw new IOError.BUSY (_("The OptiScaler installation changed. Try again."));
+                installation = new OptiScalerInstallation (
+                    receipt.has_key ("install", "release") ? receipt.get_string ("install", "release") : null,
+                    directory, dll, receipt.to_data ());
+            });
+            return (!) installation;
+        }
+
+        static void validate_receipt_owner (KeyFile receipt, string owner) throws Error {
+            if (receipt.get_integer ("install", "format") != 1 || receipt.get_string ("install", "owner") != owner)
+                throw new IOError.PERMISSION_DENIED (_("Use the launcher and profile that installed OptiScaler for this game."));
         }
 
         public async void install (owned string executable, string dll, OptiScalerSettings settings,
@@ -202,7 +249,7 @@ namespace ProtonPlus.Services {
             }
         }
 
-        public async void remove () throws Error {
+        public async void remove (string? expected_receipt = null) throws Error {
             var external_path = standalone_receipt_path ();
             var recorded_root = external_path == null ? game.installdir
                 : read_receipt ((!) external_path).get_string ("install", "root");
@@ -218,8 +265,9 @@ namespace ProtonPlus.Services {
                 check_current_game (root, external_path);
                 var path = external_path ?? Path.build_filename (root, RECEIPT);
                 var receipt = read_receipt (path);
-                if (receipt.get_integer ("install", "format") != 1 || receipt.get_string ("install", "owner") != owner ())
-                    throw new IOError.PERMISSION_DENIED (_("Use the launcher and profile that installed OptiScaler for this game."));
+                validate_receipt_owner (receipt, owner ());
+                if (expected_receipt != null && receipt.to_data () != expected_receipt)
+                    throw new IOError.WRONG_ETAG (_("The OptiScaler installation changed. Try again."));
                 if (external_path != null && receipt.get_string ("install", "root") != root)
                     throw new IOError.WRONG_ETAG (_("The recorded shortcut installation directory changed."));
                 var directory = receipt_directory (receipt, root);
