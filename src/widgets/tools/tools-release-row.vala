@@ -881,11 +881,6 @@ namespace ProtonPlus.Widgets.Tools {
                  focused == actions_popover || ((!) focused).is_ancestor (actions_popover));
             var presentation = current_presentation ();
 
-            configure_primary_action (presentation.primary_action);
-            primary_button.set_visible (
-                presentation.primary_action == ReleaseRowPrimaryAction.INSTALL ||
-                presentation.primary_action == ReleaseRowPrimaryAction.RETRY
-            );
             primary_button.set_sensitive (!action_request_in_progress);
             progress_button.set_visible (
                 presentation.primary_action == ReleaseRowPrimaryAction.PROGRESS
@@ -896,7 +891,7 @@ namespace ProtonPlus.Widgets.Tools {
             refresh_build_picker (presentation);
             rebuild_actions_menu (presentation);
             update_progress_pulse (presentation);
-            refresh_status_text ();
+            refresh_status_text (presentation);
 
             if (replace_focus && !is_valid_focus_target (focused))
                 focus_replacement ();
@@ -987,7 +982,7 @@ namespace ProtonPlus.Widgets.Tools {
             if (presentation.show_open_folder)
                 management_section.append (_("_Open Folder"), "release.open-folder");
             if (presentation.show_delete)
-                management_section.append (_("_Delete…"), "release.delete");
+                management_section.append (_("_Uninstall…"), "release.delete");
             if (management_section.get_n_items () > 0)
                 menu.append_section (null, management_section);
             actions_popover.set_menu_model (menu);
@@ -1018,9 +1013,8 @@ namespace ProtonPlus.Widgets.Tools {
                 grab_focus ();
         }
 
-        void refresh_status_text () {
+        void refresh_status_text (ReleaseRowPresentation presentation) {
             var details = new Gee.ArrayList<string> ();
-            var presentation = current_presentation ();
             var provider = job.tool as Models.Tools.ProviderTool;
             var title = installed_entry?.display_title ?? release_display_title (job);
             string? available_version = null;
@@ -1051,15 +1045,20 @@ namespace ProtonPlus.Widgets.Tools {
             if (show_tool_title && (job.mode == Services.InstallJob.Mode.LATEST || job.steam_tinker_launch_context != null))
                 title = _("%s — %s").printf (job.tool.title, title);
             set_title (Markup.escape_text (title));
-            show_inline_update = show_tool_title && presentation.show_update_action &&
+            show_inline_update = (show_tool_title || job.mode == Services.InstallJob.Mode.LATEST) &&
+                presentation.show_update_action &&
                 available_version != null && available_version != "";
             if (show_inline_update) {
                 var label = _("Update to %s").printf ((!) available_version);
                 primary_button.label = _("Update");
                 primary_button.tooltip_text = label;
                 primary_button.update_property (Gtk.AccessibleProperty.LABEL, label, -1);
-                primary_button.visible = true;
+            } else {
+                configure_primary_action (presentation.primary_action);
             }
+            primary_button.visible = show_inline_update ||
+                presentation.primary_action == ReleaseRowPrimaryAction.INSTALL ||
+                presentation.primary_action == ReleaseRowPrimaryAction.RETRY;
 
             if (job.selected_variant_name != null &&
                 (installed_entry != null || (provider != null && provider.definition.has_release_variant_sets)))

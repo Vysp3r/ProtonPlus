@@ -909,9 +909,25 @@ void check_tools_views_and_latest (string root) {
     collect_rows (proton_box.get_expanded_row (), rows);
     assert (rows.size == 3);
     assert (rows[0].title == "Latest (1.0)" && rows[0].subtitle.contains ("Update available: 3.0"));
+    var update = find_button (rows[0], "Update");
+    assert (update != null && update.get_mapped () && update.tooltip_text == "Update to 3.0");
+    var actions = find_release_actions (rows[0]);
+    assert (has_release_action (((Gtk.PopoverMenu) actions.popover).menu_model, "release.delete"));
     assert (rows[1].title == "3.0" && rows[1].subtitle.contains ("Stays on this version."));
+    assert (find_button (rows[1], "Install").get_mapped ());
     assert (!find_build_selector (rows[1]).get_mapped ());
     assert (!find_build_selector (rows[2]).get_mapped ());
+
+    metadata.provider_id = tool.provider_id;
+    metadata.tool_id = tool.id;
+    metadata.tag = "3.0";
+    metadata.install_mode = "latest";
+    assert (metadata.save (slot));
+    proton.invalidate_installed_state ();
+    rows[0].refresh_usage_pill ();
+    assert (rows[0].title == "Latest (3.0)" && rows[0].subtitle == "Installed");
+    assert (!update.visible);
+    assert (find_button (rows[1], "Install").get_mapped ());
 
     remove_fixture_directory (slot);
     remove_fixture_directory (dxvk_slot);
