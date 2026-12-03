@@ -584,7 +584,9 @@ namespace AppTests.LutrisTest {
             var game = (Games.Lutris) launcher.games.nth_data (0);
             assert (choices (game) != null);
             var name = "  L’été 'profil' \"光\"  ";
-            var overrides = "KEEP=intact\nLSFGVK_PROFILE=" + name;
+            var profile_store = new LsfgVkProfileStore (Path.build_filename (fixture.home, "managed profiles"));
+            var managed = profile_store.create_profile (name, 3);
+            var overrides = "KEEP=intact\nLSFGVK_PROFILE=" + name + "\nLSFGVK_CONFIG=" + managed.path;
             var edits = new Gee.HashMap<string, string?> ();
             edits.set ("env", overrides);
             assert (save_options (game, false, null, edits));

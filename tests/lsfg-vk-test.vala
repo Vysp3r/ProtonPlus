@@ -103,8 +103,94 @@ namespace AppTests.LsfgVkTest {
         }
     }
 
+    private async void exercise_profile_store () throws Error {
+        var directory = DirUtils.make_tmp ("protonplus lsfg-profiles-XXXXXX");
+        var probe = new SetupFixture ();
+        var store = new LsfgVkProfileStore (directory, probe);
+        var profile = store.create_profile (PROFILE, 3, 85, true, false);
+        var legacy = Path.build_filename (directory, Uuid.string_random () + ".toml");
+        FileUtils.set_contents (legacy, "# ProtonPlus 2 T2xk\nversion = 2\n\n[global]\n\n[[profile]]\nname = \"Old\"\nactive_in = []\nmultiplier = 2\n");
+        var decoy = Path.build_filename (directory, Uuid.string_random () + ".toml");
+        assert (FileUtils.symlink (profile.path, decoy) == 0);
+        try {
+            string contents;
+            FileUtils.get_contents (profile.path, out contents);
+            assert (contents.contains ("[global]\nallow_fp16 = false"));
+            assert (contents.contains ("flow_scale = 0.85\nperformance_mode = true\n"));
+            var profiles = new LsfgVkProfileStore (directory).list_profiles ();
+            assert (profiles.size == 2);
+            var reloaded = profiles.first_match ((entry) => entry.path == profile.path);
+            assert (reloaded != null && reloaded.name == PROFILE && reloaded.multiplier == 3);
+            assert (reloaded.flow_scale_percent == 85 && reloaded.performance_mode && !reloaded.allow_half_precision);
+            var old = profiles.first_match ((entry) => entry.path == legacy);
+            assert (old != null && old.flow_scale_percent == 100 && !old.performance_mode && old.allow_half_precision);
+            var edited = store.edit_profile (old, 4, 70, true, false);
+            assert (edited.path == old.path && edited.name == old.name);
+            try {
+                store.edit_profile (old, 2, 90, false, true);
+                assert_not_reached ();
+            } catch (IOError.WRONG_ETAG error) {
+                var persisted = store.list_profiles ().first_match ((entry) => entry.path == legacy);
+                assert (persisted != null && persisted.multiplier == 4 && persisted.flow_scale_percent == 70);
+                assert (persisted.performance_mode && !persisted.allow_half_precision);
+            }
+            try {
+                store.delete_profile (old);
+                assert_not_reached ();
+            } catch (IOError.WRONG_ETAG error) {
+                assert (FileUtils.test (legacy, FileTest.IS_REGULAR));
+            }
+            assert (store.owns_path (profile.path) && !store.owns_path ("/fixture/external.toml"));
+            var steam = new Launchers.Steam (Launcher.InstallationTypes.SYSTEM);
+            assert (yield store.can_read (steam, profile.path, new Cancellable ()));
+            var lutris = new Launchers.Lutris (Launcher.InstallationTypes.FLATPAK);
+            probe.evidence = "blocked";
+            assert (!(yield store.can_read (lutris, profile.path, new Cancellable ())));
+            assert (probe.command[probe.command.length - 1] == profile.path);
+            assert (probe.command[probe.command.length - 5] == "net.lutris.Lutris");
+            probe.evidence = "";
+            assert (yield store.grant_read_access (lutris, new Cancellable ()));
+            assert (probe.command[probe.command.length - 2] == "--filesystem=" + directory + ":ro");
+            assert (probe.command[probe.command.length - 1] == "net.lutris.Lutris");
+
+            var writer = new LaunchCommandWriter ();
+            var selections = new LaunchCommandSelection[] {
+                new LaunchCommandSelection (LsfgVkOptions.PROFILE_ID, { profile.name }),
+                new LaunchCommandSelection (LsfgVkOptions.CONFIG_ID, { profile.path })
+            };
+            var ids = new string[] { LsfgVkOptions.PROFILE_ID, LsfgVkOptions.CONFIG_ID };
+            var written = writer.prepare_source ("OTHER='keep this' %command% --x", selections, ids, {},
+                new LaunchCommandCapabilityContext ());
+            foreach (var diagnostic in written.writer_diagnostics)
+                Test.message ("%s", diagnostic);
+            foreach (var diagnostic in written.composition_diagnostics)
+                Test.message ("%s", diagnostic.message);
+            assert (written.writing_allowed);
+            var options = LsfgVkOptions.from_command (new LaunchCommandParser ().parse (written.launch_line));
+            assert (options.profile == profile.name && options.config_path == profile.path);
+            assert (writer.prepare_source (written.launch_line, {}, ids).launch_line == "OTHER='keep this' %command% --x");
+        } finally {
+            assert (FileUtils.unlink (decoy) == 0);
+            assert (FileUtils.unlink (legacy) == 0);
+            assert (FileUtils.unlink (profile.path) == 0);
+            assert (DirUtils.remove (directory) == 0);
+        }
+    }
+
     public void register_tests () {
         Test.add_func ("/lsfg-vk/modes-and-source-preservation", modes_and_source_preservation);
         Test.add_func ("/lsfg-vk/launcher-setup", launcher_setup);
+        Test.add_func ("/lsfg-vk/managed-profiles", () => {
+            var loop = new MainLoop ();
+            exercise_profile_store.begin ((source, result) => {
+                try {
+                    exercise_profile_store.end (result);
+                } catch (Error error) {
+                    GLib.error ("%s", error.message);
+                }
+                loop.quit ();
+            });
+            loop.run ();
+        });
     }
 }

@@ -1,6 +1,7 @@
 sources += files(
     'proton-autogen-game-launch-service.vala',
     'game-optiscaler.vala',
+    'lsfg-vk-profiles.vala',
     'lsfg-vk-setup.vala',
     'optiscaler-release.vala',
 )

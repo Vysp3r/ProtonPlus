@@ -369,6 +369,9 @@ namespace ProtonPlus.Widgets.Games {
             var lsfg_vk_flatpak = items.length > 0 &&
                 items[0].game.launcher.installation_type == Models.Launcher.InstallationTypes.FLATPAK;
             var lsfg_vk_unknown = new Services.LsfgVkSetup ();
+            var profile_launcher = items.length > 0 ? items[0].game.launcher : null;
+            launch_options_editor.set_lsfg_vk_profile_launcher ((profile_launcher is Models.Launchers.Steam) ? profile_launcher : null);
+            lutris_options.set_lsfg_vk_profile_launcher (lutris_game != null ? profile_launcher : null);
             launch_options_editor.set_lsfg_vk_setup (lsfg_vk_unknown, lsfg_vk_flatpak);
             lutris_options.set_lsfg_vk_setup (lsfg_vk_unknown, lsfg_vk_flatpak);
             check_lsfg_vk_setup ();

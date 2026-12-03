@@ -102,7 +102,7 @@ namespace ProtonPlus.Widgets.Games {
                 !Services.LutrisConfigurationService.valid_env_name (semantics.environment_key))
                 return null;
             var key = semantics.environment_key;
-            if (key == LsfgVkOptions.PROFILE || key == LsfgVkOptions.DISABLE)
+            if (key == LsfgVkOptions.PROFILE || key == LsfgVkOptions.DISABLE || key == LsfgVkOptions.CONFIG)
                 return null;
             // Lutris owns these switches. Its Wine runner also assembles DLL overrides.
             if (key in new string[] { "MANGOHUD", "GAMEMODE", "PROTON_NO_ESYNC", "WINEESYNC",

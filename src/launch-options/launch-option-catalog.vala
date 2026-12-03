@@ -760,7 +760,7 @@ namespace ProtonPlus.LaunchOptions {
             string id, LaunchLineType serialization_type, string[] raw_tokens,
             string[] dependencies
         ) {
-            if (id == LsfgVkOptions.PROFILE_ID || id == LsfgVkOptions.DISABLE_ID) {
+            if (id == LsfgVkOptions.PROFILE_ID || id == LsfgVkOptions.DISABLE_ID || id == LsfgVkOptions.CONFIG_ID) {
                 return new LaunchOptionSemantics (LaunchOptionSemanticKind.ENVIRONMENT_ASSIGNMENT,
                     LaunchPlaceholderPolicy.REQUIRED, LaunchOptionEmissionMode.DYNAMIC_ENVIRONMENT_VALUE,
                     raw_tokens[0], "", {}, {}, "", {}, {}, {}, LaunchOptionApplicability.GENERIC, {}, false,
@@ -1724,6 +1724,9 @@ namespace ProtonPlus.LaunchOptions {
             add_option (LsfgVkOptions.DISABLE_ID, _("Disable lsfg-vk"),
                 _("Disables lsfg-vk frame generation for this game."),
                 LaunchOptionCategory.PERFORMANCE, 75, { LsfgVkOptions.DISABLE });
+            add_option (LsfgVkOptions.CONFIG_ID, _("lsfg-vk configuration"),
+                _("Selects the lsfg-vk configuration file for this game."),
+                LaunchOptionCategory.PERFORMANCE, 76, { LsfgVkOptions.CONFIG });
             add_option ("performance-overlay", _("MangoHud performance overlay"), _("Shows frame rate, hardware usage, and temperatures while you play."), LaunchOptionCategory.PERFORMANCE, 10, { "mangohud" }, { "MangoHud", "performance overlay" }, LaunchLineType.WRAPPER, "", true);
             add_option ("gamemode", _("GameMode"), _("Asks the GameMode service to apply its performance settings while the game runs."), LaunchOptionCategory.PERFORMANCE, 20, { "gamemoderun" }, { "Feral Gamemode", "gamemoderun" }, LaunchLineType.WRAPPER, "", true);
             add_option ("game-performance", _("CachyOS game-performance"), _("Temporarily requests the performance power profile and uses the gaming scheduler profile on supported CachyOS setups."), LaunchOptionCategory.PERFORMANCE, 30, { "game-performance" }, { "CachyOS", "power profile", "sched_ext" }, LaunchLineType.WRAPPER, "", true, LaunchOptionExpertise.STANDARD, _("Requires the game-performance command."));

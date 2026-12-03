@@ -22,6 +22,9 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                     ? new LaunchCommandSelection (option_id, { "1" }) : null;
             if (control.mode != LsfgVkMode.PROFILE || get_diagnostic () != null)
                 return null;
+            if (option_id == LsfgVkOptions.CONFIG_ID)
+                return control.managed_path != null && control.validation_error == null
+                    ? new LaunchCommandSelection (option_id, { control.managed_path }) : null;
             return new LaunchCommandSelection (option_id, { control.profile });
         }
 
@@ -162,11 +165,16 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             insert_action_group ("launch-options", actions);
             presentations.register_display_only (LsfgVkOptions.PROFILE_ID, lsfg_vk, null);
             presentations.register_display_only (LsfgVkOptions.DISABLE_ID, null, null);
+            presentations.register_display_only (LsfgVkOptions.CONFIG_ID, null, null);
             weak Box editor = this;
-            foreach (var id in new string[] { LsfgVkOptions.PROFILE_ID, LsfgVkOptions.DISABLE_ID })
+            foreach (var id in new string[] { LsfgVkOptions.PROFILE_ID, LsfgVkOptions.DISABLE_ID, LsfgVkOptions.CONFIG_ID })
                 presentations.register_selection_source (id,
                     new LsfgVkSelectionSource (lsfg_vk, id, () => editor?.lsfg_vk_changed ?? false));
             lsfg_vk.mode_changed.connect (change_lsfg_vk);
+            lsfg_vk.profile_access_changed.connect (() => {
+                if (lsfg_vk_changed)
+                    standard_control_changed ();
+            });
             build_current_rows ();
             adapter_diagnostics = presentations.validate_selection_sources ();
             refreshing_controls = false;
@@ -188,7 +196,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
 
         void build_current_rows () {
             foreach (var metadata in catalog.get_ordered ()) {
-                if (metadata.id == "steam-command" || metadata.id == LsfgVkOptions.DISABLE_ID)
+                if (metadata.id == "steam-command" || metadata.id == LsfgVkOptions.DISABLE_ID || metadata.id == LsfgVkOptions.CONFIG_ID)
                     continue;
                 var control = presentations.lookup (metadata.id);
                 var single_widget = control != null && control.widgets.size == 1 ? control.widgets[0] : null;
@@ -405,6 +413,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             lsfg_vk_changed = false;
             lsfg_vk.load (LsfgVkMode.AUTOMATIC, "");
             lsfg_vk.set_custom_environment (false);
+            lsfg_vk.set_configuration_conflict (false);
             edit_state.mark_explicit_clear (collect_sources ());
             refresh_state (true);
         }
@@ -451,6 +460,12 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                         changed.add (id);
                 }
                 modified = changed.to_array ();
+            }
+            if (lsfg_vk_changed || removed_options.contains (LsfgVkOptions.PROFILE_ID) ||
+                removed_options.contains (LsfgVkOptions.DISABLE_ID)) {
+                var original = LsfgVkOptions.from_command (new LaunchCommandParser (catalog).parse (source));
+                if (lsfg_vk.owns_config (original.config_path) && !(LsfgVkOptions.CONFIG_ID in modified))
+                    modified += LsfgVkOptions.CONFIG_ID;
             }
             return writer.prepare_source (source, selections, modified,
                 diagnostics, capability_context, edit_state.explicit_clear, false,
@@ -529,8 +544,16 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             foreach (var source in preview_sources)
                 options.add (LsfgVkOptions.from_command (parser.parse (source)));
             var mode = LsfgVkOptions.shared_mode (options);
-            lsfg_vk.load (mode, mode == LsfgVkMode.MIXED ? "" : (options[0].profile ?? ""));
-            lsfg_vk.set_custom_environment (options.any_match ((item) => item.custom_environment));
+            lsfg_vk.load (mode, mode == LsfgVkMode.MIXED ? "" : (options[0].profile ?? ""),
+                mode == LsfgVkMode.MIXED ? null : options[0].config_path);
+            lsfg_vk.set_configuration_conflict (options.any_match ((item) => item.environment_mode ||
+                (item.config_path != null && !lsfg_vk.owns_config (item.config_path))));
+            lsfg_vk.set_custom_environment (options.any_match ((item) => item.custom_environment &&
+                (item.environment_mode || !lsfg_vk.owns_config (item.config_path))));
+        }
+
+        internal void set_lsfg_vk_profile_launcher (Models.Launcher? launcher) {
+            lsfg_vk.set_profile_launcher (launcher);
         }
 
         public void set_lsfg_vk_setup (Services.LsfgVkSetup setup, bool flatpak) {
@@ -729,11 +752,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                     control.apply_metadata (detail);
                 }
                 var tile = row as LaunchOptionTile;
-                var value = id == LsfgVkOptions.PROFILE_ID ? lsfg_vk.mode_summary () :
-                    (configured ? configured_values.get (id) : "");
+                var value = configured ? configured_values.get (id) : "";
                 if (tile != null && editable && tile.tokens.length == 1 && value == tile.tokens[0])
                     value = "";
-                var subtitle = value == "" ? detail : _("%s — %s").printf (value, detail);
+                var subtitle = row == lsfg_vk ? lsfg_vk.mode_summary () :
+                    (value == "" ? detail : _("%s — %s").printf (value, detail));
                 var action_row = row as Adw.ActionRow;
                 if (action_row != null) {
                     action_row.subtitle = subtitle;

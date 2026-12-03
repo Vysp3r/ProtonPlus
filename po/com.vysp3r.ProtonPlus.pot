@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 09:35-0500\n"
+"POT-Creation-Date: 2026-12-03 10:49-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -184,7 +184,7 @@ msgstr ""
 
 #: src/cli/cli.vala:535 src/widgets/preferences/preferences-dialog.vala:484
 #: src/widgets/preferences/preferences-dialog.vala:487
-#: src/widgets/tools/tools-group-box.vala:698
+#: src/widgets/tools/tools-group-box.vala:709
 #: src/widgets/tools/tools-page.vala:132
 #: src/widgets/tools/tools-release-row.vala:1080
 #: src/widgets/tools/tools-release-row.vala:1084
@@ -284,7 +284,6 @@ msgstr ""
 
 #: src/cli/cli.vala:866 src/widgets/tools/tools-build-dropdown.vala:8
 #: src/widgets/tools/tools-release-row.vala:126
-#: src/widgets/tools/tools-releases-box.vala:112
 msgid "Build"
 msgstr ""
 
@@ -769,7 +768,7 @@ msgid "Requires the CachyOS game-performance command, which is not available."
 msgstr ""
 
 #: src/launch-options/launch-option-capability-resolver.vala:478
-#: src/launch-options/launch-option-catalog.vala:1732
+#: src/launch-options/launch-option-catalog.vala:1735
 msgid "Requires the obs-gamecapture command."
 msgstr ""
 
@@ -907,26 +906,26 @@ msgid "Diagnostics & raw command"
 msgstr ""
 
 #: src/launch-options/launch-option-catalog.vala:1489
-#: src/launch-options/launch-option-catalog.vala:1745
-#: src/launch-options/launch-option-catalog.vala:1746
-#: src/launch-options/launch-option-catalog.vala:1747
 #: src/launch-options/launch-option-catalog.vala:1748
 #: src/launch-options/launch-option-catalog.vala:1749
 #: src/launch-options/launch-option-catalog.vala:1750
-#: src/launch-options/launch-option-catalog.vala:1764
+#: src/launch-options/launch-option-catalog.vala:1751
+#: src/launch-options/launch-option-catalog.vala:1752
+#: src/launch-options/launch-option-catalog.vala:1753
+#: src/launch-options/launch-option-catalog.vala:1767
 #: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:55
 #: src/widgets/preferences/preferences-dialog.vala:455
 msgid "Gamescope"
 msgstr ""
 
 #: src/launch-options/launch-option-catalog.vala:1494
-#: src/launch-options/launch-option-catalog.vala:1765
-#: src/launch-options/launch-option-catalog.vala:1766
-#: src/launch-options/launch-option-catalog.vala:1767
 #: src/launch-options/launch-option-catalog.vala:1768
 #: src/launch-options/launch-option-catalog.vala:1769
 #: src/launch-options/launch-option-catalog.vala:1770
-#: src/launch-options/launch-option-catalog.vala:1778
+#: src/launch-options/launch-option-catalog.vala:1771
+#: src/launch-options/launch-option-catalog.vala:1772
+#: src/launch-options/launch-option-catalog.vala:1773
+#: src/launch-options/launch-option-catalog.vala:1781
 #: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:60
 #: src/widgets/preferences/preferences-dialog.vala:458
 msgid "ScopeBuddy"
@@ -1378,7 +1377,7 @@ msgstr ""
 
 #. Performance & monitoring
 #: src/launch-options/launch-option-catalog.vala:1720
-#: src/widgets/games/lsfg-vk-control.vala:42
+#: src/widgets/games/lsfg-vk-control.vala:67
 msgid "lsfg-vk frame generation"
 msgstr ""
 
@@ -1395,1124 +1394,1132 @@ msgid "Disables lsfg-vk frame generation for this game."
 msgstr ""
 
 #: src/launch-options/launch-option-catalog.vala:1727
+msgid "lsfg-vk configuration"
+msgstr ""
+
+#: src/launch-options/launch-option-catalog.vala:1728
+msgid "Selects the lsfg-vk configuration file for this game."
+msgstr ""
+
+#: src/launch-options/launch-option-catalog.vala:1730
 msgid "MangoHud performance overlay"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1727
+#: src/launch-options/launch-option-catalog.vala:1730
 msgid "Shows frame rate, hardware usage, and temperatures while you play."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1728
+#: src/launch-options/launch-option-catalog.vala:1731
 msgid "GameMode"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1728
+#: src/launch-options/launch-option-catalog.vala:1731
 msgid ""
 "Asks the GameMode service to apply its performance settings while the game "
 "runs."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1729
+#: src/launch-options/launch-option-catalog.vala:1732
 msgid "CachyOS game-performance"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1729
+#: src/launch-options/launch-option-catalog.vala:1732
 msgid ""
 "Temporarily requests the performance power profile and uses the gaming "
 "scheduler profile on supported CachyOS setups."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1729
+#: src/launch-options/launch-option-catalog.vala:1732
 msgid "Requires the game-performance command."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1730
+#: src/launch-options/launch-option-catalog.vala:1733
 msgid "MangoHud Vulkan environment mode"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1730
+#: src/launch-options/launch-option-catalog.vala:1733
 msgid ""
 "Shows the MangoHud overlay in Vulkan games. Use the MangoHud wrapper for "
 "OpenGL or MangoApp inside Gamescope."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1730
+#: src/launch-options/launch-option-catalog.vala:1733
 msgid "Requires MangoHud."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1731
+#: src/launch-options/launch-option-catalog.vala:1734
 msgid "OBS Vulkan-only capture"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1731
+#: src/launch-options/launch-option-catalog.vala:1734
 msgid ""
 "Makes Vulkan games available to the Game Capture source in OBS. Flatpak "
 "setups need the OBS plugin and Vulkan layer."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1731
+#: src/launch-options/launch-option-catalog.vala:1734
 msgid ""
 "Requires obs-vkcapture. NVIDIA needs modesetting and driver 515.43.04 or "
 "newer."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1732
+#: src/launch-options/launch-option-catalog.vala:1735
 msgid "OBS game capture wrapper"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1732
+#: src/launch-options/launch-option-catalog.vala:1735
 msgid ""
 "Makes Vulkan and OpenGL games available to the Game Capture source in OBS."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1733
+#: src/launch-options/launch-option-catalog.vala:1736
 msgid "High process priority"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1733
+#: src/launch-options/launch-option-catalog.vala:1736
 msgid ""
 "Keeps the historical high-priority setting from an existing launch command."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1734
+#: src/launch-options/launch-option-catalog.vala:1737
 msgid "Per-game shader cache"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1734
+#: src/launch-options/launch-option-catalog.vala:1737
 msgid "Stores this game’s shaders in a separate cache."
 msgstr ""
 
 #. Display & launch tools
-#: src/launch-options/launch-option-catalog.vala:1737
+#: src/launch-options/launch-option-catalog.vala:1740
 #: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:25
 msgid "Launch backend"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1737
+#: src/launch-options/launch-option-catalog.vala:1740
 msgid "Choose the system default, Gamescope, or ScopeBuddy."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1738
+#: src/launch-options/launch-option-catalog.vala:1741
 msgid "Native Wayland"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1738
+#: src/launch-options/launch-option-catalog.vala:1741
 msgid ""
 "Choose whether to use Wine’s native Wayland driver. Some builds enable it by "
 "default."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1739
+#: src/launch-options/launch-option-catalog.vala:1742
 msgid "Use desktop game profile"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1739
+#: src/launch-options/launch-option-catalog.vala:1742
 msgid "Uses the desktop profile instead of a Steam Deck-specific profile."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1740
+#: src/launch-options/launch-option-catalog.vala:1743
 msgid "vkBasalt visual effects"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1740
+#: src/launch-options/launch-option-catalog.vala:1743
 msgid ""
 "Applies post-processing effects such as sharpening and color adjustments to "
 "Vulkan games."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1741
+#: src/launch-options/launch-option-catalog.vala:1744
 msgid "DXVK HDR"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1741
+#: src/launch-options/launch-option-catalog.vala:1744
 msgid ""
 "Exposes HDR10 to supported games through DXVK. Some Proton builds already "
 "detect HDR automatically."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1741
+#: src/launch-options/launch-option-catalog.vala:1744
 msgid "Requires an HDR-capable display, compositor, and compatible driver."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1742
+#: src/launch-options/launch-option-catalog.vala:1745
 msgid "Legacy custom-Proton HDR"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1742
+#: src/launch-options/launch-option-catalog.vala:1745
 msgid "Requests HDR through the legacy Proton HDR switch."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1742
+#: src/launch-options/launch-option-catalog.vala:1745
 msgid "Requires a Proton build that supports PROTON_ENABLE_HDR."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1743
+#: src/launch-options/launch-option-catalog.vala:1746
 msgid "Disable custom-Proton automatic HDR"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1743
+#: src/launch-options/launch-option-catalog.vala:1746
 msgid ""
 "Stops supported Proton builds from automatically exposing HDR through DXVK."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1743
+#: src/launch-options/launch-option-catalog.vala:1746
 msgid "Requires a Proton build that supports DXVK_NO_HDR."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1744
+#: src/launch-options/launch-option-catalog.vala:1747
 msgid "NVIDIA legacy HDR WSI"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1744
+#: src/launch-options/launch-option-catalog.vala:1747
 msgid ""
 "Enables the legacy Vulkan HDR layer for NVIDIA proprietary drivers older "
 "than 595."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1745
-#: src/launch-options/launch-option-catalog.vala:1765
-#: src/widgets/games/lutris-options-view.vala:293
+#: src/launch-options/launch-option-catalog.vala:1748
+#: src/launch-options/launch-option-catalog.vala:1768
+#: src/widgets/games/lutris-options-view.vala:297
 msgid "Fullscreen"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1745
-#: src/launch-options/launch-option-catalog.vala:1765
+#: src/launch-options/launch-option-catalog.vala:1748
+#: src/launch-options/launch-option-catalog.vala:1768
 msgid "Starts the Gamescope window in fullscreen."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1746
-#: src/launch-options/launch-option-catalog.vala:1766
-#: src/widgets/games/lutris-options-view.vala:315
+#: src/launch-options/launch-option-catalog.vala:1749
+#: src/launch-options/launch-option-catalog.vala:1769
+#: src/widgets/games/lutris-options-view.vala:319
 msgid "Output resolution"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1746
+#: src/launch-options/launch-option-catalog.vala:1749
 msgid "Sets the size of the image Gamescope outputs, in pixels."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1747
-#: src/widgets/games/lutris-options-view.vala:261
+#: src/launch-options/launch-option-catalog.vala:1750
+#: src/widgets/games/lutris-options-view.vala:265
 msgid "HDR"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1747
+#: src/launch-options/launch-option-catalog.vala:1750
 msgid "Enables HDR output on a compatible display and compositor."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1748
+#: src/launch-options/launch-option-catalog.vala:1751
 msgid "Variable refresh rate"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1748
+#: src/launch-options/launch-option-catalog.vala:1751
 msgid ""
 "Enables adaptive sync on a supported display so its refresh rate can follow "
 "the game’s frame rate."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1749
-#: src/launch-options/launch-option-catalog.vala:1769
+#: src/launch-options/launch-option-catalog.vala:1752
+#: src/launch-options/launch-option-catalog.vala:1772
 msgid "Nested refresh rate"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1749
-#: src/launch-options/launch-option-catalog.vala:1769
+#: src/launch-options/launch-option-catalog.vala:1752
+#: src/launch-options/launch-option-catalog.vala:1772
 msgid "Sets the refresh rate reported to the game, in Hz."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1750
-#: src/launch-options/launch-option-catalog.vala:1770
+#: src/launch-options/launch-option-catalog.vala:1753
+#: src/launch-options/launch-option-catalog.vala:1773
 msgid "Frame limit"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1750
-#: src/launch-options/launch-option-catalog.vala:1770
+#: src/launch-options/launch-option-catalog.vala:1753
+#: src/launch-options/launch-option-catalog.vala:1773
 msgid "Caps the game’s frame rate using a divisor of the nested refresh rate."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1751
+#: src/launch-options/launch-option-catalog.vala:1754
 msgid "Internal resolution"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1751
+#: src/launch-options/launch-option-catalog.vala:1754
 msgid "Sets the resolution seen by the game."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1752
+#: src/launch-options/launch-option-catalog.vala:1755
 msgid "Scaling mode"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1752
+#: src/launch-options/launch-option-catalog.vala:1755
 msgid "Controls how the game image fits the output."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1753
+#: src/launch-options/launch-option-catalog.vala:1756
 msgid "Scaling filter"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1753
+#: src/launch-options/launch-option-catalog.vala:1756
 msgid "Chooses the filter used to resize the game image."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1754
+#: src/launch-options/launch-option-catalog.vala:1757
 msgid "Scaling sharpness"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1754
+#: src/launch-options/launch-option-catalog.vala:1757
 msgid "Sets filter sharpness from 0 (maximum) to 20 (minimum)."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1755
+#: src/launch-options/launch-option-catalog.vala:1758
 msgid "Preferred output connectors"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1755
+#: src/launch-options/launch-option-catalog.vala:1758
 msgid ""
 "Enter a comma-separated list of connectors for embedded mode, in order of "
 "preference."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1756
+#: src/launch-options/launch-option-catalog.vala:1759
 msgid "Nested display index"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1756
+#: src/launch-options/launch-option-catalog.vala:1759
 msgid "Forces Gamescope to open on this display in nested mode."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1757
+#: src/launch-options/launch-option-catalog.vala:1760
 msgid "Force relative mouse mode"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1757
+#: src/launch-options/launch-option-catalog.vala:1760
 msgid "Keeps relative mouse mode active when the cursor is visible."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1758
+#: src/launch-options/launch-option-catalog.vala:1761
 msgid "Hide cursor delay"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1758
+#: src/launch-options/launch-option-catalog.vala:1761
 msgid ""
 "Sets how long the cursor stays visible after mouse movement, in milliseconds."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1759
+#: src/launch-options/launch-option-catalog.vala:1762
 msgid "SDR content brightness"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1759
+#: src/launch-options/launch-option-catalog.vala:1762
 msgid "Sets the luminance of SDR content in nits during HDR output."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1760
+#: src/launch-options/launch-option-catalog.vala:1763
 msgid "Inverse tone mapping"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1760
+#: src/launch-options/launch-option-catalog.vala:1763
 msgid "Maps SDR input to HDR output."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1761
+#: src/launch-options/launch-option-catalog.vala:1764
 msgid "Tone mapping input brightness"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1761
+#: src/launch-options/launch-option-catalog.vala:1764
 msgid "Sets the SDR input luminance for inverse tone mapping, in nits."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1762
+#: src/launch-options/launch-option-catalog.vala:1765
 msgid "Tone mapping target brightness"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1762
+#: src/launch-options/launch-option-catalog.vala:1765
 msgid "Sets the HDR target luminance for inverse tone mapping, in nits."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1763
+#: src/launch-options/launch-option-catalog.vala:1766
 msgid "MangoApp"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1763
+#: src/launch-options/launch-option-catalog.vala:1766
 msgid ""
 "Shows the MangoHud performance overlay through Gamescope. Requires the "
 "mangoapp executable."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1764
+#: src/launch-options/launch-option-catalog.vala:1767
 #: src/widgets/games/launch-options-editor/wrappers/gamescope.vala:44
-#: src/widgets/games/lutris-options-view.vala:317
+#: src/widgets/games/lutris-options-view.vala:321
 msgid "Additional Gamescope arguments"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1764
+#: src/launch-options/launch-option-catalog.vala:1767
 msgid "Passes additional flags to Gamescope."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1766
+#: src/launch-options/launch-option-catalog.vala:1769
 msgid ""
 "Detects the display resolution automatically or uses the output size you "
 "enter."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1767
+#: src/launch-options/launch-option-catalog.vala:1770
 msgid "Automatic HDR"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1767
+#: src/launch-options/launch-option-catalog.vala:1770
 msgid "Turns on Gamescope HDR when ScopeBuddy detects display support."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1768
+#: src/launch-options/launch-option-catalog.vala:1771
 msgid "Automatic variable refresh rate"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1768
+#: src/launch-options/launch-option-catalog.vala:1771
 msgid ""
 "Turns on Gamescope adaptive sync when ScopeBuddy detects display support."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1771
+#: src/launch-options/launch-option-catalog.vala:1774
 msgid "Configuration profile"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1771
+#: src/launch-options/launch-option-catalog.vala:1774
 msgid ""
 "Enter a profile filename from the ScopeBuddy configuration directory, such "
 "as scb.conf."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1772
+#: src/launch-options/launch-option-catalog.vala:1775
 msgid "Application config ID"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1772
+#: src/launch-options/launch-option-catalog.vala:1775
 msgid ""
 "Overrides automatic detection and selects a matching file in ScopeBuddy’s "
 "AppID directory."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1773
+#: src/launch-options/launch-option-catalog.vala:1776
 msgid "Environment-only mode"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1773
+#: src/launch-options/launch-option-catalog.vala:1776
 msgid ""
 "Loads the ScopeBuddy configuration and starts the game directly. Gamescope "
 "arguments and display settings are ignored."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1774
+#: src/launch-options/launch-option-catalog.vala:1777
 msgid "Automatic refresh rate"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1774
+#: src/launch-options/launch-option-catalog.vala:1777
 msgid "Sets the nested refresh rate from the display’s current mode."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1775
+#: src/launch-options/launch-option-catalog.vala:1778
 msgid "Automatic frame limit"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1775
+#: src/launch-options/launch-option-catalog.vala:1778
 msgid "Sets Gamescope’s frame limit from the detected display refresh rate."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1776
+#: src/launch-options/launch-option-catalog.vala:1779
 msgid "Config argument merge"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1776
+#: src/launch-options/launch-option-catalog.vala:1779
 msgid ""
 "Append mode places profile arguments first and launch arguments last. "
 "Fallback mode uses the profile arguments when the launch has no Gamescope "
 "arguments."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1777
+#: src/launch-options/launch-option-catalog.vala:1780
 msgid "Log launch command"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1777
+#: src/launch-options/launch-option-catalog.vala:1780
 msgid ""
 "Writes the resolved launch command to scopebuddy.log in the ScopeBuddy "
 "configuration directory."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1778
+#: src/launch-options/launch-option-catalog.vala:1781
 #: src/widgets/games/launch-options-editor/wrappers/scopebuddy.vala:36
 msgid "Additional ScopeBuddy arguments"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1778
+#: src/launch-options/launch-option-catalog.vala:1781
 msgid "Passes additional flags through ScopeBuddy to Gamescope."
 msgstr ""
 
 #. Proton & Wine compatibility
-#: src/launch-options/launch-option-catalog.vala:1781
+#: src/launch-options/launch-option-catalog.vala:1784
 msgid "WineD3D fallback"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1781
+#: src/launch-options/launch-option-catalog.vala:1784
 msgid ""
 "Uses WineD3D for Direct3D 9–11. Standard Proton uses WineD3D’s OpenGL "
 "renderer."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1782
+#: src/launch-options/launch-option-catalog.vala:1785
 msgid "D7VK for older Direct3D games"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1782
+#: src/launch-options/launch-option-catalog.vala:1785
 msgid ""
 "Uses a Vulkan renderer for supported DirectDraw and early Direct3D games."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1782
+#: src/launch-options/launch-option-catalog.vala:1785
 msgid "Requires a Proton build with D7VK."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1783
+#: src/launch-options/launch-option-catalog.vala:1786
 msgid "Disable NTSync"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1783
+#: src/launch-options/launch-option-catalog.vala:1786
 msgid "Disables NTSync and lets Proton choose a fallback."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1784
+#: src/launch-options/launch-option-catalog.vala:1787
 msgid "Large address awareness for 32-bit games"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1784
+#: src/launch-options/launch-option-catalog.vala:1787
 msgid "Lets 32-bit games address more memory. Proton normally enables it."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1785
+#: src/launch-options/launch-option-catalog.vala:1788
 msgid "WoW64 mode"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1785
+#: src/launch-options/launch-option-catalog.vala:1788
 msgid ""
 "Selects the build’s alternative Wine mode for running 32-bit Windows games "
 "on a 64-bit system."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1786
+#: src/launch-options/launch-option-catalog.vala:1789
 msgid "Write-copy memory workaround"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1786
+#: src/launch-options/launch-option-catalog.vala:1789
 msgid ""
 "Simulates Windows write-copy memory protection for applications that depend "
 "on it."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1787
+#: src/launch-options/launch-option-catalog.vala:1790
 msgid "Vulkan synchronization 2"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1787
+#: src/launch-options/launch-option-catalog.vala:1790
 msgid "Lets Wine use the newer Vulkan synchronization API when supported."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1788
+#: src/launch-options/launch-option-catalog.vala:1791
 msgid "Futex waitv synchronization"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1788
+#: src/launch-options/launch-option-catalog.vala:1791
 msgid ""
 "Lets Wine wait on multiple futexes in a single system call when the kernel "
 "supports it."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1789
+#: src/launch-options/launch-option-catalog.vala:1792
 msgid "OptiScaler integration"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1789
+#: src/launch-options/launch-option-catalog.vala:1792
 msgid ""
 "Enter 1 for the build’s default OptiScaler release, 0 to disable it, or a "
 "version supported by the build."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1789
+#: src/launch-options/launch-option-catalog.vala:1792
 msgid "Requires a Proton build with OptiScaler integration."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1790
+#: src/launch-options/launch-option-catalog.vala:1793
 msgid "Discord bridge"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1790
+#: src/launch-options/launch-option-catalog.vala:1793
 msgid "Lets games running in Proton update your Discord Rich Presence."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1790
+#: src/launch-options/launch-option-catalog.vala:1793
 msgid "Requires a Proton build with the Discord RPC bridge."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1791
+#: src/launch-options/launch-option-catalog.vala:1794
 msgid "Wine DLL overrides"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1791
+#: src/launch-options/launch-option-catalog.vala:1794
 msgid ""
 "Choose whether Wine loads the Windows or Wine-provided version of each DLL, "
 "or disables it."
 msgstr ""
 
 #. Graphics translation
-#: src/launch-options/launch-option-catalog.vala:1794
+#: src/launch-options/launch-option-catalog.vala:1797
 msgid "DXVK frame limit"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1794
+#: src/launch-options/launch-option-catalog.vala:1797
 msgid ""
 "Caps the frame rate on DXVK builds that read the legacy DXVK_FRAME_RATE "
 "setting."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1794
-#: src/launch-options/launch-option-catalog.vala:1795
+#: src/launch-options/launch-option-catalog.vala:1797
+#: src/launch-options/launch-option-catalog.vala:1798
 msgid "DXVK"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1795
+#: src/launch-options/launch-option-catalog.vala:1798
 msgid "Asynchronous pipeline compilation"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1795
+#: src/launch-options/launch-option-catalog.vala:1798
 msgid ""
 "Compiles graphics pipelines in the background on DXVK builds with async "
 "patches."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1796
+#: src/launch-options/launch-option-catalog.vala:1799
 msgid "Legacy VKD3D shader cache"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1796
+#: src/launch-options/launch-option-catalog.vala:1799
 msgid ""
 "Keeps the legacy VKD3D_SHADER_CACHE setting from an existing launch command."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1796
-#: src/launch-options/launch-option-catalog.vala:1797
-#: src/launch-options/launch-option-catalog.vala:1798
+#: src/launch-options/launch-option-catalog.vala:1799
+#: src/launch-options/launch-option-catalog.vala:1800
+#: src/launch-options/launch-option-catalog.vala:1801
 msgid "VKD3D-Proton"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1797
+#: src/launch-options/launch-option-catalog.vala:1800
 msgid "Legacy VKD3D GPU virtual addressing"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1797
+#: src/launch-options/launch-option-catalog.vala:1800
 msgid "Keeps the legacy VKD3D_GPUVA setting from an existing launch command."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1798
+#: src/launch-options/launch-option-catalog.vala:1801
 msgid "VKD3D compatibility settings"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1798
+#: src/launch-options/launch-option-catalog.vala:1801
 msgid "Selects VKD3D-Proton flags for graphics compatibility and performance."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1799
+#: src/launch-options/launch-option-catalog.vala:1802
 msgid "Proton-CachyOS DXVK low latency"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1799
+#: src/launch-options/launch-option-catalog.vala:1802
 msgid "Uses low-latency frame pacing in Direct3D 9–11 games."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1799
-#: src/launch-options/launch-option-catalog.vala:1800
+#: src/launch-options/launch-option-catalog.vala:1802
+#: src/launch-options/launch-option-catalog.vala:1803
 msgid "Proton-CachyOS"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1799
-#: src/launch-options/launch-option-catalog.vala:1800
+#: src/launch-options/launch-option-catalog.vala:1802
+#: src/launch-options/launch-option-catalog.vala:1803
 msgid "Requires a compatible Proton-CachyOS build."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1800
+#: src/launch-options/launch-option-catalog.vala:1803
 msgid "Proton-CachyOS DX12 low latency"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1800
+#: src/launch-options/launch-option-catalog.vala:1803
 msgid ""
 "Reduces input lag in Direct3D 12 games with Reflex markers or waitable "
 "swapchains. Supports AMD and NVIDIA GPUs with frame generation off."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1801
+#: src/launch-options/launch-option-catalog.vala:1804
 msgid "Vulkan Anti-Lag 2 layer"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1801
+#: src/launch-options/launch-option-catalog.vala:1804
 msgid "Exposes Anti-Lag 2 to Vulkan games that support it."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1801
-#: src/launch-options/launch-option-catalog.vala:1802
-#: src/launch-options/launch-option-catalog.vala:1803
+#: src/launch-options/launch-option-catalog.vala:1804
+#: src/launch-options/launch-option-catalog.vala:1805
+#: src/launch-options/launch-option-catalog.vala:1806
 msgid "Vulkan low latency"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1801
+#: src/launch-options/launch-option-catalog.vala:1804
 msgid "Requires a Proton build with the Vulkan low-latency layer."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1802
+#: src/launch-options/launch-option-catalog.vala:1805
 msgid "Use Reflex in the Vulkan low-latency layer"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1802
+#: src/launch-options/launch-option-catalog.vala:1805
 msgid "Exposes Vulkan Reflex to games that support it."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1803
+#: src/launch-options/launch-option-catalog.vala:1806
 msgid "NVIDIA Reflex Vulkan layer"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1803
+#: src/launch-options/launch-option-catalog.vala:1806
 msgid ""
 "Exposes NVIDIA Reflex to native Vulkan games that use VK_NV_low_latency2."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1803
+#: src/launch-options/launch-option-catalog.vala:1806
 msgid ""
 "Requires an NVIDIA GPU and a Proton build with the DXVK-NVAPI Vulkan Reflex "
 "layer."
 msgstr ""
 
 #. Hardware & drivers
-#: src/launch-options/launch-option-catalog.vala:1806
+#: src/launch-options/launch-option-catalog.vala:1809
 msgid "Use discrete GPU"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1806
+#: src/launch-options/launch-option-catalog.vala:1809
 msgid "Uses the AMD discrete GPU on hybrid systems."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1806
-#: src/launch-options/launch-option-catalog.vala:1807
-#: src/launch-options/launch-option-catalog.vala:1808
 #: src/launch-options/launch-option-catalog.vala:1809
 #: src/launch-options/launch-option-catalog.vala:1810
 #: src/launch-options/launch-option-catalog.vala:1811
-#: src/launch-options/launch-option-catalog.vala:1816
-#: src/launch-options/launch-option-catalog.vala:1817
-#: src/launch-options/launch-option-catalog.vala:1818
+#: src/launch-options/launch-option-catalog.vala:1812
+#: src/launch-options/launch-option-catalog.vala:1813
+#: src/launch-options/launch-option-catalog.vala:1814
 #: src/launch-options/launch-option-catalog.vala:1819
 #: src/launch-options/launch-option-catalog.vala:1820
 #: src/launch-options/launch-option-catalog.vala:1821
 #: src/launch-options/launch-option-catalog.vala:1822
 #: src/launch-options/launch-option-catalog.vala:1823
+#: src/launch-options/launch-option-catalog.vala:1824
+#: src/launch-options/launch-option-catalog.vala:1825
+#: src/launch-options/launch-option-catalog.vala:1826
 msgid "AMD"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1807
+#: src/launch-options/launch-option-catalog.vala:1810
 msgid "Mesa Anti-Lag"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1807
+#: src/launch-options/launch-option-catalog.vala:1810
 msgid "Reduces latency on supported AMD Mesa setups."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1808
+#: src/launch-options/launch-option-catalog.vala:1811
 msgid "FSR 4 upgrade"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1808
+#: src/launch-options/launch-option-catalog.vala:1811
 msgid ""
 "Upgrades supported FSR 3.1 games to FSR 4. Enter 1 for the build’s default "
 "release, 0 to disable the upgrade, or a supported version."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1808
+#: src/launch-options/launch-option-catalog.vala:1811
 msgid "Requires a compatible Proton build, AMD GPU, and driver."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1809
+#: src/launch-options/launch-option-catalog.vala:1812
 msgid "Legacy FSR 4 upgrade for RDNA 3"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1809
+#: src/launch-options/launch-option-catalog.vala:1812
 msgid "Upgrades supported FSR games on RDNA 3 through the older Proton switch."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1809
+#: src/launch-options/launch-option-catalog.vala:1812
 msgid "Requires a Proton build that supports the legacy RDNA 3 switch."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1810
+#: src/launch-options/launch-option-catalog.vala:1813
 msgid "FSR 4 ML frame generation"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1810
+#: src/launch-options/launch-option-catalog.vala:1813
 msgid ""
 "Enables machine-learning frame generation with supported FSR 4 releases. "
 "Some builds enable it automatically with FSR 4."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1810
+#: src/launch-options/launch-option-catalog.vala:1813
 msgid "Check your Proton build’s FSR 4 version and GPU requirements."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1811
+#: src/launch-options/launch-option-catalog.vala:1814
 msgid "RDNA 3 ML frame generation workaround"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1811
+#: src/launch-options/launch-option-catalog.vala:1814
 msgid ""
 "Applies the shader workaround that some RDNA 3 systems need for ML frame "
 "generation."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1811
+#: src/launch-options/launch-option-catalog.vala:1814
 msgid "Use only on RDNA 3 when ML frame generation needs the workaround."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1812
+#: src/launch-options/launch-option-catalog.vala:1815
 msgid "AMD Reflex preset: allow DXVK-NVAPI"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1812
+#: src/launch-options/launch-option-catalog.vala:1815
 msgid ""
 "Lets DXVK-NVAPI run on AMD drivers so supported games can expose Reflex."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1812
-#: src/launch-options/launch-option-catalog.vala:1813
-#: src/launch-options/launch-option-catalog.vala:1814
 #: src/launch-options/launch-option-catalog.vala:1815
+#: src/launch-options/launch-option-catalog.vala:1816
+#: src/launch-options/launch-option-catalog.vala:1817
+#: src/launch-options/launch-option-catalog.vala:1818
 msgid "AMD Reflex compatibility"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1813
+#: src/launch-options/launch-option-catalog.vala:1816
 msgid "AMD Reflex preset: hide AMD GPU"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1813
+#: src/launch-options/launch-option-catalog.vala:1816
 msgid ""
 "Hides the AMD GPU from DXVK so some games expose Reflex. This can break FSR "
 "4 and ML frame generation."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1814
+#: src/launch-options/launch-option-catalog.vala:1817
 msgid "AMD Reflex preset: force NVAPI"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1814
+#: src/launch-options/launch-option-catalog.vala:1817
 msgid ""
 "Forces Proton to load NVAPI so games can expose Reflex. This can break FSR 4 "
 "and ML frame generation."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1815
+#: src/launch-options/launch-option-catalog.vala:1818
 msgid "AMD Reflex preset: layer NVIDIA spoof"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1815
+#: src/launch-options/launch-option-catalog.vala:1818
 msgid ""
 "Makes the Vulkan low-latency layer report an NVIDIA GPU. This can break FSR "
 "4 and ML frame generation."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1816
+#: src/launch-options/launch-option-catalog.vala:1819
 msgid "Treat APU as a discrete GPU"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1816
+#: src/launch-options/launch-option-catalog.vala:1819
 msgid ""
 "Reports an AMD APU as a discrete GPU for games that mis-detect integrated "
 "graphics."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1817
+#: src/launch-options/launch-option-catalog.vala:1820
 #: src/widgets/games/launch-options-editor/launch-options-editor-amd-icd.vala:6
 msgid "Vulkan driver"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1817
+#: src/launch-options/launch-option-catalog.vala:1820
 msgid "Selects an AMD Vulkan driver through the installed driver switcher."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1818
+#: src/launch-options/launch-option-catalog.vala:1821
 msgid "Staging shared memory"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1818
+#: src/launch-options/launch-option-catalog.vala:1821
 msgid ""
 "Enables shared memory for Wine server requests on builds with the Wine "
 "Staging patch."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1819
+#: src/launch-options/launch-option-catalog.vala:1822
 msgid "Mesa GL threading"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1819
+#: src/launch-options/launch-option-catalog.vala:1822
 msgid "Moves Mesa OpenGL command processing to a separate thread."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1820
+#: src/launch-options/launch-option-catalog.vala:1823
 msgid "Mesa shader-cache control"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1820
+#: src/launch-options/launch-option-catalog.vala:1823
 msgid "Enables or disables Mesa’s on-disk shader cache."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1821
+#: src/launch-options/launch-option-catalog.vala:1824
 msgid "Experimental RADV features"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1821
+#: src/launch-options/launch-option-catalog.vala:1824
 msgid ""
 "Selects experimental performance features for Mesa’s RADV Vulkan driver."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1822
+#: src/launch-options/launch-option-catalog.vala:1825
 msgid "RADV workarounds and debugging"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1822
+#: src/launch-options/launch-option-catalog.vala:1825
 msgid "Selects workarounds and debugging flags for Mesa’s RADV Vulkan driver."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1823
+#: src/launch-options/launch-option-catalog.vala:1826
 msgid "ACO shader-compiler debugging"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1823
+#: src/launch-options/launch-option-catalog.vala:1826
 msgid "Selects debugging flags for Mesa’s AMD shader compiler."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1824
+#: src/launch-options/launch-option-catalog.vala:1827
 msgid "NVAPI"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1824
+#: src/launch-options/launch-option-catalog.vala:1827
 msgid "Lets games access NVIDIA-specific features such as DLSS."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1824
-#: src/launch-options/launch-option-catalog.vala:1825
-#: src/launch-options/launch-option-catalog.vala:1826
 #: src/launch-options/launch-option-catalog.vala:1827
 #: src/launch-options/launch-option-catalog.vala:1828
+#: src/launch-options/launch-option-catalog.vala:1829
+#: src/launch-options/launch-option-catalog.vala:1830
+#: src/launch-options/launch-option-catalog.vala:1831
 msgid "NVIDIA"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1825
+#: src/launch-options/launch-option-catalog.vala:1828
 msgid "DLSS component updates"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1825
+#: src/launch-options/launch-option-catalog.vala:1828
 msgid ""
 "Allows NVIDIA’s NGX updater to download newer DLSS components for supported "
 "games."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1826
+#: src/launch-options/launch-option-catalog.vala:1829
 msgid "DLSS indicator"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1826
+#: src/launch-options/launch-option-catalog.vala:1829
 msgid "Shows whether DLSS is active while you play."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1827
+#: src/launch-options/launch-option-catalog.vala:1830
 msgid "NVIDIA libraries"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1827
+#: src/launch-options/launch-option-catalog.vala:1830
 msgid "Enables Proton’s optional NVIDIA libraries."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1828
+#: src/launch-options/launch-option-catalog.vala:1831
 msgid "Report GPU as AMD"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1828
+#: src/launch-options/launch-option-catalog.vala:1831
 msgid "Makes the game detect an AMD GPU in place of the NVIDIA GPU."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1829
+#: src/launch-options/launch-option-catalog.vala:1832
 msgid "XeSS component upgrade"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1829
+#: src/launch-options/launch-option-catalog.vala:1832
 msgid ""
 "Replaces the game’s XeSS library with a newer version on supported Proton "
 "builds."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1829
+#: src/launch-options/launch-option-catalog.vala:1832
 msgid "Intel"
 msgstr ""
 
 #. Input & audio
-#: src/launch-options/launch-option-catalog.vala:1832
+#: src/launch-options/launch-option-catalog.vala:1835
 msgid "Prefer SDL controller input"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1832
+#: src/launch-options/launch-option-catalog.vala:1835
 msgid "Uses SDL for controller input to help games detect some controllers."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1833
+#: src/launch-options/launch-option-catalog.vala:1836
 msgid "Bypass Steam Input"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1833
+#: src/launch-options/launch-option-catalog.vala:1836
 msgid "Disables Steam Input support."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1834
+#: src/launch-options/launch-option-catalog.vala:1837
 msgid "PulseAudio latency"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1834
+#: src/launch-options/launch-option-catalog.vala:1837
 msgid "Sets the requested PulseAudio buffer latency in milliseconds."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1835
+#: src/launch-options/launch-option-catalog.vala:1838
 msgid "Wine ALSA output channels"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1835
+#: src/launch-options/launch-option-catalog.vala:1838
 msgid ""
 "Sets the number of output channels exposed to the game through Wine’s ALSA "
 "driver."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1835
+#: src/launch-options/launch-option-catalog.vala:1838
 msgid "Requires a Proton build with Wine ALSA channel overrides."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1836
+#: src/launch-options/launch-option-catalog.vala:1839
 msgid "Wine ALSA spatial downmix"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1836
+#: src/launch-options/launch-option-catalog.vala:1839
 msgid "Applies spatial downmixing to 4-, 6-, or 8-channel Wine ALSA audio."
 msgstr ""
 
 #. Game arguments
-#: src/launch-options/launch-option-catalog.vala:1839
+#: src/launch-options/launch-option-catalog.vala:1842
 msgid "Skip launcher"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1839
+#: src/launch-options/launch-option-catalog.vala:1842
 msgid "Asks supported games to start directly using -skip-launcher."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1840
+#: src/launch-options/launch-option-catalog.vala:1843
 msgid "Vulkan renderer"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1840
+#: src/launch-options/launch-option-catalog.vala:1843
 msgid "Asks the game to use Vulkan if it recognizes the -vulkan flag."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1841
+#: src/launch-options/launch-option-catalog.vala:1844
 msgid "DirectX 11 renderer"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1841
+#: src/launch-options/launch-option-catalog.vala:1844
 msgid "Asks the game to use DirectX 11 if it recognizes the -dx11 flag."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1842
+#: src/launch-options/launch-option-catalog.vala:1845
 msgid "DirectX 12 renderer"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1842
+#: src/launch-options/launch-option-catalog.vala:1845
 msgid "Asks the game to use DirectX 12 if it recognizes the -dx12 flag."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1843
+#: src/launch-options/launch-option-catalog.vala:1846
 msgid "Developer console"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1843
+#: src/launch-options/launch-option-catalog.vala:1846
 msgid "Enables the in-game console in games that recognize the -console flag."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1844
+#: src/launch-options/launch-option-catalog.vala:1847
 #: src/widgets/games/launch-options-editor/groups/advanced-options-group.vala:19
 msgid "Custom game arguments"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1844
+#: src/launch-options/launch-option-catalog.vala:1847
 msgid ""
 "Passes additional arguments directly to the game. Enter one argument per "
 "entry."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1845
+#: src/launch-options/launch-option-catalog.vala:1848
 msgid "Native game wrapper"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1845
+#: src/launch-options/launch-option-catalog.vala:1848
 msgid ""
 "Runs a native Linux game through an installed TinkerGame or "
 "SteamTinkerLaunch executable."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1846
+#: src/launch-options/launch-option-catalog.vala:1849
 msgid "Custom wrapper"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1846
+#: src/launch-options/launch-option-catalog.vala:1849
 msgid "Run an executable or script before the Steam game command."
 msgstr ""
 
 #. Diagnostics & raw command
-#: src/launch-options/launch-option-catalog.vala:1849
+#: src/launch-options/launch-option-catalog.vala:1852
 msgid "Proton debug log"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1849
+#: src/launch-options/launch-option-catalog.vala:1852
 msgid ""
 "Enter 1 for standard Proton logs, 0 to disable logging, or Wine debug "
 "channels for a custom log."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1850
+#: src/launch-options/launch-option-catalog.vala:1853
 #: src/widgets/games/lutris-environment-editor.vala:67
 msgid "DXVK log level"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1850
+#: src/launch-options/launch-option-catalog.vala:1853
 msgid "Sets how much detail DXVK writes to its logs."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1851
+#: src/launch-options/launch-option-catalog.vala:1854
 msgid "VKD3D log level"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1851
+#: src/launch-options/launch-option-catalog.vala:1854
 msgid "Sets how much detail VKD3D-Proton writes to its logs."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1852
+#: src/launch-options/launch-option-catalog.vala:1855
 msgid "Steam command placeholder (%command%)"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1852
+#: src/launch-options/launch-option-catalog.vala:1855
 msgid "Marks where Steam inserts the game's command."
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1853
+#: src/launch-options/launch-option-catalog.vala:1856
 msgid "Preserved unrecognized launch options"
 msgstr ""
 
-#: src/launch-options/launch-option-catalog.vala:1853
+#: src/launch-options/launch-option-catalog.vala:1856
 msgid "Keeps unrecognized, quoted, and opaque shell content exactly as loaded."
 msgstr ""
 
@@ -2769,7 +2776,7 @@ msgid "Runner probe failed: %s"
 msgstr ""
 
 #: src/models/games/lutris.vala:162
-#: src/widgets/games/lutris-options-view.vala:448
+#: src/widgets/games/lutris-options-view.vala:452
 msgid "Lutris default"
 msgstr ""
 
@@ -2865,8 +2872,8 @@ msgstr ""
 #: src/models/launchers/proton-autogen.vala:74
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:60
 #: src/widgets/games/launch-options-editor/wrappers/gamescope.vala:25
-#: src/widgets/games/lsfg-vk-control.vala:46
-#: src/widgets/games/lsfg-vk-control.vala:116
+#: src/widgets/games/lsfg-vk-control.vala:70
+#: src/widgets/games/lsfg-vk-control.vala:476
 msgid "Automatic"
 msgstr ""
 
@@ -3528,6 +3535,43 @@ msgstr ""
 msgid "The TinkerGame archive is invalid or incomplete."
 msgstr ""
 
+#: src/services/lsfg-vk-profiles.vala:71
+msgid "Enter a valid profile name and a multiplier from 2 to 4."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:73
+msgid "Enter a flow scale from 10 to 100 percent."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:79 src/services/lsfg-vk-profiles.vala:145
+#: src/services/lsfg-vk-profiles.vala:159
+msgid "Could not open the lsfg-vk profile directory."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:86
+msgid "Could not create the lsfg-vk profile directory."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:114
+msgid "This profile changed. Reopen it before saving."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:126
+msgid "This profile changed. Reopen it before deleting."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:134
+msgid "Only ProtonPlus lsfg-vk profiles can be changed here."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:137
+msgid "This profile changed."
+msgstr ""
+
+#: src/services/lsfg-vk-profiles.vala:148
+msgid "Could not lock the lsfg-vk profile folder. Try again."
+msgstr ""
+
 #: src/services/lutris/lutris-backend.vala:179
 #: src/services/lutris/lutris-backend.vala:220
 #: src/services/lutris/lutris-backend.vala:246
@@ -3582,7 +3626,8 @@ msgid "Lutris System"
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:526
-#: src/widgets/games/lutris-options-view.vala:449
+#: src/widgets/games/lsfg-vk-control.vala:496
+#: src/widgets/games/lutris-options-view.vala:453
 #: src/widgets/header/header-downloads-indicator.vala:279
 #: src/widgets/header/header-launchers-button.vala:126
 #, c-format
@@ -3686,7 +3731,7 @@ msgid "Another Lutris configuration change is in progress."
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:1078
-#: src/widgets/games/games-mass-edit-view.vala:532
+#: src/widgets/games/games-mass-edit-view.vala:535
 msgid "This tool is no longer available. Choose a different tool."
 msgstr ""
 
@@ -3772,7 +3817,7 @@ msgid "The Proton-Autogen profile requires an absolute executable path."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:71
-#: src/widgets/games/games-mass-edit-view.vala:573
+#: src/widgets/games/games-mass-edit-view.vala:576
 msgid ""
 "Remove the standalone installation from the game's actions menu before "
 "enabling Proton's OptiScaler integration."
@@ -4101,7 +4146,8 @@ msgstr ""
 #: src/widgets/games/games-extra-button.vala:425
 #: src/widgets/games/games-extra-button.vala:527
 #: src/widgets/games/games-extra-button.vala:590
-#: src/widgets/games/games-mass-edit-view.vala:574
+#: src/widgets/games/games-mass-edit-view.vala:577
+#: src/widgets/games/lsfg-vk-control.vala:355
 #: src/widgets/preferences/preferences-dialog.vala:200
 msgid "Close"
 msgstr ""
@@ -4448,7 +4494,9 @@ msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:379
 #: src/widgets/games/games-extra-button.vala:617
-#: src/widgets/games/games-mass-edit-view.vala:413
+#: src/widgets/games/games-mass-edit-view.vala:416
+#: src/widgets/games/lsfg-vk-control.vala:288
+#: src/widgets/games/lsfg-vk-control.vala:368
 #: src/widgets/header/header-downloads-indicator.vala:423
 #: src/widgets/header/header-downloads-indicator.vala:425
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:125
@@ -4599,8 +4647,8 @@ msgstr ""
 #: src/widgets/header/header-downloads-indicator.vala:334
 #: src/widgets/tools/tools-release-row.vala:917
 #: src/widgets/tools/tools-release-row.vala:981
-#: src/widgets/tools/tools-releases-box.vala:226
-#: src/widgets/tools/tools-releases-box.vala:238
+#: src/widgets/tools/tools-releases-box.vala:197
+#: src/widgets/tools/tools-releases-box.vala:209
 msgid "Retry"
 msgstr ""
 
@@ -4625,7 +4673,7 @@ msgid "Denied"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:666
-#: src/widgets/tools/tools-releases-box.vala:1201
+#: src/widgets/tools/tools-releases-box.vala:1139
 msgid "Loading…"
 msgstr ""
 
@@ -4729,7 +4777,7 @@ msgid "Change compatibility tool"
 msgstr ""
 
 #: src/widgets/games/games-mass-edit-view.vala:94
-#: src/widgets/games/games-mass-edit-view.vala:405
+#: src/widgets/games/games-mass-edit-view.vala:408
 msgid "Install Exact Version"
 msgstr ""
 
@@ -4752,90 +4800,90 @@ msgstr[1] ""
 msgid "Wine or Proton version"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:388
+#: src/widgets/games/games-mass-edit-view.vala:391
 msgid "Installing…"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:400
+#: src/widgets/games/games-mass-edit-view.vala:403
 msgid "Could Not Repair the Lutris Runner"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:411
+#: src/widgets/games/games-mass-edit-view.vala:414
 msgid "Convert the Wine prefix?"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:412
+#: src/widgets/games/games-mass-edit-view.vala:415
 msgid ""
 "The next Lutris launch with Proton will convert this existing Wine prefix. "
 "The conversion cannot be undone."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:414
+#: src/widgets/games/games-mass-edit-view.vala:417
 msgid "Apply Runner Change"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:442
+#: src/widgets/games/games-mass-edit-view.vala:445
 #, c-format
 msgid "Restore %s"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:452
+#: src/widgets/games/games-mass-edit-view.vala:455
 msgid "Choose a compatibility tool."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:456
+#: src/widgets/games/games-mass-edit-view.vala:459
 msgid "Choose an available compatibility tool."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:562
+#: src/widgets/games/games-mass-edit-view.vala:565
 msgid ""
 "The selected launch options are incomplete or unsupported for these games."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:564
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:736
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:973
+#: src/widgets/games/games-mass-edit-view.vala:567
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:759
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:996
 #: src/widgets/games/launch-options-editor/launch-options-presentation-registry.vala:69
 #: src/widgets/tools/tools-release-row.vala:1052
 #, c-format
 msgid "%s — %s"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:565
+#: src/widgets/games/games-mass-edit-view.vala:568
 msgid "Launch options cannot be applied"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:566
+#: src/widgets/games/games-mass-edit-view.vala:569
 msgid ""
 "No games were changed because the launch command could not be prepared "
 "safely."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:572
+#: src/widgets/games/games-mass-edit-view.vala:575
 #, c-format
 msgid "Standalone OptiScaler is installed for %s"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:592
-#: src/widgets/games/games-mass-edit-view.vala:660
+#: src/widgets/games/games-mass-edit-view.vala:595
+#: src/widgets/games/games-mass-edit-view.vala:663
 msgid "The change could not be saved."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:593
+#: src/widgets/games/games-mass-edit-view.vala:596
 msgid "Could Not Change the Runner"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:635
+#: src/widgets/games/games-mass-edit-view.vala:638
 msgid "Batch Update Failed"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:636
+#: src/widgets/games/games-mass-edit-view.vala:639
 msgid ""
 "Some games could not be updated. Their tool or configuration may have "
 "changed or become unavailable."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:662
+#: src/widgets/games/games-mass-edit-view.vala:665
 msgid "Could Not Save Lutris Settings"
 msgstr ""
 
@@ -4963,9 +5011,9 @@ msgid "Choose All games to see your complete library."
 msgstr ""
 
 #: src/widgets/games/games-page.vala:621
-#: src/widgets/tools/tools-group-box.vala:303
-#: src/widgets/tools/tools-releases-box.vala:506
-#: src/widgets/tools/tools-releases-box.vala:520
+#: src/widgets/tools/tools-group-box.vala:300
+#: src/widgets/tools/tools-releases-box.vala:450
+#: src/widgets/tools/tools-releases-box.vala:464
 msgid "Reset Filters"
 msgstr ""
 
@@ -5065,8 +5113,8 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/launch-options-editor-radv-perf-test.vala:13
 #: src/widgets/games/launch-options-editor/launch-options-editor-vkd3d-config.vala:13
 #: src/widgets/games/launch-options-editor/wrappers/scopebuddy.vala:53
-#: src/widgets/games/lsfg-vk-control.vala:50
-#: src/widgets/games/lsfg-vk-control.vala:112
+#: src/widgets/games/lsfg-vk-control.vala:74
+#: src/widgets/games/lsfg-vk-control.vala:472
 msgid "Disabled"
 msgstr ""
 
@@ -5081,7 +5129,7 @@ msgid ""
 msgstr ""
 
 #: src/widgets/games/launch-options-editor/groups/common-options-group.vala:15
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:293
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:301
 msgid "Common options"
 msgstr ""
 
@@ -5104,10 +5152,10 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:45
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:46
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:58
-#: src/widgets/games/lutris-options-view.vala:272
-#: src/widgets/games/lutris-options-view.vala:346
-#: src/widgets/games/lutris-options-view.vala:438
-#: src/widgets/games/lutris-options-view.vala:439
+#: src/widgets/games/lutris-options-view.vala:276
+#: src/widgets/games/lutris-options-view.vala:350
+#: src/widgets/games/lutris-options-view.vala:442
+#: src/widgets/games/lutris-options-view.vala:443
 msgid "Off"
 msgstr ""
 
@@ -5126,11 +5174,11 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:45
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:46
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:58
-#: src/widgets/games/lutris-options-view.vala:272
-#: src/widgets/games/lutris-options-view.vala:346
-#: src/widgets/games/lutris-options-view.vala:438
-#: src/widgets/games/lutris-options-view.vala:439
-#: src/widgets/games/lutris-options-view.vala:449
+#: src/widgets/games/lutris-options-view.vala:276
+#: src/widgets/games/lutris-options-view.vala:350
+#: src/widgets/games/lutris-options-view.vala:442
+#: src/widgets/games/lutris-options-view.vala:443
+#: src/widgets/games/lutris-options-view.vala:453
 msgid "On"
 msgstr ""
 
@@ -5240,6 +5288,8 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/launch-options-editor-radv-perf-test.vala:13
 #: src/widgets/games/launch-options-editor/launch-options-editor-vkd3d-config.vala:13
 #: src/widgets/games/launch-options-editor/wrappers/scopebuddy.vala:53
+#: src/widgets/games/lsfg-vk-control.vala:72
+#: src/widgets/games/lsfg-vk-control.vala:470
 msgid "Enabled"
 msgstr ""
 
@@ -5298,55 +5348,55 @@ msgstr ""
 msgid "Add custom argument"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:121
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:124
 msgid "Launch options"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:123
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:126
 #: src/widgets/games/launch-options-editor/launch-options-list.vala:20
 msgid "No launch options configured yet."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:127
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:283
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:130
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:291
 msgid "Add launch option"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:210
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:218
 #, c-format
 msgid "Remove %s"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:264
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:272
 #: src/widgets/games/lutris-environment-browser.vala:5
 msgid "Search launch options"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:324
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:332
 #: src/widgets/games/lutris-environment-browser.vala:6
 msgid "No matching launch options."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:629
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:724
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:652
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:747
 msgid "Checking compatibility tool support…"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:640
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:663
 msgid "This launch option cannot be enabled here."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:718
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:741
 #, c-format
 msgid "Select %s as the launch backend to edit this option."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:765
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:788
 #, c-format
 msgid "“%s” is unavailable with the selected compatibility tool."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:767
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:790
 #, c-format
 msgid "%u launch option is unavailable with the selected compatibility tools."
 msgid_plural ""
@@ -5354,33 +5404,33 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:784
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:790
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:807
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:813
 msgid "Varies by game"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:891
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:914
 msgid "Add required options"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:893
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:916
 #, c-format
 msgid "Configure %s"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:965
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:988
 #, c-format
 msgid "%u launch option has unmet requirements."
 msgid_plural "%u launch options have unmet requirements."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:969
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:992
 msgid ""
 "Use Clear Launch Options to replace a command that cannot be merged safely."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:975
+#: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:998
 msgid "Review the selected launch options before applying changes."
 msgstr ""
 
@@ -5714,69 +5764,225 @@ msgstr ""
 msgid "Add ScopeBuddy arguments"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:11
+#: src/widgets/games/lsfg-vk-control.vala:12
+#: src/widgets/games/lsfg-vk-control.vala:260
 msgid "Profile name"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:12
-#: src/widgets/games/lsfg-vk-control.vala:114
-msgid "Mixed"
+#: src/widgets/games/lsfg-vk-control.vala:13
+msgid "Setup"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:15
+msgid "Setup guide"
 msgstr ""
 
 #: src/widgets/games/lsfg-vk-control.vala:16
-msgid ""
-"Custom lsfg-vk environment settings can change which configuration or "
-"profile is used."
+#: src/widgets/games/lsfg-vk-control.vala:83
+msgid "Profile"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:20
-msgid "lsfg-vk setup instructions"
+#: src/widgets/games/lsfg-vk-control.vala:19
+#: src/widgets/games/lsfg-vk-control.vala:84
+msgid "Create profile"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:34
+#: src/widgets/games/lsfg-vk-control.vala:22
+#: src/widgets/games/lsfg-vk-control.vala:85
+msgid "Edit profile"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:25
+#: src/widgets/games/lsfg-vk-control.vala:86
+msgid "Delete profile"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:28
+msgid "Allow access"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:54
 msgid "Complete lsfg-vk setup before choosing a new profile."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:36
+#: src/widgets/games/lsfg-vk-control.vala:56
 msgid "Enter a nonblank profile name on one line."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:47
-msgid "Use lsfg-vk’s matching and any inherited environment."
+#: src/widgets/games/lsfg-vk-control.vala:58
+msgid ""
+"Choose a manual profile or remove custom lsfg-vk configuration overrides "
+"first."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:48
-#: src/widgets/games/lsfg-vk-control.vala:110
-msgid "Use a profile"
+#: src/widgets/games/lsfg-vk-control.vala:60
+#: src/widgets/games/lsfg-vk-control.vala:443
+msgid "Checking launcher access to the profile…"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:49
-msgid "Enter the exact profile name from your lsfg-vk configuration."
+#: src/widgets/games/lsfg-vk-control.vala:61
+#: src/widgets/games/lsfg-vk-control.vala:444
+msgid "The launcher could not read this profile."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:110
+#: src/widgets/games/lsfg-vk-control.vala:71
+msgid ""
+"Turn on when a profile matches the game. Inherited settings still apply."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:73
+msgid "Use the exact profile name from your lsfg-vk configuration."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:104
+msgid "lsfg-vk setup instructions"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:187
+msgid "Could not load lsfg-vk profiles."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:193
+msgid "Manual profile name"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:195
 #, c-format
-msgid "Profile “%s”"
+msgid "%s · %d×"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:127
-msgid "lsfg-vk v2 Vulkan layer"
+#: src/widgets/games/lsfg-vk-control.vala:225
+msgid "Saved profile unavailable"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:129
-msgid "Lossless Scaling lsfg-vk.dll"
+#: src/widgets/games/lsfg-vk-control.vala:264
+msgid "Frame multiplier"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:138
-msgid "Detected"
+#: src/widgets/games/lsfg-vk-control.vala:264
+msgid "2× adds one generated frame per game frame."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:140
-msgid "Missing"
+#: src/widgets/games/lsfg-vk-control.vala:268
+msgid "Flow scale (%)"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:142
-msgid "Could not verify for this launcher"
+#: src/widgets/games/lsfg-vk-control.vala:268
+msgid "Scales motion analysis. Lower values reduce GPU load."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:272
+msgid "Performance mode"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:272
+msgid "Uses a lighter model with slightly lower image quality."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:276
+msgid "Allow half precision"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:276
+msgid "Uses FP16 on supported GPUs to reduce processing cost."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:285
+msgid "Create lsfg-vk profile"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:286
+msgid "Edit lsfg-vk profile"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:286
+msgid "Changes apply to every game using this profile."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:290
+msgid "Create"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:290
+msgid "Save"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:343
+msgid "Could not save the lsfg-vk profile."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:354
+msgid "lsfg-vk profiles"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:366
+msgid "Delete lsfg-vk profile?"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:367
+#, c-format
+msgid ""
+"“%s” will be permanently deleted. Games using it will need a new lsfg-vk "
+"setting."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:369
+#: src/widgets/tools/tools-remove-dialog.vala:29
+msgid "Delete"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:416
+msgid "This saved lsfg-vk profile is missing or invalid."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:433
+msgid "Could not grant Flatpak access to the profile folder."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:435
+msgid "If the launcher is running, restart it to use the new permission."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:448
+#, c-format
+msgid "Grant %s read-only access to the ProtonPlus lsfg-vk profile folder."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:470
+#, c-format
+msgid "Enabled · Profile “%s”"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:474
+msgid "Mixed"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:492
+msgid "Vulkan layer detected"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:493
+msgid "Vulkan layer missing"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:494
+msgid "Vulkan layer unverified"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:503
+msgid "DLL path depends on environment settings"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:506
+msgid "lsfg-vk.dll detected"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:508
+msgid "lsfg-vk.dll missing"
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:510
+msgid "lsfg-vk.dll unverified"
 msgstr ""
 
 #: src/widgets/games/lutris-environment-browser.vala:18
@@ -5810,99 +6016,99 @@ msgstr ""
 msgid "Some inherited values could not be read."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:94
+#: src/widgets/games/lutris-environment-editor.vala:95
 msgid "Environment variables"
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:94
+#: src/widgets/games/lutris-environment-editor.vala:95
 msgid "Removing an override restores any inherited value."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:212
+#: src/widgets/games/lutris-environment-editor.vala:230
 msgid "Empty value"
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:215
+#: src/widgets/games/lutris-environment-editor.vala:233
 #, c-format
 msgid ""
 "Inherited from the Wine runner\n"
 "%s"
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:216
+#: src/widgets/games/lutris-environment-editor.vala:234
 #, c-format
 msgid ""
 "Inherited from Lutris global settings\n"
 "%s"
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:239
+#: src/widgets/games/lutris-environment-editor.vala:257
 msgid ""
 "Setting this to 1 can interfere with Gamescope. Use the MangoHud setting to "
 "enable MangoApp."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:240
+#: src/widgets/games/lutris-environment-editor.vala:258
 msgid ""
 "Setting this to 1 can enable MangoHud for Vulkan even when the MangoHud "
 "switch is off."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:242
+#: src/widgets/games/lutris-environment-editor.vala:260
 msgid "Lutris sets this to 1 when it launches Gamescope with HDR."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:248
+#: src/widgets/games/lutris-environment-editor.vala:266
 msgid "This value takes precedence over the Lutris Esync setting for Wine."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:250
+#: src/widgets/games/lutris-environment-editor.vala:268
 msgid "This value takes precedence over the Lutris Fsync setting for Wine."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:252
+#: src/widgets/games/lutris-environment-editor.vala:270
 msgid "This value takes precedence over the Lutris Esync setting for Proton."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:254
+#: src/widgets/games/lutris-environment-editor.vala:272
 msgid "This value takes precedence over the Lutris Fsync setting for Proton."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:258
+#: src/widgets/games/lutris-environment-editor.vala:276
 msgid ""
 "Setting this to 1 makes Proton use WineD3D. Lutris also sets it to 1 when "
 "Vulkan is unavailable."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:259
+#: src/widgets/games/lutris-environment-editor.vala:277
 msgid "Lutris sets this to 1 when DXVK is off."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:262
+#: src/widgets/games/lutris-environment-editor.vala:280
 msgid "This value controls Proton’s DXVK support for Direct3D 8."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:366
+#: src/widgets/games/lutris-environment-editor.vala:387
 msgid ""
 "A disable variable inherited from the Wine runner can prevent this profile "
 "from taking effect."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:367
+#: src/widgets/games/lutris-environment-editor.vala:388
 msgid ""
 "A disable variable inherited from Lutris global settings can prevent this "
 "profile from taking effect."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:379
+#: src/widgets/games/lutris-environment-editor.vala:400
 msgid "Enter a valid name for each environment variable."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:381
+#: src/widgets/games/lutris-environment-editor.vala:402
 msgid "Each environment variable needs a unique name."
 msgstr ""
 
-#: src/widgets/games/lutris-environment-editor.vala:383
+#: src/widgets/games/lutris-environment-editor.vala:404
 msgid "Environment variable values must fit on one line."
 msgstr ""
 
@@ -5945,130 +6151,130 @@ msgstr ""
 msgid "Command prefix"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:194
+#: src/widgets/games/lutris-options-view.vala:198
 msgid "When enabled, uses the build bundled with Proton."
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:223
+#: src/widgets/games/lutris-options-view.vala:227
 #, c-format
 msgid "Inherited command prefix: %s"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:248
+#: src/widgets/games/lutris-options-view.vala:252
 msgid "Enable DXVK"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:249
+#: src/widgets/games/lutris-options-view.vala:253
 msgid "Enable VKD3D"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:250
+#: src/widgets/games/lutris-options-view.vala:254
 msgid "Enable Esync"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:251
+#: src/widgets/games/lutris-options-view.vala:255
 msgid "Enable Fsync"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:253
+#: src/widgets/games/lutris-options-view.vala:257
 #: src/widgets/preferences/preferences-dialog.vala:449
 msgid "MangoHud"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:257
+#: src/widgets/games/lutris-options-view.vala:261
 msgid "Feral GameMode"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:260
+#: src/widgets/games/lutris-options-view.vala:264
 msgid "Enable Gamescope"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:263
+#: src/widgets/games/lutris-options-view.vala:267
 msgid "Disable Lutris Runtime"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:264
+#: src/widgets/games/lutris-options-view.vala:268
 msgid ""
 "Controls Lutris libraries. umu manages Proton’s Steam Runtime separately."
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:266
+#: src/widgets/games/lutris-options-view.vala:270
 msgid "Prefer system libraries"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:271
-#: src/widgets/games/lutris-options-view.vala:296
+#: src/widgets/games/lutris-options-view.vala:275
+#: src/widgets/games/lutris-options-view.vala:300
 msgid "Inherit"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:271
+#: src/widgets/games/lutris-options-view.vala:275
 msgid "Inherit (On)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:271
+#: src/widgets/games/lutris-options-view.vala:275
 msgid "Inherit (Off)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:293
+#: src/widgets/games/lutris-options-view.vala:297
 msgid "Windowed"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:293
+#: src/widgets/games/lutris-options-view.vala:297
 msgid "Borderless"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:300
+#: src/widgets/games/lutris-options-view.vala:304
 #, c-format
 msgid "Inherit (%s)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:309
+#: src/widgets/games/lutris-options-view.vala:313
 msgid "Window mode"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:314
+#: src/widgets/games/lutris-options-view.vala:318
 msgid "Game resolution"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:316
+#: src/widgets/games/lutris-options-view.vala:320
 msgid "Frame limit (FPS)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:357
+#: src/widgets/games/lutris-options-view.vala:361
 msgid "Uses MangoApp with Gamescope."
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:385
+#: src/widgets/games/lutris-options-view.vala:389
 msgid "Availability could not be checked"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:386
+#: src/widgets/games/lutris-options-view.vala:390
 msgid "Available in this Lutris installation"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:387
+#: src/widgets/games/lutris-options-view.vala:391
 msgid "Unavailable in this Lutris installation"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:403
+#: src/widgets/games/lutris-options-view.vala:407
 msgid "Inherit Lutris default"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:404
+#: src/widgets/games/lutris-options-view.vala:408
 #, c-format
 msgid "Inherit Lutris default (%s)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:413
+#: src/widgets/games/lutris-options-view.vala:417
 #, c-format
 msgid "%s (Current setting)"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:416
+#: src/widgets/games/lutris-options-view.vala:420
 msgid "DXVK version"
 msgstr ""
 
-#: src/widgets/games/lutris-options-view.vala:416
+#: src/widgets/games/lutris-options-view.vala:420
 msgid "VKD3D version"
 msgstr ""
 
@@ -7456,48 +7662,53 @@ msgstr ""
 msgid "An alternate build provided for this release."
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:306
+#: src/widgets/tools/tools-group-box.vala:303
 msgid "No tools in use"
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:307
+#: src/widgets/tools/tools-group-box.vala:304
 msgid "No games currently use a tool from this group."
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:311
+#: src/widgets/tools/tools-group-box.vala:308
 msgid "No tools found"
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:312
+#: src/widgets/tools/tools-group-box.vala:309
 msgid "No tools are available in this group."
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:502
+#: src/widgets/tools/tools-group-box.vala:505
 msgid "Niche"
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:502
+#: src/widgets/tools/tools-group-box.vala:505
 msgid "A newer, lesser-known, or game-specific compatibility tool."
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:506
+#: src/widgets/tools/tools-group-box.vala:509
 msgid "Obsolete"
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:506
+#: src/widgets/tools/tools-group-box.vala:509
 msgid "Active maintenance has ended for this tool."
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:694
+#: src/widgets/tools/tools-group-box.vala:523
+#: src/widgets/tools/tools-group-box.vala:526
+msgid "Open Repository"
+msgstr ""
+
+#: src/widgets/tools/tools-group-box.vala:705
 msgid "Used by games"
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:695
+#: src/widgets/tools/tools-group-box.vala:706
 msgid ""
 "At least one game is configured to use an installed release of this tool."
 msgstr ""
 
-#: src/widgets/tools/tools-group-box.vala:699
+#: src/widgets/tools/tools-group-box.vala:710
 msgid "At least one release is installed for this launcher."
 msgstr ""
 
@@ -7541,7 +7752,7 @@ msgid "No installed tools"
 msgstr ""
 
 #: src/widgets/tools/tools-page.vala:77
-#: src/widgets/tools/tools-releases-box.vala:504
+#: src/widgets/tools/tools-releases-box.vala:448
 msgid "Install a compatibility tool to see it here."
 msgstr ""
 
@@ -7803,8 +8014,6 @@ msgid "Open Release Details"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:1136
-#: src/widgets/tools/tools-releases-box.vala:266
-#: src/widgets/tools/tools-releases-box.vala:289
 msgid "Tool Actions"
 msgstr ""
 
@@ -7825,113 +8034,108 @@ msgstr ""
 msgid "Speed: %s/s"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:74
-#: src/widgets/tools/tools-releases-box.vala:82
-#: src/widgets/tools/tools-releases-box.vala:945
+#: src/widgets/tools/tools-releases-box.vala:71
+#: src/widgets/tools/tools-releases-box.vala:79
+#: src/widgets/tools/tools-releases-box.vala:230
+#: src/widgets/tools/tools-releases-box.vala:884
 msgid "Check for new releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:88
-#: src/widgets/tools/tools-releases-box.vala:97
-#: src/widgets/tools/tools-releases-box.vala:99
-msgid "Open Repository"
-msgstr ""
-
-#: src/widgets/tools/tools-releases-box.vala:108
+#: src/widgets/tools/tools-releases-box.vala:85
 msgid "Choose which architecture or build variant to show."
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:122
+#: src/widgets/tools/tools-releases-box.vala:92
 msgid "Stable"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:123
+#: src/widgets/tools/tools-releases-box.vala:93
 msgid "Preview"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:143
+#: src/widgets/tools/tools-releases-box.vala:113
 msgid "Release channel"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:165
-#: src/widgets/tools/tools-releases-box.vala:1243
+#: src/widgets/tools/tools-releases-box.vala:136
+#: src/widgets/tools/tools-releases-box.vala:1181
 msgid "Load More"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:204
-#: src/widgets/tools/tools-releases-box.vala:365
-#: src/widgets/tools/tools-releases-box.vala:731
-#: src/widgets/tools/tools-releases-box.vala:1202
+#: src/widgets/tools/tools-releases-box.vala:175
+#: src/widgets/tools/tools-releases-box.vala:310
+#: src/widgets/tools/tools-releases-box.vala:687
+#: src/widgets/tools/tools-releases-box.vala:1140
 msgid "Loading releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:214
-#: src/widgets/tools/tools-releases-box.vala:375
-#: src/widgets/tools/tools-releases-box.vala:530
+#: src/widgets/tools/tools-releases-box.vala:185
+#: src/widgets/tools/tools-releases-box.vala:320
+#: src/widgets/tools/tools-releases-box.vala:474
 msgid "No releases available"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:215
-#: src/widgets/tools/tools-releases-box.vala:531
+#: src/widgets/tools/tools-releases-box.vala:186
+#: src/widgets/tools/tools-releases-box.vala:475
 msgid "Check again for new releases."
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:219
-#: src/widgets/tools/tools-releases-box.vala:533
+#: src/widgets/tools/tools-releases-box.vala:190
+#: src/widgets/tools/tools-releases-box.vala:477
 msgid "Refresh"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:232
-#: src/widgets/tools/tools-releases-box.vala:452
+#: src/widgets/tools/tools-releases-box.vala:203
+#: src/widgets/tools/tools-releases-box.vala:396
 msgid "Failed to Fetch Releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:237
+#: src/widgets/tools/tools-releases-box.vala:208
 msgid "Couldn’t load releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:445
+#: src/widgets/tools/tools-releases-box.vala:389
 msgid "Couldn’t load more releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:446
+#: src/widgets/tools/tools-releases-box.vala:390
 msgid "Couldn’t refresh releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:503
+#: src/widgets/tools/tools-releases-box.vala:447
 msgid "No installed builds"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:517
+#: src/widgets/tools/tools-releases-box.vala:461
 msgid "No releases match this filter"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:518
+#: src/widgets/tools/tools-releases-box.vala:462
 msgid "Reset the filters to see all releases."
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:523
+#: src/widgets/tools/tools-releases-box.vala:467
 msgid "No compatible releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:524
+#: src/widgets/tools/tools-releases-box.vala:468
 msgid "No compatible variants are available for this system."
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:530
+#: src/widgets/tools/tools-releases-box.vala:474
 msgid "No preview releases available"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:789
-#: src/widgets/tools/tools-releases-box.vala:1238
+#: src/widgets/tools/tools-releases-box.vala:745
+#: src/widgets/tools/tools-releases-box.vala:1176
 msgid "Releases loaded"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:944
+#: src/widgets/tools/tools-releases-box.vala:883
 msgid "Refreshing…"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:955
+#: src/widgets/tools/tools-releases-box.vala:894
 #, c-format
 msgid "Last updated: %s"
 msgstr ""
@@ -7951,10 +8155,6 @@ msgid "Used by %i game."
 msgid_plural "Used by %i games."
 msgstr[0] ""
 msgstr[1] ""
-
-#: src/widgets/tools/tools-remove-dialog.vala:29
-msgid "Delete"
-msgstr ""
 
 #: src/widgets/tools/tools-remove-dialog.vala:47
 msgid "Checking Lutris runner usage…"

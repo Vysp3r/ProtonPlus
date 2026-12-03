@@ -87,6 +87,7 @@ namespace ProtonPlus.Widgets.Games {
         private bool guided_profile_changed;
         private string? last_profile;
         private string? last_disable;
+        private string? last_config;
         public string? validation_error { get; private set; }
         public bool can_clear { get { return visible && !rows.is_empty; } }
 
@@ -95,6 +96,10 @@ namespace ProtonPlus.Widgets.Games {
             add_row (lsfg_vk);
             lsfg_vk.add_row (inherited_disable);
             lsfg_vk.mode_changed.connect (change_lsfg_vk);
+            lsfg_vk.profile_access_changed.connect (() => {
+                if (guided_profile_changed)
+                    change_lsfg_vk ();
+            });
             add_row (dxvk_hint);
             add_row (inheritance_unavailable);
             browse_button.update_property (Gtk.AccessibleProperty.LABEL, browse_button.tooltip_text, -1);
@@ -152,16 +157,21 @@ namespace ProtonPlus.Widgets.Games {
             refresh ();
         }
 
+        public void set_lsfg_vk_profile_launcher (Models.Launcher? launcher) {
+            lsfg_vk.set_profile_launcher (launcher);
+        }
+
         private void sync_lsfg_vk () {
             guided_profile_changed = false;
             read_lsfg_vk_rows ();
             var options = new LsfgVkOptions (last_profile, last_disable);
-            lsfg_vk.load (options.mode, options.profile ?? "");
+            lsfg_vk.load (options.mode, options.profile ?? "", last_config);
         }
 
         private void read_lsfg_vk_rows () {
             last_profile = variable_value (LsfgVkOptions.PROFILE);
             last_disable = variable_value (LsfgVkOptions.DISABLE);
+            last_config = variable_value (LsfgVkOptions.CONFIG);
         }
 
         private string? variable_value (string key) {
@@ -173,7 +183,11 @@ namespace ProtonPlus.Widgets.Games {
 
         private void change_lsfg_vk () {
             guided_profile_changed = lsfg_vk.mode == LsfgVkMode.PROFILE;
+            update_lsfg_vk_configuration_conflict ();
             if (lsfg_vk.validation_error == null) {
+                var managed = guided_profile_changed ? lsfg_vk.managed_path : null;
+                if (managed != null || lsfg_vk.owns_config (last_config))
+                    replace_lsfg_vk_variable (LsfgVkOptions.CONFIG, managed);
                 replace_lsfg_vk_variable (LsfgVkOptions.PROFILE, guided_profile_changed ? lsfg_vk.profile : null);
                 replace_lsfg_vk_variable (LsfgVkOptions.DISABLE, lsfg_vk.mode == LsfgVkMode.DISABLED ? "1" : null);
                 read_lsfg_vk_rows ();
@@ -203,8 +217,12 @@ namespace ProtonPlus.Widgets.Games {
 
         private void manual_variable_changed () {
             if (last_profile != variable_value (LsfgVkOptions.PROFILE) ||
-                last_disable != variable_value (LsfgVkOptions.DISABLE))
+                last_disable != variable_value (LsfgVkOptions.DISABLE) || last_config != variable_value (LsfgVkOptions.CONFIG))
                 sync_lsfg_vk ();
+            else if (guided_profile_changed && lsfg_vk.managed_path != null) {
+                change_lsfg_vk ();
+                return;
+            }
             refresh ();
         }
 
@@ -357,7 +375,10 @@ namespace ProtonPlus.Widgets.Games {
         }
 
         private void refresh () {
-            lsfg_vk.set_custom_environment (has_effective_variable ("LSFGVK_CONFIG") ||
+            var external_config = last_config != null && !lsfg_vk.owns_config (last_config);
+            update_lsfg_vk_configuration_conflict ();
+            lsfg_vk.set_custom_environment (external_config ||
+                (last_config == null && has_effective_variable (LsfgVkOptions.CONFIG)) ||
                 has_effective_variable ("LSFGVK_ENV") || has_effective_variable ("LSFGVK_DLL_PATH"));
             var inherited = loaded_options?.get_inherited_environment (LsfgVkOptions.DISABLE);
             inherited_disable.visible = inherited != null && lsfg_vk.mode == LsfgVkMode.PROFILE;
@@ -388,6 +409,11 @@ namespace ProtonPlus.Widgets.Games {
                 row.visible = !names.contains (row.title);
             inheritance_unavailable.visible = unknown_inheritance.any_match ((key) => !names.contains (key));
             variables_changed ();
+        }
+
+        private void update_lsfg_vk_configuration_conflict () {
+            lsfg_vk.set_configuration_conflict (has_effective_variable ("LSFGVK_ENV") ||
+                (last_config != null && !lsfg_vk.owns_config (last_config)));
         }
     }
 }
