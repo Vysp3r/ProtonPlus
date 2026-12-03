@@ -46,7 +46,12 @@ namespace AppTests.LutrisTest {
                 tools.add (new CompatibilityTool ("Custom test", "custom", custom_path,
                     CompatibilityToolRuntimeKind.WINE) { is_assignable = false });
             if (installed_runner_root != null) {
-                var directory = Dir.open (installed_runner_root);
+                Dir directory;
+                try {
+                    directory = Dir.open (installed_runner_root);
+                } catch (FileError.NOENT error) {
+                    return tools;
+                }
                 string? version;
                 while ((version = directory.read_name ()) != null) {
                     var root = Path.build_filename (installed_runner_root, version);
@@ -398,8 +403,10 @@ namespace AppTests.LutrisTest {
                 assert (initialize (launchers));
                 assert (launcher.get_primary_managed_tool_directory (launcher.groups[0]) == wine);
                 assert (launcher.get_primary_managed_tool_directory (launcher.groups[1]) == wine);
-                assert (FileUtils.test (Path.build_filename (runtime, "dxvk"), FileTest.IS_DIR));
-                assert (FileUtils.test (Path.build_filename (runtime, "vkd3d"), FileTest.IS_DIR));
+                assert (launcher.get_primary_managed_tool_directory (launcher.groups[2]) == Path.build_filename (runtime, "dxvk"));
+                assert (launcher.get_primary_managed_tool_directory (launcher.groups[3]) == Path.build_filename (runtime, "vkd3d"));
+                assert (!FileUtils.test (runtime, FileTest.EXISTS));
+                assert (!FileUtils.test (wine, FileTest.EXISTS));
                 var provider = ge_proton (launcher);
                 assert (provider != null);
                 assert (new Utils.Metadata () {
@@ -875,6 +882,7 @@ namespace AppTests.LutrisTest {
             launchers.add (launcher);
             assert (yield Launcher.initialize_launchers (launchers, new ProviderRegistry ({ definition })));
             var runner_root = Path.build_filename (fixture.home, "custom runners", "wine");
+            assert (!FileUtils.test (runner_root, FileTest.EXISTS));
             fixture.backend.installed_runner_root = runner_root;
             Globals.CPU_CAPABILITIES = new CpuCapabilities (CpuArchitecture.X86_64, X86_64Level.BASELINE);
             Globals.CACHE_PATH = Path.build_filename (fixture.home, "cache");
@@ -960,10 +968,21 @@ namespace AppTests.LutrisTest {
         var fixture = new Fixture (true);
         InstallationService.instance.configure_compatibility_process_guard (new CompatibilityProcessGuard (new EmptyProcessBackend ()));
         try {
+            var native_service = new LutrisConfigurationService (false, fixture.home, fixture.data_home,
+                fixture.config_home, new FixtureBackend ());
+            var native_data = Path.build_filename (fixture.data_home, "lutris");
+            assert (DirUtils.create_with_parents (native_data, 0700) == 0);
+            var stale = new Launchers.Lutris (Launcher.InstallationTypes.SYSTEM, native_service, false);
+            assert (!stale.installed);
+            var native = new Launchers.Lutris (Launcher.InstallationTypes.SYSTEM, native_service, true);
+            assert (native.installed);
             var launcher = new Launchers.Lutris (Launcher.InstallationTypes.FLATPAK, fixture.service);
             var launchers = new Gee.LinkedList<Launcher> ();
+            launchers.add (native);
             launchers.add (launcher);
             assert (initialize (launchers));
+            assert (!FileUtils.test (Path.build_filename (native_data, "runners"), FileTest.EXISTS));
+            assert (!FileUtils.test (Path.build_filename (native_data, "runtime"), FileTest.EXISTS));
             var provider = ge_proton (launcher);
             var root = launcher.get_primary_managed_tool_directory (provider.group);
             var runner = Path.build_filename (root, "GE-Proton9-99");
@@ -983,6 +1002,17 @@ namespace AppTests.LutrisTest {
             FileUtils.set_contents (fixture.profile, "wine: {version: proton-test}\n");
             var prior = review_removal (job);
             assert (prior.error == null && prior.affected_games == "Pinned Game · Lutris Flatpak");
+            var missing = Path.build_filename (native_data, "missing.db");
+            var settings = Path.build_filename (native_data, "lutris.conf");
+            FileUtils.set_contents (settings, "[lutris]\npga_path = %s\n".printf (missing));
+            assert (review_removal (job).error != null);
+            assert (FileUtils.unlink (settings) == 0);
+            var native_db = Path.build_filename (native_data, "pga.db");
+            assert (FileUtils.symlink (missing, native_db) == 0);
+            assert (review_removal (job).error != null);
+            assert (FileUtils.unlink (native_db) == 0);
+            assert (DirUtils.remove (native_data) == 0);
+            assert (review_removal (job).affected_games == prior.affected_games);
             var output = new CLI.RecordingCliOutputSink ();
             assert (uninstall (launchers, launcher.instance_id, output) == 1);
             assert (output.stderr_text.contains ("Choose a different runner") && output.stderr_text.contains ("Pinned Game"));

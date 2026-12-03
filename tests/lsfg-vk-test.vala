@@ -87,12 +87,13 @@ namespace AppTests.LsfgVkTest {
         fixture.evidence = "org.freedesktop.Platform/x86_64/25.08\nmissing\ndetected\n";
         setup = inspect (probe, lutris, false);
         assert (fixture.command[0] == "flatpak" && fixture.command[2] == "--command=sh");
-        assert (fixture.command[3] == "net.lutris.Lutris");
+        assert (fixture.command[3] == "--env=PROTONPLUS_READ_ONLY_RUNNER_PROBE=1");
+        assert (fixture.command[4] == "net.lutris.Lutris");
         assert (setup.layer == LsfgVkAvailability.MISSING && setup.dll == LsfgVkAvailability.DETECTED);
 
         fixture.evidence = "org.freedesktop.Platform/x86_64/24.08\ndetected\nunknown\n";
         setup = inspect (probe, lutris, true);
-        assert (fixture.command[3] == "flatpak" && fixture.command[6] == "net.lutris.Lutris");
+        assert (fixture.command[3] == "flatpak" && fixture.command[7] == "net.lutris.Lutris");
         assert (setup.layer == LsfgVkAvailability.DETECTED && setup.dll == LsfgVkAvailability.UNKNOWN);
 
         foreach (var evidence in new string?[] { null, "native\ndetected\nmissing", "24.08\ndetected\nmissing" }) {

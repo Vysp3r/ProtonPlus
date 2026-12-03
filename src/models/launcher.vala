@@ -16,6 +16,7 @@ namespace ProtonPlus.Models {
         public string directory;
         public bool installed;
         public bool has_library_support;
+        internal virtual bool prepare_tool_directories_on_startup { get { return true; } }
         public virtual bool load_library_on_startup { get { return true; } }
         public virtual bool supports_bulk_game_edit { get { return true; } }
         public virtual string? game_library_error { get { return null; } }
@@ -186,13 +187,15 @@ namespace ProtonPlus.Models {
                 return false;
 
             foreach (var launcher in launchers) {
-                foreach (var group in launcher.groups) {
-                    if (!yield launcher.ensure_group_directory (group.directory)) {
-                        warning (
-                            "Could not prepare group directory for launcher '%s': %s",
-                            launcher.instance_id,
-                            launcher.directory + group.directory
-                        );
+                if (launcher.prepare_tool_directories_on_startup) {
+                    foreach (var group in launcher.groups) {
+                        if (!yield launcher.ensure_group_directory (group.directory)) {
+                            warning (
+                                "Could not prepare group directory for launcher '%s': %s",
+                                launcher.instance_id,
+                                launcher.directory + group.directory
+                            );
+                        }
                     }
                 }
 

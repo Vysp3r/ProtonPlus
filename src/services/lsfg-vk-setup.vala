@@ -202,6 +202,7 @@ namespace ProtonPlus.Services {
                 argv += "flatpak";
                 argv += "run";
                 argv += "--command=sh";
+                argv += Utils.System.FLATPAK_RUNNER_PROBE_OPTION;
                 argv += id;
             } else {
                 argv += "/bin/sh";

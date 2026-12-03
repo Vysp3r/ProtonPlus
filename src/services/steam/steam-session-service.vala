@@ -310,8 +310,7 @@ namespace ProtonPlus.Services {
         }
 
         public FlatpakProcessQuery query_flatpak_processes () {
-            return FlatpakProcessQuery.from_command_result (Utils.System.run_command_sync_result (
-                "flatpak ps --columns=instance,application,pid,child-pid,runtime"));
+            return FlatpakProcessQuery.from_command_result (Utils.System.query_flatpak_application_processes ());
         }
 
         public SteamDesktopEntry? find_desktop_entry (string? id) {

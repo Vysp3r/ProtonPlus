@@ -247,40 +247,51 @@ namespace ProtonPlus.Utils {
 
         internal const string FLATPAK_RUNNER_PROBE_OPTION = "--env=PROTONPLUS_READ_ONLY_RUNNER_PROBE=1";
         private const string FLATPAK_LAUNCHER_PROCESS_PROBE = """
-instances=$(flatpak ps --columns=instance,application) || exit 1
+instances=$(flatpak ps --columns="$1") || exit $?
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-printf '%s\n' "$instances" | awk -v app="$1" -v runtime="$runtime_dir" '
-    $2 == app {
-        probe = 0
-        if ($1 ~ /^[0-9]+$/) {
-            info = runtime "/.flatpak/" $1 "/info"
-            section = ""
-            while ((getline line < info) > 0) {
-                if (line ~ /^\[/)
-                    section = line
-                if (section == "[Environment]" && line == "PROTONPLUS_READ_ONLY_RUNNER_PROBE=1") {
-                    probe = 1
-                    break
-                }
+printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
+    function is_probe(instance,    info, section, line) {
+        if (instance !~ /^[0-9]+$/) return 0
+        info = runtime "/.flatpak/" instance "/info"
+        while ((getline line < info) > 0) {
+            if (line ~ /^\[/) section = line
+            if (section == "[Environment]" && line == "PROTONPLUS_READ_ONLY_RUNNER_PROBE=1") {
+                close(info)
+                return 1
             }
-            close(info)
         }
-        if (!probe) {
+        close(info)
+        return 0
+    }
+    app != "" {
+        if ($2 == app && !is_probe($1)) {
             running = 1
             exit
         }
+        next
     }
-    END { print running ? "running" : "closed" }
+    {
+        count = split($0, fields, "\t")
+        if (count < 4 || count > 5 || fields[2] == "" || fields[3] !~ /^[0-9]+$/ ||
+            fields[4] !~ /^[0-9]+$/ || !is_probe(fields[1])) print
+    }
+    END { if (app != "") print running ? "running" : "closed" }
 '
 """;
+
+        public static CommandResult query_flatpak_application_processes () {
+            return run_command_sync_result ("sh -c " + Shell.quote (FLATPAK_LAUNCHER_PROCESS_PROBE) +
+                " launcher-process-check instance,application,pid,child-pid,runtime");
+        }
 
         internal static bool is_flatpak_launcher_closed (string app_id, string failure_message) throws Error {
             // A finished runner probe can remain in flatpak ps while Flatpak
             // retires its sandbox. Only ignore explicitly marked probes.
-            string[] command = { "sh", "-c", FLATPAK_LAUNCHER_PROCESS_PROBE, "launcher-process-check", app_id };
+            string[] command = { "sh", "-c", FLATPAK_LAUNCHER_PROCESS_PROBE,
+                "launcher-process-check", "instance,application", app_id };
             if (Globals.IS_FLATPAK)
                 command = { "flatpak-spawn", "--host", "sh", "-c", FLATPAK_LAUNCHER_PROCESS_PROBE,
-                    "launcher-process-check", app_id };
+                    "launcher-process-check", "instance,application", app_id };
             return query_process (command, failure_message).strip () == "closed";
         }
 

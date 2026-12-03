@@ -95,7 +95,11 @@ namespace AppTests.SystemPathTest {
             FileUtils.set_contents (Path.build_filename (probe, "info"), "[Environment]\n" + marker + "\n");
             FileUtils.set_contents (Path.build_filename (running, "info"), "[Instance]\n" + marker + "\n");
             FileUtils.set_contents (flatpak, """#!/bin/sh
-[ "$1" = ps ] && [ "$2" = --columns=instance,application ] || exit 2
+[ "$1" = ps ] || exit 2
+case "$2" in
+    --columns=instance,application|--columns=instance,application,pid,child-pid,runtime) ;;
+    *) exit 2 ;;
+esac
 cat "$PROTONPLUS_TEST_FLATPAK_SNAPSHOT"
 """);
             FileUtils.set_contents (spawn, """#!/bin/sh
@@ -121,6 +125,17 @@ exec "$@"
                 assert (faugus.is_closed (true));
                 FileUtils.set_contents (snapshot, "103\tnet.lutris.Lutris\n");
                 assert (!lutris.is_closed (true));
+
+                FileUtils.set_contents (snapshot, "101\tcom.valvesoftware.Steam\t1001\t1002\tplatform\n" +
+                    "102\tcom.valvesoftware.Steam\t2001\t2002\tplatform\n");
+                var processes = ProtonPlus.Services.FlatpakProcessQuery.from_command_result (
+                    ProtonPlus.Utils.System.query_flatpak_application_processes ());
+                assert (processes.available && processes.processes.size == 1);
+                assert (processes.processes[0].instance_id == "102");
+                FileUtils.set_contents (snapshot, "101\tcom.valvesoftware.Steam\tbad\t1002\tplatform\n");
+                processes = ProtonPlus.Services.FlatpakProcessQuery.from_command_result (
+                    ProtonPlus.Utils.System.query_flatpak_application_processes ());
+                assert (!processes.available);
             }
             FileUtils.unlink (snapshot);
             try {

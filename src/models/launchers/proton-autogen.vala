@@ -8,6 +8,7 @@ namespace ProtonPlus.Models.Launchers {
         private uint library_generation;
 
         public bool command_installed { get; private set; }
+        internal override bool prepare_tool_directories_on_startup { get { return false; } }
 
         public ProtonAutogen (Steam native_steam, string? home_override = null, bool? command_installed = null) {
             var home = home_override ?? Environment.get_home_dir ();
@@ -21,7 +22,14 @@ namespace ProtonPlus.Models.Launchers {
             proton_directory = native_steam.directory != "" ? native_steam.get_managed_compatibility_tools_root ()
                 : Path.build_filename (steam_root, "compatibilitytools.d");
             this.command_installed = command_installed ?? Globals.PROTON_AUTOGEN_INSTALLED;
-            installed = this.command_installed || FileUtils.test (profiles, FileTest.IS_DIR);
+            installed = this.command_installed;
+            if (!installed) {
+                try {
+                    installed = !Utils.ProtonAutogenConfig.read_profiles (profiles).is_empty;
+                } catch (Error error) {
+                    debug ("Could not detect Proton-Autogen profiles: %s", error.message);
+                }
+            }
             has_library_support = true;
         }
 
@@ -45,11 +53,6 @@ namespace ProtonPlus.Models.Launchers {
 
         public override string get_primary_managed_tool_directory (Group group) {
             return proton_directory;
-        }
-
-        public override async bool ensure_group_directory (string group_directory) {
-            return FileUtils.test (proton_directory, FileTest.IS_DIR)
-                || (yield Utils.Filesystem.create_directory_async (proton_directory));
         }
 
         public override bool supports_provider_definition (Providers.ProviderDefinition definition) {

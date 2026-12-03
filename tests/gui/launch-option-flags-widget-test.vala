@@ -760,7 +760,10 @@ void check_lsfg_vk_batch () {
         ((Adw.ActionRow) widget).title == "lsfg-vk frame generation");
     assert (choice != null);
     var section = choice.get_ancestor (typeof (Adw.PreferencesGroup)) as Adw.PreferencesGroup;
-    assert (section != null && section.title == "Performance &amp; monitoring");
+    assert (section != null);
+    // libadwaita versions differ in whether the title getter returns markup.
+    assert (find_widget (section, widget => widget is Gtk.Label &&
+        ((Gtk.Label) widget).get_text () == "Performance & monitoring") != null);
     assert (choice.activate ());
     assert (lsfg.visible && lsfg.expanded);
     window.destroy ();
