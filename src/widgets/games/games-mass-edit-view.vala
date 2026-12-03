@@ -25,6 +25,7 @@ namespace ProtonPlus.Widgets.Games {
         LaunchOptionsEditor.Box launch_options_editor { get; set; }
         Gtk.Box content_box { get; set; }
         GameListItem[] items;
+        Services.LsfgVkSetupProbe lsfg_vk_setup_probe;
         Cancellable? lsfg_vk_probe;
         string? compatibility_tool_diagnostic;
         bool runner_only;
@@ -42,10 +43,11 @@ namespace ProtonPlus.Widgets.Games {
             return ngettext ("%u game selected", "%u games selected", items.length).printf (items.length);
         }
 
-        public MassEditView (Gtk.MenuButton selection_button) {
+        public MassEditView (Gtk.MenuButton selection_button, Services.LsfgVkSetupProbe? setup_probe = null) {
             set_orientation (Gtk.Orientation.VERTICAL);
 
             this.selection_button = selection_button;
+            lsfg_vk_setup_probe = setup_probe ?? new Services.LsfgVkSetupProbe ();
 
             clear_button = new Gtk.Button.from_icon_name ("edit-clear-all-symbolic");
             clear_button.add_css_class ("destructive-action");
@@ -191,9 +193,8 @@ namespace ProtonPlus.Widgets.Games {
             var request = new Cancellable ();
             lsfg_vk_probe = request;
             var generation = load_generation;
-            var probe = new Services.LsfgVkSetupProbe ();
-            probe.inspect.begin (launcher, Globals.IS_FLATPAK, request, (obj, result) => {
-                var setup = probe.inspect.end (result);
+            lsfg_vk_setup_probe.inspect.begin (launcher, Globals.IS_FLATPAK, request, (obj, result) => {
+                var setup = lsfg_vk_setup_probe.inspect.end (result);
                 if (request.is_cancelled () || generation != load_generation || !get_mapped () ||
                     items[0].game != game || items[0].game.launcher != launcher)
                     return;

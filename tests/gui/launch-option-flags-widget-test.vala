@@ -678,14 +678,21 @@ void check_custom_wrapper_draft () {
 
 private delegate bool ProfileTestCondition ();
 
-void wait_for_profile_ui (ProfileTestCondition completed) {
+void wait_for_profile_ui (string phase, ProfileTestCondition completed) {
     var deadline = get_monotonic_time () + 5000000;
     while (!completed () && get_monotonic_time () < deadline) {
         while (MainContext.default ().iteration (false)) {
         }
         Thread.usleep (10000);
     }
-    assert (completed ());
+    if (!completed ())
+        GLib.error ("Timed out while waiting for %s", phase);
+}
+
+private class MissingLsfgVkSetupFixture : Object, ProtonPlus.Services.LsfgVkProbeBackend {
+    public async string? inspect (string[] argv, Cancellable cancellable) {
+        return "native\nmissing\nmissing\n";
+    }
 }
 
 void check_lsfg_vk_batch () {
@@ -698,7 +705,8 @@ void check_lsfg_vk_batch () {
     model.append (new ProtonPlus.Models.CompatibilityTool ("Default", "Default", "",
         ProtonPlus.Models.CompatibilityToolRuntimeKind.PROTON));
     var expression = new Gtk.PropertyExpression (typeof (ProtonPlus.Models.CompatibilityTool), null, "display-title");
-    var view = new ProtonPlus.Widgets.Games.MassEditView (new Gtk.MenuButton ());
+    var probe = new ProtonPlus.Services.LsfgVkSetupProbe (new MissingLsfgVkSetupFixture ());
+    var view = new ProtonPlus.Widgets.Games.MassEditView (new Gtk.MenuButton (), probe);
     view.load ({
         new ProtonPlus.Widgets.Games.GameListItem (first),
         new ProtonPlus.Widgets.Games.GameListItem (second)
@@ -722,9 +730,11 @@ void check_lsfg_vk_batch () {
     assert (editor.prepare_write_for_source (first.launch_options).launch_line == first.launch_options);
 
     var missing = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.MISSING);
-    editor.set_lsfg_vk_setup (missing, true);
     var setup_row = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Setup")
         as Adw.ActionRow;
+    wait_for_profile_ui ("the fixture setup result", () =>
+        setup_row.subtitle == "Vulkan layer missing · lsfg-vk.dll missing");
+    editor.set_lsfg_vk_setup (missing, true);
     var guide = find_widget (setup_row, widget => widget is Gtk.LinkButton) as Gtk.LinkButton;
     assert (setup_row.subtitle == "Vulkan layer missing · lsfg-vk.dll unverified");
     assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.FLATPAK_GUIDE);
@@ -795,7 +805,7 @@ void check_lsfg_vk_batch () {
     lsfg.expanded = true;
     var create = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Create profile") as Gtk.Button;
     assert (create != null);
-    wait_for_profile_ui (() => create.get_mapped () && window.visible_dialog == null);
+    wait_for_profile_ui ("the Create profile button", () => create.get_mapped () && window.visible_dialog == null);
     create.clicked ();
     var dialog = window.visible_dialog as Adw.AlertDialog;
     assert (dialog != null && dialog.heading == "Create lsfg-vk profile");
@@ -815,7 +825,7 @@ void check_lsfg_vk_batch () {
     var save = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Create") as Gtk.Button;
     assert (save != null && save.sensitive);
     save.clicked ();
-    wait_for_profile_ui (() => editor.prepare_write ().writing_allowed &&
+    wait_for_profile_ui ("the new profile to be assigned", () => editor.prepare_write ().writing_allowed &&
         editor.prepare_write ().launch_line.contains ("LSFGVK_CONFIG="));
     var assigned = editor.prepare_write ().launch_line;
     var selected = LsfgVkOptions.from_command (parser.parse (assigned));
@@ -836,13 +846,13 @@ void check_lsfg_vk_batch () {
     var manual = LsfgVkOptions.from_command (parser.parse (editor.prepare_write ().launch_line));
     assert (manual.profile == selected.profile && manual.config_path == null);
     picker.selected = saved_index;
-    wait_for_profile_ui (() => editor.prepare_write ().writing_allowed);
+    wait_for_profile_ui ("the saved profile to be selected", () => editor.prepare_write ().writing_allowed);
     assert (picker.selected == saved_index && editor.prepare_write ().launch_line == assigned);
     editor.set_text (assigned);
     lsfg.expanded = true;
     var edit = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Edit profile") as Gtk.Button;
     assert (edit != null);
-    wait_for_profile_ui (() => edit.get_mapped () && window.visible_dialog == null);
+    wait_for_profile_ui ("the Edit profile button", () => edit.get_mapped () && window.visible_dialog == null);
     edit.clicked ();
     dialog = window.visible_dialog as Adw.AlertDialog;
     assert (dialog != null && dialog.heading == "Edit lsfg-vk profile");
@@ -857,7 +867,7 @@ void check_lsfg_vk_batch () {
     save = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Save") as Gtk.Button;
     assert (save != null && save.sensitive);
     save.clicked ();
-    wait_for_profile_ui (() => {
+    wait_for_profile_ui ("the edited profile to be saved", () => {
         try {
             var profiles = store.list_profiles ();
             return profiles.size == 1 && profiles[0].path == selected.config_path && profiles[0].flow_scale_percent == 75;
@@ -868,14 +878,14 @@ void check_lsfg_vk_batch () {
     assert (editor.prepare_write ().launch_line == assigned && !editor.prepare_write ().requires_persistence);
     var remove_profile = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Delete profile") as Gtk.Button;
     assert (remove_profile != null);
-    wait_for_profile_ui (() => remove_profile.get_mapped () && remove_profile.sensitive && window.visible_dialog == null);
+    wait_for_profile_ui ("the Delete profile button", () => remove_profile.get_mapped () && remove_profile.sensitive && window.visible_dialog == null);
     remove_profile.clicked ();
     dialog = window.visible_dialog as Adw.AlertDialog;
     assert (dialog != null && dialog.heading == "Delete lsfg-vk profile?");
     assert (dialog.body.contains ("Fixture profile") && dialog.default_response == "cancel");
     var cancel = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Cancel") as Gtk.Button;
     cancel.clicked ();
-    wait_for_profile_ui (() => window.visible_dialog == null);
+    wait_for_profile_ui ("the deletion prompt to close", () => window.visible_dialog == null);
     assert (FileUtils.test (selected.config_path, FileTest.IS_REGULAR));
 
     remove_profile.clicked ();
@@ -883,7 +893,7 @@ void check_lsfg_vk_batch () {
     var confirm_delete = find_widget (dialog, widget => widget is Gtk.Button &&
         ((Gtk.Button) widget).label == "Delete") as Gtk.Button;
     confirm_delete.clicked ();
-    wait_for_profile_ui (() => !FileUtils.test (selected.config_path, FileTest.EXISTS) && !remove_profile.get_mapped ());
+    wait_for_profile_ui ("the saved profile to be deleted", () => !FileUtils.test (selected.config_path, FileTest.EXISTS) && !remove_profile.get_mapped ());
     assert (editor.prepare_write ().launch_line == assigned && !editor.prepare_write ().requires_persistence);
     assert (picker.selected == 1 && picker.model.get_n_items () == 2);
     picker.selected = 0;
@@ -892,7 +902,7 @@ void check_lsfg_vk_batch () {
     assert (editor.prepare_write ().launch_line == "");
 
     ((Gtk.CheckButton) force.activatable_widget).active = true;
-    wait_for_profile_ui (() => create.get_mapped () && create.sensitive && window.visible_dialog == null);
+    wait_for_profile_ui ("the second Create profile button", () => create.get_mapped () && create.sensitive && window.visible_dialog == null);
     create.clicked ();
     dialog = window.visible_dialog as Adw.AlertDialog;
     name_field = find_widget (dialog, widget => widget is Adw.EntryRow &&
@@ -900,7 +910,7 @@ void check_lsfg_vk_batch () {
     name_field.text = "Created in background";
     dialog.response ("create");
     entry.text = "Newer manual choice";
-    wait_for_profile_ui (() => picker.model.get_n_items () == 2 && create.sensitive);
+    wait_for_profile_ui ("the background profile to be saved", () => picker.model.get_n_items () == 2 && create.sensitive);
     var newer = LsfgVkOptions.from_command (parser.parse (editor.prepare_write ().launch_line));
     assert (picker.selected == 0 && newer.profile == "Newer manual choice" && newer.config_path == null);
     try {
