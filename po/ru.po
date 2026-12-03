@@ -2089,7 +2089,7 @@ msgid "Turns off instruction scheduling for compiler debugging."
 msgstr "Отключает планирование инструкций для отладки компилятора."
 
 #: src/launch-options/launch-option-shell-tokenizer.vala:34
-#, c-format
+#, no-c-format
 msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
@@ -3914,7 +3914,7 @@ msgid "Remove argument"
 msgstr "Удалить аргумент"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:46
-#, c-format
+#, no-c-format
 msgid "Remove %command% from this argument."
 msgstr "Удалите %command% из этого аргумента."
 
@@ -4144,7 +4144,7 @@ msgid "Bypass or prefer specific Windows DLLs"
 msgstr "Обойти или предпочесть определённые DLL Windows"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:47
-#, c-format
+#, no-c-format
 msgid "Remove %command% from the additional arguments."
 msgstr "Удалите %command% из дополнительных аргументов."
 

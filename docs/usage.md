@@ -1,15 +1,25 @@
 # Use ProtonPlus
 
+On first launch, choose **Get Started** to dismiss the welcome dialog or
+**Learn More** to open the Help guide. Reopen Help from the app menu or with
+`F1`.
+
 ## Manage tools
 
 1. Select your launcher, then open **Tools**.
 2. In **Browse**, scroll through the launcher's category sections. Expand a tool
-   to see its releases and choose a build where available.
+   to see its releases and choose a build where available. Select **Preview**
+   next to **Stable** to browse prereleases and nightlies for supported tools.
 3. Switch to **Installed** to see each installed version in its category. Use
    the inline **Update** button when a newer build is available. The row's
    actions offer removal, upstream links, and game migration where supported.
 4. Select **Update Tools** to update eligible builds across all categories for
-   the selected launcher.
+   the selected launcher. In **Browse**, an installed **Latest** build also
+   shows **Update** when a newer release is available.
+
+**Latest** follows stable releases. Preview builds install as separate
+versions that you can keep alongside a stable build. See which tools offer
+both channels in the [compatibility guide](compatibility.md#compatibility-tools).
 
 The header shows download and update progress. You can cancel downloads there.
 ProtonPlus sends a desktop notification when an operation finishes while the
@@ -18,14 +28,18 @@ application is inactive.
 ## Manage Steam games
 
 Open **Games** and choose a Steam profile. Select a game's name to open its
-editor. Choose a **Compatibility version**, edit launch options, and select
-**Apply Changes** to save. The game list shows the assigned compatibility tool.
+editor. Choose a **Version** under **Compatibility tool**. Under **Launch
+options**, select **Add launch option** to search or browse for a setting.
+Configure it in the editor, then open **Command preview** to review the
+command. Select **Apply Changes** to save. The game list shows the assigned
+compatibility tool.
 
 For a bulk edit, check the games you want and select **Modify**. The editor
 header opens the list of selected games. Turn on **Change compatibility tool**
 to assign the same version to every selected game. Leave it off to edit only
-launch options. ProtonPlus lets you know when Steam needs to restart for the
-changes to take effect.
+launch options. **Command preview** shows each game's resulting command.
+ProtonPlus lets you know when Steam needs to restart for the changes to take
+effect.
 
 Use **Preferences** to set Steam's default compatibility tool or add a
 ProtonPlus shortcut to Steam.
@@ -40,17 +54,42 @@ saved game settings. The row's action menu offers **Open Game Folder** and
 
 | Launcher | What appears | Runner editing |
 | --- | --- | --- |
-| Lutris | Installed games, including native games and emulator entries | Per-game Wine or Proton version for eligible Wine games |
+| Lutris | Installed games, including native games and emulator entries | Per-game Wine or Proton version, graphics, synchronization, system, and environment settings for eligible Wine games |
 | Faugus Launcher | Saved games | Per-game Proton runner for eligible entries |
 | Heroic Games Launcher | Installed Epic, GOG, and Amazon games, plus installed sideloaded games | Current runner displayed when available |
 | Bottles | Registered programs grouped by bottle | Current bottle runner displayed when available |
 
 To edit an eligible Lutris or Faugus game, close the launcher and its running
-games, open the game row, select a runner, and choose **Apply Changes**. Choose
-the **Inherit** option to restore the launcher's default. The Games tab reads
-Heroic's local game metadata without accessing account credentials or changing
-runner settings. Bottles runs the registered program with its bottle's saved
-configuration.
+games, open the game row, and choose **Apply Changes** after editing. Select
+**Lutris default** or **Inherit Faugus default** to use the launcher's
+default runner. In Lutris, use **Runner options** and **System options**
+to configure the settings available for the selected runner. Removing an
+environment override restores any inherited value. If an eligible pinned
+GE-Proton version is missing, choose **Install Exact Version** to restore it.
+
+The Games tab reads Heroic's local game metadata without accessing account
+credentials or changing runner settings. Bottles runs the registered program
+with its bottle's saved configuration.
+
+## Manage OptiScaler and lsfg-vk
+
+For an eligible Steam or Lutris game, close the game and choose **Install
+OptiScaler…** from its actions menu. Select the Windows game executable and
+the DLL name. On Steam, eligible games use Proton, including non-Steam
+shortcuts with a Proton tool assigned. Steam must be stopped for OptiScaler
+configuration changes. OptiScaler can trigger anti-cheat in online games.
+
+After installing, use **Manage OptiScaler…** to inspect the installation,
+check for a newer stable release, update it, or remove it. Updates keep your
+OptiScaler settings and DLL override. Use **Insert** in the game to open the
+OptiScaler overlay.
+
+For lsfg-vk 2.x, add **lsfg-vk frame generation** in Steam's launch-options
+editor or open it under **Environment variables** in the Lutris game's
+settings. Choose **Automatic** to use lsfg-vk's profile matching, **Enabled**
+to select or create a profile, or **Disabled** to turn off frame generation
+for that game. Use the setup guide shown beside the layer and DLL status.
+[Profile setup and Flatpak access](launch-options.md#lsfg-vk-v2-frame-generation)
 
 ## Use Proton-Autogen
 

@@ -11,6 +11,12 @@ upstream values, defaults, and release evidence for providers and companion
 tools. Use it when deciding which catalog entries to emit and which
 capabilities the installed build must supply.
 
+In **Games**, open a Steam game's editor and choose **Add launch option** to
+search or browse the available settings. The editor shows the configured
+options and lets you remove them individually. **Command preview** shows the
+resulting launch command for each selected game. For steps to change settings
+and apply them, see the [Steam games guide](usage.md#manage-steam-games).
+
 ## Custom wrappers
 
 Under **Game arguments**, enter an absolute executable path or a relative path
@@ -152,9 +158,9 @@ pick up the new permission.
 
 The editor checks for the v2 Vulkan layer and access to Lossless Scaling’s
 `lsfg-vk.dll` separately. It checks Flatpak layer visibility inside the selected
-launcher’s runtime. A confirmed missing prerequisite prevents choosing a new
-profile. Saved overrides can still be removed, and an unverified setup allows
-editing. [Native setup](https://lsfg-vk.dev/docs/installation/) ·
+launcher’s runtime. A missing prerequisite or a detected 1.x layer prevents
+choosing a new profile. Saved overrides can still be removed, and an
+unverified setup allows editing. [Native setup](https://lsfg-vk.dev/docs/installation/) ·
 [Flatpak setup](https://lsfg-vk.dev/docs/installation/flatpak/)
 
 ### Low latency

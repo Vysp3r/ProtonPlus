@@ -2086,7 +2086,7 @@ msgstr ""
 "isolare bug del compilatore."
 
 #: src/launch-options/launch-option-shell-tokenizer.vala:34
-#, c-format
+#, no-c-format
 msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
@@ -3921,7 +3921,7 @@ msgid "Remove argument"
 msgstr "Rimuovi argomento"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:46
-#, c-format
+#, no-c-format
 msgid "Remove %command% from this argument."
 msgstr ""
 
@@ -4154,7 +4154,7 @@ msgid "Bypass or prefer specific Windows DLLs"
 msgstr "Bypassa o preferisci DLL Windows specifiche"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:47
-#, c-format
+#, no-c-format
 msgid "Remove %command% from the additional arguments."
 msgstr ""
 

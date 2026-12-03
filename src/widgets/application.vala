@@ -179,7 +179,7 @@ namespace ProtonPlus.Widgets {
         }
 
         void on_report_action () {
-            Utils.System.open_uri ("https://github.com/Vysp3r/ProtonPlus/issues/new?template=bug_report.md");
+            Utils.System.open_uri ("https://github.com/Vysp3r/ProtonPlus/issues/new?template=bug_report.yml");
         }
 
         void on_preferences_action () {

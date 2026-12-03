@@ -3,6 +3,20 @@
 This archive contains earlier releases. The six newest releases are listed in
 the [AppStream metadata](../data/com.vysp3r.ProtonPlus.metainfo.xml.in).
 
+## 0.6.4 (2026-08-13)
+
+- ✨ Redesigned the interface to adapt better to different window sizes
+- ✨ Made tool releases easier to browse without leaving the tools list
+- ✨ Added sortable columns and improved selection in the Games view
+- 🐛 Improved controller navigation and scrolling in Tools and Games
+- 🐛 Improved compatibility with light, dark, and custom themes
+- 🐛 Prevented compatibility tools from being updated or removed while they are in use
+- 🐛 Fixed unrelated background processes sometimes blocking compatibility tool changes
+- 🐛 Fixed SteamOS Gaming Mode being detected in regular desktop sessions
+- 🐛 Fixed YAD 15 sometimes not being detected before installing SteamTinkerLaunch
+- 🐛 Fixed controller access on systems with older Flatpak versions
+- 🐛 Fixed Anti-Cheat information getting stuck on Loading for unlisted games
+
 ## 0.6.3 (2026-08-11)
 
 - ✨ Improved the introduction screen on smaller windows

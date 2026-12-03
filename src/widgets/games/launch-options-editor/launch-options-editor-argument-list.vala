@@ -43,6 +43,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             if (text == "" || (source_index >= 0 && text == original_text))
                 return null;
             if (text.contains ("%command%"))
+                // xgettext:no-c-format
                 return _("Remove %command% from this argument.");
             var tokens = new LaunchOptionShellTokenizer ().tokenize (text);
             if (tokens.size != 1 || tokens[0].raw != text || tokens[0].is_opaque)

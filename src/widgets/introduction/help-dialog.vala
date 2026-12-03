@@ -26,19 +26,32 @@ namespace ProtonPlus.Widgets.Introduction {
                 _("Choose a launcher and install a release"), "folder-download-symbolic", {
                     _("1. Choose a game launcher from the top-left menu"),
                     _("2. Open Tools, choose Browse, and expand a tool in its category to see its releases"),
-                    _("3. Choose a release and select Install"),
+                    _("3. Choose a release and select Install. Where available, switch from Stable to Preview to browse experimental builds."),
                     _("Installing a tool makes it available to the selected launcher. Select it for a game before playing.")
                 });
             add_topic (tasks, "select", _("Choose a Tool for a Game"),
                 _("Use an installed tool with a game"), "applications-games-symbolic", {
-                    _("Select Steam, open a game in Games, choose a Compatibility version, and select Apply Changes."),
+                    _("Select Steam and open a game in Games. Under Compatibility tool, choose a Version and select Apply Changes."),
                     _("To change several Steam games at once, select the games, choose Modify, and turn on Change compatibility tool."),
-                    _("Close Lutris or Faugus before saving a runner for an eligible game. For other launchers, use their game settings."),
+                    _("Close Lutris or Faugus before saving a runner for an eligible game. Lutris also offers runner, system, and environment settings for Wine games."),
                     _("Follow any Steam restart prompt to finish applying changes. Close running games before restarting Steam.")
+                });
+            add_topic (tasks, "launch-options", _("Edit Steam Launch Options"),
+                _("Add options and review the launch command"), "utilities-terminal-symbolic", {
+                    _("Open a Steam game and select Add launch option. Search or browse for an option, then configure it in the editor."),
+                    _("Open Command preview to review what will be saved. For a bulk edit, select several games and choose Modify to preview each game's command before applying changes."),
+                    _("Only options supported by the selected tools and runtime can be enabled. Existing options remain available for review or removal.")
+                });
+            add_topic (tasks, "game-add-ons", _("Manage Game Add-ons"),
+                _("OptiScaler and lsfg-vk in Steam and Lutris"), "applications-graphics-symbolic", {
+                    _("For an eligible game, open its actions menu to install or manage OptiScaler. Select Check for Updates in Manage OptiScaler to look for a newer stable release."),
+                    _("For lsfg-vk 2.x, add lsfg-vk frame generation in Steam's launch options or open it under Environment variables in Lutris."),
+                    _("Use Automatic to follow the game's lsfg-vk configuration, Enabled to choose a profile, or Disabled to turn off frame generation for the game. Use the setup guide if the Vulkan layer or DLL is missing.")
                 });
             add_topic (tasks, "updates", _("Update Tools"),
                 _("Update manually or set a schedule"), "view-refresh-symbolic", {
-                    _("Choose Update Tools to update eligible builds in every category. To update one build, use its Update button in Installed."),
+                    _("Choose Update Tools to update eligible builds in every category. Use Update beside Latest in Browse or on an eligible build in Installed to update it individually."),
+                    _("Latest follows stable releases. Preview builds are installed as separate versions."),
                     _("Automatic updates check for and install updates. Configure scheduled updates or updates at startup in Preferences → Tools."),
                     _("Scheduled updates can run while ProtonPlus is closed. System-startup and app-startup updates are separate options.")
                 }, _("Open Update Preferences"), "tools");

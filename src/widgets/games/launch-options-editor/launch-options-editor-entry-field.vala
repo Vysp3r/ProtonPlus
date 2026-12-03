@@ -44,6 +44,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             var words = new LaunchOptionShellTokenizer ().tokenize (text.strip ());
             foreach (var word in words) {
                 if (word.raw.contains ("%command%"))
+                    // xgettext:no-c-format
                     return _("Remove %command% from the additional arguments.");
                 if (word.is_opaque)
                     return _("Use complete arguments with matching quotes and no shell operators or expansions.");
@@ -103,6 +104,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             if (!is_active ())
                 return null;
             if (text.contains ("%command%"))
+                // xgettext:no-c-format
                 return _("Remove %command% from this value.");
             if (!semantics.accepts_value_format (text))
                 return _("Enter a value in the format described for this option.");
@@ -145,6 +147,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
 
         public string? get_diagnostic () {
             if (text.contains ("%command%"))
+                // xgettext:no-c-format
                 return _("Remove %command% from this value.");
             if (line_type == LaunchLineType.WRAPPER_ARGUMENT && text.strip ().has_prefix ("-"))
                 return _("Enter a value without a command-line flag.");

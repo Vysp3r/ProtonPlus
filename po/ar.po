@@ -2063,7 +2063,7 @@ msgid "Turns off instruction scheduling for compiler debugging."
 msgstr "يعطل أمر دورة الجدولة. تساعد على عزل أخطاء المترجم البرمجية"
 
 #: src/launch-options/launch-option-shell-tokenizer.vala:34
-#, c-format
+#, no-c-format
 msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
@@ -3878,7 +3878,7 @@ msgid "Remove argument"
 msgstr "إزالة المعطى"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:46
-#, c-format
+#, no-c-format
 msgid "Remove %command% from this argument."
 msgstr ""
 
@@ -4101,7 +4101,7 @@ msgid "Bypass or prefer specific Windows DLLs"
 msgstr "تجاوز أو تفضيل مكتبة (DLL) وندوز معينة"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:47
-#, c-format
+#, no-c-format
 msgid "Remove %command% from the additional arguments."
 msgstr ""
 

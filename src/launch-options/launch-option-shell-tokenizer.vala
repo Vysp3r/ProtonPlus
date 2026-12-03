@@ -31,6 +31,7 @@ namespace ProtonPlus.LaunchOptions {
                 return null;
             }
 
+            // xgettext:no-c-format
             return _("Enter one executable path, with quotes around spaces. You can include %command% at the end.");
         }
 

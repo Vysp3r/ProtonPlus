@@ -2045,7 +2045,7 @@ msgid "Turns off instruction scheduling for compiler debugging."
 msgstr "Desactiva la planificación de instrucciones para depurar el compilador."
 
 #: src/launch-options/launch-option-shell-tokenizer.vala:34
-#, c-format
+#, no-c-format
 msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
@@ -3899,7 +3899,7 @@ msgid "Remove argument"
 msgstr "Quitar argumento"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:46
-#, c-format
+#, no-c-format
 msgid "Remove %command% from this argument."
 msgstr "Quita %command% de este argumento."
 
@@ -4144,7 +4144,7 @@ msgid "Bypass or prefer specific Windows DLLs"
 msgstr "Omitir o preferir DLL específicas de Windows"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:47
-#, c-format
+#, no-c-format
 msgid "Remove %command% from the additional arguments."
 msgstr "Quita %command% de los argumentos adicionales."
 

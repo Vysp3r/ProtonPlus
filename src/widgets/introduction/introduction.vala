@@ -25,7 +25,7 @@ namespace ProtonPlus.Widgets.Introduction {
             if (icon != null)
                 icon.pixel_size = 64;
             content.append (introduction);
-            var first_step = new Gtk.Label (_("Choose a launcher from the top-left menu, then select a tool to install")) {
+            var first_step = new Gtk.Label (_("Choose a launcher, then open Tools → Browse to install a compatibility tool. Open Games to choose a version for a game where supported.")) {
                 wrap = true, justify = Gtk.Justification.CENTER, max_width_chars = 45
             };
             content.append (first_step);

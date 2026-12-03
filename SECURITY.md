@@ -72,8 +72,9 @@ notices from your package source.
   It requests network and host filesystem access to find launchers and game
   libraries. [Flathub listing](https://flathub.org/apps/com.vysp3r.ProtonPlus)
 - **GitHub releases.** The release workflow generates `SHA256SUMS` for the
-  source archive, native packages, AppImages, and update metadata. Use it to
-  check that a download matches the published release. [Verification command](docs/installation.md#github-release-packages)
+  source archive, native packages, AppImages, and update metadata. Signed
+  releases include `SHA256SUMS.sigstore.json` for verifying the checksum
+  manifest before checking your downloads. [Verification command](docs/installation.md#github-release-packages)
 - **Compatibility tools.** The standard archive workflow checks the file size
   and upstream digest when supplied. Checked-in provider endpoints use HTTPS.
   Providers also supply asset URLs, so the upstream project and release

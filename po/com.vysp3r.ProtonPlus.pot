@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 12:14-0500\n"
+"POT-Creation-Date: 2026-12-03 13:47-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -160,7 +160,7 @@ msgid "Runner ID"
 msgstr ""
 
 #: src/cli/cli.vala:439 src/cli/cli.vala:896
-#: src/widgets/games/games-mass-edit-view.vala:352
+#: src/widgets/games/games-mass-edit-view.vala:353
 msgid "Version"
 msgstr ""
 
@@ -2673,8 +2673,8 @@ msgstr ""
 msgid "Turns off instruction scheduling for compiler debugging."
 msgstr ""
 
-#: src/launch-options/launch-option-shell-tokenizer.vala:34
-#, c-format
+#: src/launch-options/launch-option-shell-tokenizer.vala:35
+#, no-c-format
 msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
@@ -2694,7 +2694,7 @@ msgstr ""
 
 #: src/models/games/faugus.vala:40 src/models/launchers/proton-autogen.vala:121
 #: src/models/launchers/steam.vala:502
-#: src/widgets/games/games-mass-edit-view.vala:279
+#: src/widgets/games/games-mass-edit-view.vala:280
 #, c-format
 msgid "%s (Unavailable)"
 msgstr ""
@@ -2716,7 +2716,7 @@ msgstr ""
 
 #: src/models/games/heroic.vala:25 src/models/games/lutris.vala:57
 #: src/widgets/games/games-collection.vala:72
-#: src/widgets/games/games-mass-edit-view.vala:252
+#: src/widgets/games/games-mass-edit-view.vala:253
 #: src/widgets/games/games-page.vala:304
 msgid "Native"
 msgstr ""
@@ -3731,7 +3731,7 @@ msgid "Another Lutris configuration change is in progress."
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:1078
-#: src/widgets/games/games-mass-edit-view.vala:535
+#: src/widgets/games/games-mass-edit-view.vala:536
 msgid "This tool is no longer available. Choose a different tool."
 msgstr ""
 
@@ -3817,7 +3817,7 @@ msgid "The Proton-Autogen profile requires an absolute executable path."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:71
-#: src/widgets/games/games-mass-edit-view.vala:576
+#: src/widgets/games/games-mass-edit-view.vala:577
 msgid ""
 "Remove the standalone installation from the game's actions menu before "
 "enabling Proton's OptiScaler integration."
@@ -3829,7 +3829,7 @@ msgid "The Steam profile configuration is unavailable."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:124
-#: src/services/steam/steam-configuration-service.vala:162
+#: src/services/steam/steam-configuration-service.vala:163
 msgid ""
 "Apply the pending Steam launch-options change before managing OptiScaler."
 msgstr ""
@@ -3840,89 +3840,89 @@ msgid "The Steam profile configuration could not be read."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:141
-#: src/services/steam/steam-configuration-service.vala:173
+#: src/services/steam/steam-configuration-service.vala:174
 msgid "The game's Steam launch options changed. Review them and try again."
 msgstr ""
 
 #: src/services/steam/steam-configuration-service.vala:145
-#: src/services/steam/steam-configuration-service.vala:176
+#: src/services/steam/steam-configuration-service.vala:177
 msgid "The Steam launch options could not be saved."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:159
-#: src/services/steam/steam-configuration-service.vala:194
+#: src/services/steam/steam-configuration-service.vala:160
+#: src/services/steam/steam-configuration-service.vala:195
 msgid "The Steam shortcut configuration is unavailable."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:170
+#: src/services/steam/steam-configuration-service.vala:171
 msgid "The Steam shortcut changed. Reload the Games list and try again."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:187
+#: src/services/steam/steam-configuration-service.vala:188
 msgid "Exit Steam completely and try again."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:317
+#: src/services/steam/steam-configuration-service.vala:318
 msgid "A Steam compatibility key repair is in progress."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:385
+#: src/services/steam/steam-configuration-service.vala:386
 msgid "Unable to create shortcuts.vdf."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:394
+#: src/services/steam/steam-configuration-service.vala:395
 msgid "Configuration file is missing."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:399
+#: src/services/steam/steam-configuration-service.vala:400
 msgid "Configuration file could not be parsed."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:402
+#: src/services/steam/steam-configuration-service.vala:403
 msgid "The targeted Steam setting changed externally."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:404
+#: src/services/steam/steam-configuration-service.vala:405
 msgid "Unable to apply a pending Steam setting."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:500
-#: src/services/steam/steam-configuration-service.vala:505
+#: src/services/steam/steam-configuration-service.vala:501
+#: src/services/steam/steam-configuration-service.vala:506
 msgid "Steam compatibility mappings could not be read."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:518
+#: src/services/steam/steam-configuration-service.vala:519
 msgid "Steam compatibility mappings contain an invalid or repeated AppID."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:524
+#: src/services/steam/steam-configuration-service.vala:525
 msgid "A Steam compatibility mapping has an ambiguous tool name."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:538
+#: src/services/steam/steam-configuration-service.vala:539
 #, c-format
 msgid "Steam configuration has an ambiguous %s section."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:546
+#: src/services/steam/steam-configuration-service.vala:547
 msgid "A Steam compatibility mapping changed since the preview."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:549
+#: src/services/steam/steam-configuration-service.vala:550
 msgid "A Steam compatibility mapping could not be rewritten."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:568
+#: src/services/steam/steam-configuration-service.vala:569
 #, c-format
 msgid "The Steam mapping for AppID %u changed during the repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:600
+#: src/services/steam/steam-configuration-service.vala:601
 #: src/services/steam/steam-key-repair.vala:343
 msgid "Exit Steam completely before applying or resuming this repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:602
+#: src/services/steam/steam-configuration-service.vala:603
 msgid "Steam config.vdf changed during the repair."
 msgstr ""
 
@@ -4146,7 +4146,7 @@ msgstr ""
 #: src/widgets/games/games-extra-button.vala:425
 #: src/widgets/games/games-extra-button.vala:527
 #: src/widgets/games/games-extra-button.vala:590
-#: src/widgets/games/games-mass-edit-view.vala:577
+#: src/widgets/games/games-mass-edit-view.vala:578
 #: src/widgets/games/lsfg-vk-control.vala:356
 #: src/widgets/preferences/preferences-dialog.vala:200
 msgid "Close"
@@ -4494,7 +4494,7 @@ msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:379
 #: src/widgets/games/games-extra-button.vala:617
-#: src/widgets/games/games-mass-edit-view.vala:416
+#: src/widgets/games/games-mass-edit-view.vala:417
 #: src/widgets/games/lsfg-vk-control.vala:289
 #: src/widgets/games/lsfg-vk-control.vala:369
 #: src/widgets/header/header-downloads-indicator.vala:423
@@ -4600,7 +4600,7 @@ msgid "Version %s available"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:522
-#: src/widgets/introduction/help-dialog.vala:62
+#: src/widgets/introduction/help-dialog.vala:75
 #: src/widgets/preferences/preferences-dialog.vala:383
 msgid "Troubleshooting"
 msgstr ""
@@ -4673,7 +4673,7 @@ msgid "Denied"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:666
-#: src/widgets/tools/tools-releases-box.vala:1139
+#: src/widgets/tools/tools-releases-box.vala:1135
 msgid "Loading…"
 msgstr ""
 
@@ -4750,7 +4750,7 @@ msgid_plural "Modify %d selected games all at once"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/games/games-mass-edit-view.vala:42
+#: src/widgets/games/games-mass-edit-view.vala:43
 #: src/widgets/games/games-page.vala:650
 #, c-format
 msgid "%u game selected"
@@ -4758,89 +4758,89 @@ msgid_plural "%u games selected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/games/games-mass-edit-view.vala:52
-#: src/widgets/games/games-mass-edit-view.vala:55
-#: src/widgets/games/games-mass-edit-view.vala:335
+#: src/widgets/games/games-mass-edit-view.vala:54
+#: src/widgets/games/games-mass-edit-view.vala:57
+#: src/widgets/games/games-mass-edit-view.vala:336
 msgid "Clear Launch Options"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:61
+#: src/widgets/games/games-mass-edit-view.vala:63
 msgid "Reset Changes"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:65
+#: src/widgets/games/games-mass-edit-view.vala:67
 msgid "Apply Changes"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:77
+#: src/widgets/games/games-mass-edit-view.vala:79
 msgid "Change compatibility tool"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:94
-#: src/widgets/games/games-mass-edit-view.vala:408
+#: src/widgets/games/games-mass-edit-view.vala:96
+#: src/widgets/games/games-mass-edit-view.vala:409
 msgid "Install Exact Version"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:327
+#: src/widgets/games/games-mass-edit-view.vala:328
 msgid "Compatibility tool"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:335
+#: src/widgets/games/games-mass-edit-view.vala:336
 msgid "Clear Environment Variables"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:345
+#: src/widgets/games/games-mass-edit-view.vala:346
 #, c-format
 msgid "Launch option changes apply to %d game."
 msgid_plural "Launch option changes apply to %d games."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/games/games-mass-edit-view.vala:354
+#: src/widgets/games/games-mass-edit-view.vala:355
 msgid "Wine or Proton version"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:391
+#: src/widgets/games/games-mass-edit-view.vala:392
 msgid "Installing…"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:403
+#: src/widgets/games/games-mass-edit-view.vala:404
 msgid "Could Not Repair the Lutris Runner"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:414
+#: src/widgets/games/games-mass-edit-view.vala:415
 msgid "Convert the Wine prefix?"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:415
+#: src/widgets/games/games-mass-edit-view.vala:416
 msgid ""
 "The next Lutris launch with Proton will convert this existing Wine prefix. "
 "The conversion cannot be undone."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:417
+#: src/widgets/games/games-mass-edit-view.vala:418
 msgid "Apply Runner Change"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:445
+#: src/widgets/games/games-mass-edit-view.vala:446
 #, c-format
 msgid "Restore %s"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:455
+#: src/widgets/games/games-mass-edit-view.vala:456
 msgid "Choose a compatibility tool."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:459
+#: src/widgets/games/games-mass-edit-view.vala:460
 msgid "Choose an available compatibility tool."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:565
+#: src/widgets/games/games-mass-edit-view.vala:566
 msgid ""
 "The selected launch options are incomplete or unsupported for these games."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:567
+#: src/widgets/games/games-mass-edit-view.vala:568
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:759
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:996
 #: src/widgets/games/launch-options-editor/launch-options-presentation-registry.vala:69
@@ -4849,41 +4849,41 @@ msgstr ""
 msgid "%s — %s"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:568
+#: src/widgets/games/games-mass-edit-view.vala:569
 msgid "Launch options cannot be applied"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:569
+#: src/widgets/games/games-mass-edit-view.vala:570
 msgid ""
 "No games were changed because the launch command could not be prepared "
 "safely."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:575
+#: src/widgets/games/games-mass-edit-view.vala:576
 #, c-format
 msgid "Standalone OptiScaler is installed for %s"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:595
-#: src/widgets/games/games-mass-edit-view.vala:663
+#: src/widgets/games/games-mass-edit-view.vala:596
+#: src/widgets/games/games-mass-edit-view.vala:664
 msgid "The change could not be saved."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:596
+#: src/widgets/games/games-mass-edit-view.vala:597
 msgid "Could Not Change the Runner"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:638
+#: src/widgets/games/games-mass-edit-view.vala:639
 msgid "Batch Update Failed"
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:639
+#: src/widgets/games/games-mass-edit-view.vala:640
 msgid ""
 "Some games could not be updated. Their tool or configuration may have "
 "changed or become unavailable."
 msgstr ""
 
-#: src/widgets/games/games-mass-edit-view.vala:665
+#: src/widgets/games/games-mass-edit-view.vala:666
 msgid "Could Not Save Lutris Settings"
 msgstr ""
 
@@ -5012,8 +5012,8 @@ msgstr ""
 
 #: src/widgets/games/games-page.vala:621
 #: src/widgets/tools/tools-group-box.vala:300
-#: src/widgets/tools/tools-releases-box.vala:450
-#: src/widgets/tools/tools-releases-box.vala:464
+#: src/widgets/tools/tools-releases-box.vala:446
+#: src/widgets/tools/tools-releases-box.vala:460
 msgid "Reset Filters"
 msgstr ""
 
@@ -5333,18 +5333,18 @@ msgstr ""
 msgid "Remove argument"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:46
-#, c-format
+#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:47
+#, no-c-format
 msgid "Remove %command% from this argument."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:49
+#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:50
 msgid ""
 "Enter one complete argument. Use quotes around spaces and close all quotes."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:79
-#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:81
+#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:80
+#: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:82
 msgid "Add custom argument"
 msgstr ""
 
@@ -5568,32 +5568,32 @@ msgstr ""
 msgid "Bypass or prefer specific Windows DLLs"
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:47
-#, c-format
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:48
+#, no-c-format
 msgid "Remove %command% from the additional arguments."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:49
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:50
 msgid ""
 "Use complete arguments with matching quotes and no shell operators or "
 "expansions."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:51
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:52
 msgid "Remove the command delimiter from the additional arguments."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:106
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:148
-#, c-format
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:108
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:151
+#, no-c-format
 msgid "Remove %command% from this value."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:108
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:110
 msgid "Enter a value in the format described for this option."
 msgstr ""
 
-#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:150
+#: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:153
 msgid "Enter a value without a command-line flag."
 msgstr ""
 
@@ -6438,7 +6438,7 @@ msgid "Text input"
 msgstr ""
 
 #: src/widgets/introduction/controller.vala:62
-#: src/widgets/introduction/help-dialog.vala:50
+#: src/widgets/introduction/help-dialog.vala:63
 msgid ""
 "On Steam Deck, focus a text field and press Steam + X. Other systems may "
 "require a physical or system keyboard."
@@ -6483,7 +6483,9 @@ msgid ""
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:29
-msgid "3. Choose a release and select Install"
+msgid ""
+"3. Choose a release and select Install. Where available, switch from Stable "
+"to Preview to browse experimental builds."
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:30
@@ -6502,8 +6504,8 @@ msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:34
 msgid ""
-"Select Steam, open a game in Games, choose a Compatibility version, and "
-"select Apply Changes."
+"Select Steam and open a game in Games. Under Compatibility tool, choose a "
+"Version and select Apply Changes."
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:35
@@ -6514,8 +6516,8 @@ msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:36
 msgid ""
-"Close Lutris or Faugus before saving a runner for an eligible game. For "
-"other launchers, use their game settings."
+"Close Lutris or Faugus before saving a runner for an eligible game. Lutris "
+"also offers runner, system, and environment settings for Wine games."
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:37
@@ -6525,129 +6527,191 @@ msgid ""
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:39
-#: src/widgets/tools/tools-page.vala:122
-msgid "Update Tools"
+msgid "Edit Steam Launch Options"
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:40
-msgid "Update manually or set a schedule"
+msgid "Add options and review the launch command"
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:41
 msgid ""
-"Choose Update Tools to update eligible builds in every category. To update "
-"one build, use its Update button in Installed."
+"Open a Steam game and select Add launch option. Search or browse for an "
+"option, then configure it in the editor."
 msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:42
+msgid ""
+"Open Command preview to review what will be saved. For a bulk edit, select "
+"several games and choose Modify to preview each game's command before "
+"applying changes."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:43
+msgid ""
+"Only options supported by the selected tools and runtime can be enabled. "
+"Existing options remain available for review or removal."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:45
+msgid "Manage Game Add-ons"
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:46
+msgid "OptiScaler and lsfg-vk in Steam and Lutris"
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:47
+msgid ""
+"For an eligible game, open its actions menu to install or manage OptiScaler. "
+"Select Check for Updates in Manage OptiScaler to look for a newer stable "
+"release."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:48
+msgid ""
+"For lsfg-vk 2.x, add lsfg-vk frame generation in Steam's launch options or "
+"open it under Environment variables in Lutris."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:49
+msgid ""
+"Use Automatic to follow the game's lsfg-vk configuration, Enabled to choose "
+"a profile, or Disabled to turn off frame generation for the game. Use the "
+"setup guide if the Vulkan layer or DLL is missing."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:51
+#: src/widgets/tools/tools-page.vala:122
+msgid "Update Tools"
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:52
+msgid "Update manually or set a schedule"
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:53
+msgid ""
+"Choose Update Tools to update eligible builds in every category. Use Update "
+"beside Latest in Browse or on an eligible build in Installed to update it "
+"individually."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:54
+msgid ""
+"Latest follows stable releases. Preview builds are installed as separate "
+"versions."
+msgstr ""
+
+#: src/widgets/introduction/help-dialog.vala:55
 msgid ""
 "Automatic updates check for and install updates. Configure scheduled updates "
 "or updates at startup in Preferences → Tools."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:43
+#: src/widgets/introduction/help-dialog.vala:56
 msgid ""
 "Scheduled updates can run while ProtonPlus is closed. System-startup and app-"
 "startup updates are separate options."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:44
+#: src/widgets/introduction/help-dialog.vala:57
 msgid "Open Update Preferences"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:45
+#: src/widgets/introduction/help-dialog.vala:58
 msgid "Use a Controller"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:46
+#: src/widgets/introduction/help-dialog.vala:59
 msgid "Navigation, buttons, and text input"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:47
+#: src/widgets/introduction/help-dialog.vala:60
 msgid ""
 "Use the D-pad or sticks to move between controls. Use the shoulder buttons "
 "to switch sections where available."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:48
+#: src/widgets/introduction/help-dialog.vala:61
 msgid ""
 "Follow the on-screen button hints for Confirm, Back, Search, and Filter. "
 "Hints match the controller’s button labels."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:49
+#: src/widgets/introduction/help-dialog.vala:62
 msgid "Choose the Confirm button and enable vibration in Preferences → General"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:51
+#: src/widgets/introduction/help-dialog.vala:64
 msgid "Open Controller Preferences"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:53
+#: src/widgets/introduction/help-dialog.vala:66
 #: src/widgets/introduction/introduction.vala:39
 #: src/widgets/main/steam-repair-banner.vala:12
 msgid "Learn More"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:55
+#: src/widgets/introduction/help-dialog.vala:68
 msgid "Understand Wine and Proton"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:56
+#: src/widgets/introduction/help-dialog.vala:69
 msgid "Compatibility tools and community builds"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:57
+#: src/widgets/introduction/help-dialog.vala:70
 msgid ""
 "Wine lets Windows applications run on Linux. Launchers such as Lutris use "
 "Wine builds."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:58
+#: src/widgets/introduction/help-dialog.vala:71
 msgid ""
 "Proton combines Wine with gaming components for Steam Play. Choose a Proton "
 "build for Steam games."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:59
+#: src/widgets/introduction/help-dialog.vala:72
 msgid ""
 "Community builds such as GE-Proton include additional fixes and game-"
 "specific changes. A newer or different build is not always better for every "
 "game."
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:60
+#: src/widgets/introduction/help-dialog.vala:73
 msgid ""
 "Keep multiple versions installed when different games need different builds"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:63
+#: src/widgets/introduction/help-dialog.vala:76
 msgid "Missing tools, game issues, and system information"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:64
+#: src/widgets/introduction/help-dialog.vala:77
 msgid ""
 "If a tool is missing, check that the selected launcher matches the "
 "installation used to run the game"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:65
+#: src/widgets/introduction/help-dialog.vala:78
 msgid "If Steam has not picked up a change, follow the pending restart prompt"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:66
+#: src/widgets/introduction/help-dialog.vala:79
 msgid ""
 "If a game stops working after changing tools, try the previously working "
 "version"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:67
+#: src/widgets/introduction/help-dialog.vala:80
 msgid ""
 "For support, open Preferences → Advanced → System Information and copy the "
 "detected environment details"
 msgstr ""
 
-#: src/widgets/introduction/help-dialog.vala:68
+#: src/widgets/introduction/help-dialog.vala:81
 msgid "Open Advanced Preferences"
 msgstr ""
 
@@ -6668,7 +6732,9 @@ msgid "Welcome"
 msgstr ""
 
 #: src/widgets/introduction/introduction.vala:28
-msgid "Choose a launcher from the top-left menu, then select a tool to install"
+msgid ""
+"Choose a launcher, then open Tools → Browse to install a compatibility tool. "
+"Open Games to choose a version for a game where supported."
 msgstr ""
 
 #: src/widgets/introduction/introduction.vala:36
@@ -7757,7 +7823,7 @@ msgid "No installed tools"
 msgstr ""
 
 #: src/widgets/tools/tools-page.vala:77
-#: src/widgets/tools/tools-releases-box.vala:448
+#: src/widgets/tools/tools-releases-box.vala:444
 msgid "Install a compatibility tool to see it here."
 msgstr ""
 
@@ -8042,7 +8108,7 @@ msgstr ""
 #: src/widgets/tools/tools-releases-box.vala:71
 #: src/widgets/tools/tools-releases-box.vala:79
 #: src/widgets/tools/tools-releases-box.vala:230
-#: src/widgets/tools/tools-releases-box.vala:884
+#: src/widgets/tools/tools-releases-box.vala:880
 msgid "Check for new releases"
 msgstr ""
 
@@ -8063,35 +8129,35 @@ msgid "Release channel"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:136
-#: src/widgets/tools/tools-releases-box.vala:1181
+#: src/widgets/tools/tools-releases-box.vala:1177
 msgid "Load More"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:175
-#: src/widgets/tools/tools-releases-box.vala:310
-#: src/widgets/tools/tools-releases-box.vala:687
-#: src/widgets/tools/tools-releases-box.vala:1140
+#: src/widgets/tools/tools-releases-box.vala:306
+#: src/widgets/tools/tools-releases-box.vala:683
+#: src/widgets/tools/tools-releases-box.vala:1136
 msgid "Loading releases"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:185
-#: src/widgets/tools/tools-releases-box.vala:320
-#: src/widgets/tools/tools-releases-box.vala:474
+#: src/widgets/tools/tools-releases-box.vala:316
+#: src/widgets/tools/tools-releases-box.vala:470
 msgid "No releases available"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:186
-#: src/widgets/tools/tools-releases-box.vala:475
+#: src/widgets/tools/tools-releases-box.vala:471
 msgid "Check again for new releases."
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:190
-#: src/widgets/tools/tools-releases-box.vala:477
+#: src/widgets/tools/tools-releases-box.vala:473
 msgid "Refresh"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:203
-#: src/widgets/tools/tools-releases-box.vala:396
+#: src/widgets/tools/tools-releases-box.vala:392
 msgid "Failed to Fetch Releases"
 msgstr ""
 
@@ -8099,48 +8165,48 @@ msgstr ""
 msgid "Couldn’t load releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:389
+#: src/widgets/tools/tools-releases-box.vala:385
 msgid "Couldn’t load more releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:390
+#: src/widgets/tools/tools-releases-box.vala:386
 msgid "Couldn’t refresh releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:447
+#: src/widgets/tools/tools-releases-box.vala:443
 msgid "No installed builds"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:461
+#: src/widgets/tools/tools-releases-box.vala:457
 msgid "No releases match this filter"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:462
+#: src/widgets/tools/tools-releases-box.vala:458
 msgid "Reset the filters to see all releases."
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:467
+#: src/widgets/tools/tools-releases-box.vala:463
 msgid "No compatible releases"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:468
+#: src/widgets/tools/tools-releases-box.vala:464
 msgid "No compatible variants are available for this system."
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:474
+#: src/widgets/tools/tools-releases-box.vala:470
 msgid "No preview releases available"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:745
-#: src/widgets/tools/tools-releases-box.vala:1176
+#: src/widgets/tools/tools-releases-box.vala:741
+#: src/widgets/tools/tools-releases-box.vala:1172
 msgid "Releases loaded"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:883
+#: src/widgets/tools/tools-releases-box.vala:879
 msgid "Refreshing…"
 msgstr ""
 
-#: src/widgets/tools/tools-releases-box.vala:894
+#: src/widgets/tools/tools-releases-box.vala:890
 #, c-format
 msgid "Last updated: %s"
 msgstr ""

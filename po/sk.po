@@ -2126,7 +2126,7 @@ msgstr ""
 "Vypne priechod plánovania inštrukcií. Môže pomôcť izolovať chyby kompilátora."
 
 #: src/launch-options/launch-option-shell-tokenizer.vala:34
-#, c-format
+#, no-c-format
 msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
@@ -3959,7 +3959,7 @@ msgid "Remove argument"
 msgstr "Odstrániť argument"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-argument-list.vala:46
-#, c-format
+#, no-c-format
 msgid "Remove %command% from this argument."
 msgstr ""
 
@@ -4183,7 +4183,7 @@ msgid "Bypass or prefer specific Windows DLLs"
 msgstr "Obísť alebo uprednostniť konkrétne Windows DLL"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-entry-field.vala:47
-#, c-format
+#, no-c-format
 msgid "Remove %command% from the additional arguments."
 msgstr ""
 

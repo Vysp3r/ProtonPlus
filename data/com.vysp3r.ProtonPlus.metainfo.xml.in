@@ -11,12 +11,13 @@
       Install and update compatibility tools for Steam and other Linux game launchers. Browse installed games, launch them with their saved settings, and preview Steam launch options before applying them.
     </p>
     <ul>
-      <li>Browse Proton, Wine, DXVK, VKD3D, and related tools by category and view installed builds for the selected launcher</li>
+      <li>Browse Proton, Wine, DXVK, VKD3D, and related tools by category, including preview builds for selected tools</li>
       <li>Manage tools for Steam, Faugus Launcher, Lutris, Heroic Games Launcher, Bottles, and WineZGUI</li>
       <li>Manage Proton builds and game profiles for Proton-Autogen</li>
       <li>Edit compatibility tools and launch options for one or more Steam games</li>
       <li>Launch games and open their folders in Lutris, Faugus Launcher, Heroic Games Launcher, and Bottles</li>
-      <li>Change or reset compatible per-game runners in Lutris and Faugus Launcher</li>
+      <li>Edit runner, graphics, and environment settings for Lutris Wine games, and change per-game runners in Faugus Launcher</li>
+      <li>Manage OptiScaler and configure lsfg-vk 2.x frame generation for supported Steam and Lutris games</li>
       <li>Track downloads and updates, with cancellation and desktop notifications</li>
       <li>Navigate the app with a gamepad</li>
       <li>Search for runners, check for updates, and manage installations and the release cache from the command line</li>
@@ -77,20 +78,35 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1440" height="810">https://raw.githubusercontent.com/Vysp3r/ProtonPlus/e8b24e12b5a22d0e95f8dae56e9edc62c8bfb5b3/data/previews/Preview-1.png</image>
-      <caption>Browse compatibility tools and switch to installed builds</caption>
+      <image type="source" width="1440" height="810">https://raw.githubusercontent.com/Vysp3r/ProtonPlus/v0.6.10/data/previews/Preview-1.png</image>
+      <caption>Browse stable and preview compatibility tool releases</caption>
     </screenshot>
     <screenshot>
-      <image type="source" width="1440" height="810">https://raw.githubusercontent.com/Vysp3r/ProtonPlus/e8b24e12b5a22d0e95f8dae56e9edc62c8bfb5b3/data/previews/Preview-2.png</image>
+      <image type="source" width="1440" height="810">https://raw.githubusercontent.com/Vysp3r/ProtonPlus/v0.6.10/data/previews/Preview-2.png</image>
       <caption>Manage compatibility tools for Steam games</caption>
     </screenshot>
     <screenshot>
-      <image type="source" width="1440" height="810">https://raw.githubusercontent.com/Vysp3r/ProtonPlus/e8b24e12b5a22d0e95f8dae56e9edc62c8bfb5b3/data/previews/Preview-3.png</image>
-      <caption>Choose a compatibility version and preview Steam launch options</caption>
+      <image type="source" width="1440" height="810">https://raw.githubusercontent.com/Vysp3r/ProtonPlus/v0.6.10/data/previews/Preview-3.png</image>
+      <caption>Edit launch options and review the Steam launch command</caption>
     </screenshot>
   </screenshots>
 
   <releases>
+    <release version="0.6.10" date="2026-12-03">
+      <url type="details">https://github.com/Vysp3r/ProtonPlus/releases/tag/v0.6.10</url>
+      <description>
+        <ul>
+          <li>✨ Reworked the Steam launch options editor with a searchable option picker and per-game command previews</li>
+          <li>✨ Expanded Lutris game settings and added repair for missing pinned GE-Proton builds</li>
+          <li>✨ Added per-game OptiScaler management and lsfg-vk 2.x profile controls for Steam and Lutris</li>
+          <li>✨ Added preview builds for Proton-CachyOS, DXVK, and VKD3D-Proton, plus inline Latest updates in Browse</li>
+          <li>✨ Enabled TinkerGame installation from Flatpak ProtonPlus for native Steam outside SteamOS</li>
+          <li>🐛 Fixed Flatpak Steam saves and restarts, Lutris runner handling, and download resume after TLS read failures</li>
+          <li>🔄 Switched AppImages to SquashFS and added signed release checksums</li>
+          <li>🌐 Updated translations</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.9" date="2026-11-25">
       <url type="details">https://github.com/Vysp3r/ProtonPlus/releases/tag/v0.6.9</url>
       <description>
@@ -143,23 +159,6 @@
         <ul>
           <li>🐛 Fixed release catalogs sometimes remaining stale until application data was refreshed manually</li>
           <li>🌐 Updated Czech, German, French, Portuguese, Russian, Japanese, and Spanish localizations</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.6.4" date="2026-08-13">
-      <description>
-        <ul>
-          <li>✨ Redesigned the interface to adapt better to different window sizes</li>
-          <li>✨ Made tool releases easier to browse without leaving the tools list</li>
-          <li>✨ Added sortable columns and improved selection in the Games view</li>
-          <li>🐛 Improved controller navigation and scrolling in Tools and Games</li>
-          <li>🐛 Improved compatibility with light, dark, and custom themes</li>
-          <li>🐛 Prevented compatibility tools from being updated or removed while they are in use</li>
-          <li>🐛 Fixed unrelated background processes sometimes blocking compatibility tool changes</li>
-          <li>🐛 Fixed SteamOS Gaming Mode being detected in regular desktop sessions</li>
-          <li>🐛 Fixed YAD 15 sometimes not being detected before installing SteamTinkerLaunch</li>
-          <li>🐛 Fixed controller access on systems with older Flatpak versions</li>
-          <li>🐛 Fixed Anti-Cheat information getting stuck on Loading for unlisted games</li>
         </ul>
       </description>
     </release>

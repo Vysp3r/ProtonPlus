@@ -3,10 +3,11 @@
 ## Using ProtonPlus
 
 - [Installation](installation.md) covers Flathub, GitHub release packages, and community packages.
-- [Usage](usage.md) covers the Tools and Games views, gamepad navigation, the command line, and preferences.
+- [Usage](usage.md) covers Tools, Steam and Lutris game settings, OptiScaler and lsfg-vk, gamepad navigation, the command line, and preferences.
 - [Compatibility](compatibility.md) lists supported launchers, installation types, and tools.
 - [Troubleshooting](troubleshooting.md) covers launcher detection, downloads, and installations.
-- [Full release notes](releases/) contains the detailed notes for GitHub Releases.
+- [ProtonPlus 0.6.10 release notes](releases/0.6.10.md)
+- [Full release notes](releases/) contains detailed notes for GitHub Releases.
 - [Release history](changelog.md) archives older release notes.
 
 ## Integrations

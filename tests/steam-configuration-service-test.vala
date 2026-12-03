@@ -6,16 +6,16 @@ namespace AppTests.SteamConfigurationServiceTest {
 
     private class SessionFixture : Object, SteamSessionBackend {
         public NativeProcessQuery native_query = new NativeProcessQuery (true);
-        public bool stop_after_next_query = false;
+        public NativeProcessQuery? next_native_query;
         public FlatpakProcessQuery flatpak_query = new FlatpakProcessQuery (true);
         public string? get_boot_id () { return "configuration-fixture"; }
         public int64 get_monotonic_time_usec () { return 60 * 1000 * 1000; }
         public int64 get_clock_ticks_per_second () { return 100; }
         public NativeProcessQuery query_native_processes () {
             var query = native_query;
-            if (stop_after_next_query) {
-                native_query = new NativeProcessQuery (true);
-                stop_after_next_query = false;
+            if (next_native_query != null) {
+                native_query = (!) next_native_query;
+                next_native_query = null;
             }
             return query;
         }
@@ -954,7 +954,7 @@ namespace AppTests.SteamConfigurationServiceTest {
         SteamRestartManager manager;
         var service = service_for (root, backend, out manager);
         var game = new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
-        backend.stop_after_next_query = true;
+        backend.next_native_query = new NativeProcessQuery (true);
         assert (service.change_game_launch_options (game, "--staged", localconfig).result
             == SteamConfigurationMutationResult.STAGED);
         assert (manager.pending_count () == 1);
@@ -1070,6 +1070,15 @@ namespace AppTests.SteamConfigurationServiceTest {
         }
         assert (read (localconfig) == LOCALCONFIG);
         assert (manager.get_pending_changes ().size == 0);
+        backend.next_native_query = backend.native_query;
+        backend.native_query = new NativeProcessQuery (true);
+        try {
+            service.stopped_game_launch_options (target, localconfig, 42, "", desired);
+            assert_not_reached ();
+        } catch (Error error) {
+            assert (error is IOError.BUSY);
+        }
+        assert (read (localconfig) == LOCALCONFIG);
         backend.native_query = new NativeProcessQuery (true);
         try {
             service.stopped_game_launch_options (target, localconfig, 42, "", desired);
