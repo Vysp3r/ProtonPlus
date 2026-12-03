@@ -1039,8 +1039,9 @@ void check_steam_compatibility_editor (string parent) throws Error {
     wait_for_layout (() => page.get_header_presentation () == null);
 
     var target = launcher.get_steam_restart_target ();
-    var alpha_batch_command = alpha_command + " -skip-launcher";
-    var bravo_batch_command = bravo_source + " -skip-launcher";
+    const string disabled_lsfg = "DISABLE_LSFGVK=1 %command%";
+    var alpha_batch_command = alpha_command.replace ("%command%", disabled_lsfg) + " -skip-launcher";
+    var bravo_batch_command = bravo_source.replace ("%command%", disabled_lsfg) + " -skip-launcher";
     string contents;
     for (var opt_in = 0; opt_in < 3; opt_in++) {
         var select_all = find_widget (page, widget => widget is Gtk.CheckButton && widget.get_mapped () &&
@@ -1068,6 +1069,13 @@ void check_steam_compatibility_editor (string parent) throws Error {
             steam_editor_button (page, "Remove Skip launcher").clicked ();
             assert (!apply.sensitive && !reset.sensitive);
             pick_launch_option (window, page, "Skip launcher", "Skip launcher", "Custom wrapper");
+            pick_launch_option (window, page, "lsfg-vk", "lsfg-vk frame generation", "Disable lsfg-vk");
+            var lsfg = find_widget (page, widget => widget is Adw.ExpanderRow && widget.get_mapped ()
+                && ((Adw.ExpanderRow) widget).title == "lsfg-vk frame generation") as Adw.ExpanderRow;
+            assert (lsfg != null && lsfg.expanded);
+            var disable = find_widget (lsfg, widget => widget is Adw.ActionRow && widget.get_mapped ()
+                && ((Adw.ActionRow) widget).title == "Disabled");
+            assert (disable != null && disable.activate ());
             preview = steam_editor_button (page, "Command preview") as Gtk.ToggleButton;
             assert (preview != null && !preview.active);
             preview.active = true;
@@ -1353,6 +1361,8 @@ void check_lutris_library_states (string root) throws Error {
     var games_dir = Path.build_filename (data, "games");
     var config = Path.build_filename (games_dir, "editable.yml");
     assert (DirUtils.create_with_parents (games_dir, 0700) == 0);
+    var inherited_path = Path.build_filename (data, "system.yml");
+    FileUtils.set_contents (inherited_path, "system: {env: {DISABLE_LSFGVK: '1', LSFGVK_PROFILE: global}}\n");
     var saved_config = "# Keep this comment in the game config\nwine:\n  version: missing\n  dxvk: false\n" +
         "system:\n  env: {EXISTING: \"  a=b # literal  \", DXVK_LOG_LEVEL: \"none\"}\n";
     FileUtils.set_contents (config, saved_config);
@@ -1457,6 +1467,36 @@ void check_lutris_library_states (string root) throws Error {
     runtime.selected = 0;
     assert (libraries.visible);
     assert (dxvk.visible && vkd3d.visible && !dxvk_version.visible && environment.visible);
+    var lsfg = find_widget (environment, widget => widget is Adw.ExpanderRow &&
+        ((Adw.ExpanderRow) widget).title == "lsfg-vk frame generation") as Adw.ExpanderRow;
+    assert (lsfg != null && lsfg.visible && lsfg.subtitle == "Automatic");
+    lsfg.expanded = true;
+    var automatic = find_widget (lsfg, widget => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "Automatic") as Adw.ActionRow;
+    var disabled = find_widget (lsfg, widget => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "Disabled") as Adw.ActionRow;
+    var profile = find_widget (lsfg, widget => widget is Adw.EntryRow &&
+        ((Adw.EntryRow) widget).title == "Profile name") as Adw.EntryRow;
+    ((Gtk.CheckButton) disabled.activatable_widget).active = true;
+    var disable_key = find_widget (environment, widget => widget is Gtk.Entry &&
+        ((Gtk.Entry) widget).text == "DISABLE_LSFGVK") as Gtk.Entry;
+    assert (disable_key != null && lsfg.subtitle == "Disabled");
+    // Rename the same draft environment row through the manual editor.
+    var variable_value = find_widget (disable_key.get_parent (), widget => widget is Gtk.Entry &&
+        ((Gtk.Entry) widget).placeholder_text == "Value") as Gtk.Entry;
+    variable_value.text = "Café's \"TV\"";
+    disable_key.text = "LSFGVK_PROFILE";
+    assert (profile.text == variable_value.text && profile.visible && lsfg.subtitle.contains ("Café"));
+    assert (find_widget (lsfg, widget => widget is Adw.ActionRow && widget.visible &&
+        ((Adw.ActionRow) widget).title.contains ("disable variable inherited from Lutris global")) != null);
+    ((Gtk.CheckButton) automatic.activatable_widget).active = true;
+    assert (find_widget (environment, widget => widget is Gtk.Entry &&
+        ((Gtk.Entry) widget).text == "LSFGVK_PROFILE") == null);
+    assert (find_widget (environment, widget => widget is Adw.ActionRow && widget.visible &&
+        ((Adw.ActionRow) widget).title == "LSFGVK_PROFILE" &&
+        ((Adw.ActionRow) widget).subtitle.contains ("Inherited from Lutris global settings")) != null);
+    lsfg.expanded = false;
+
     var browse = find_widget (environment, widget => widget is Gtk.Button &&
         widget.tooltip_text == "Browse launch options") as Gtk.Button;
     assert (browse != null && browse.get_mapped () && browse.sensitive);
@@ -1607,6 +1647,7 @@ void check_lutris_library_states (string root) throws Error {
     launcher.complete ();
     wait_for_layout (() => !launcher.game_library_loading);
     assert (!page.get_mapped () && page.get_header_presentation () == null);
+    assert (FileUtils.remove (inherited_path) == 0);
     assert (FileUtils.remove (config) == 0);
     assert (DirUtils.remove (games_dir) == 0);
 

@@ -278,6 +278,10 @@ void check_build_choices (Models.Group group) {
     assert (build != null && build.visible);
     assert (build.get_mapped ());
     assert (box.variant_box.get_mapped ());
+    assert (box.refresh_button.get_mapped () && !box.refresh_button.hexpand);
+    assert (((Adw.ButtonContent) box.refresh_button.child).label == "");
+    assert (box.controller_focus_direction (build, Utils.ControllerNavigationDirection.RIGHT));
+    assert (box.refresh_button.has_focus);
     build.selected = 1;
     settle ();
     var job = rows[2].get_data<Services.InstallJob> ("job");
@@ -313,6 +317,11 @@ void check_preview_section (Models.Group group) {
     assert (stable != null && preview != null && stable.active && !preview.active);
     assert (stable.get_mapped () && preview.get_mapped ());
     assert (stable.get_parent ().get_parent () == box.variant_box.get_parent ());
+    assert (preview.get_parent ().get_next_sibling () == box.refresh_button);
+    assert (box.controller_focus_direction (preview, Utils.ControllerNavigationDirection.RIGHT));
+    assert (box.refresh_button.has_focus);
+    assert (box.controller_focus_direction (box.refresh_button, Utils.ControllerNavigationDirection.LEFT));
+    assert (preview.has_focus);
     assert (rows[0].title == "Latest (cachyos-11.0-20261201-base)");
     assert (rows[0].get_child_visible () && !rows[1].get_child_visible () && rows[2].get_child_visible ());
     assert (box.controller_activate (preview));
@@ -378,8 +387,10 @@ Gtk.Label? find_label (Gtk.Widget widget, string text) {
 
 void check_tool_heading (Widgets.Tools.GroupBox group_box, Widgets.Tools.ReleasesBox box) {
     var row = group_box.get_expanded_row ();
-    var actions = box.actions_button;
-    assert (actions.is_ancestor (row) && !actions.is_ancestor (box));
+    assert (row.get_data<Gtk.Button> ("repository-button") == null);
+    assert (box.refresh_button.get_mapped () && box.refresh_button.hexpand);
+    assert (((Adw.ButtonContent) box.refresh_button.child).label == "Check for new releases");
+    assert (box.focus_first_controller_target () && box.refresh_button.has_focus);
     var state = row.get_data<Gtk.Label> ("state-label");
     // Exercise the layout of an installed status without touching tool storage.
     state.label = "Installed";
@@ -409,6 +420,7 @@ Widgets.Tools.GroupBox? find_group_box (Gtk.Widget widget, Models.Tool tool) {
 
 void check_inline_transitions (Models.Launcher launcher, Models.Group group) {
     var first = new PresentationFixtureTool (group);
+    first.repository_url = "https://example.test/first";
     var second = new PresentationFixtureTool (group);
     second.title = "Second Fixture";
     group.tools = new Gee.LinkedList<Models.Tool> ();
@@ -426,8 +438,8 @@ void check_inline_transitions (Models.Launcher launcher, Models.Group group) {
     var first_row = (Adw.ExpanderRow) group_box.get_expanded_row ();
     var host = first_row.get_data<Gtk.Box> ("inline-release-host");
     var releases = (Widgets.Tools.ReleasesBox) host.get_first_child ();
-    var menu = releases.actions_button;
-    assert (menu.is_ancestor (first_row) && !menu.is_ancestor (releases));
+    var repository = first_row.get_data<Gtk.Button> ("repository-button");
+    assert (repository != null && repository.is_ancestor (first_row) && repository.get_mapped ());
     assert (releases.is_showing_tool (first));
     assert (page.get_controller_page_id () == "tools:groups");
 
@@ -435,11 +447,18 @@ void check_inline_transitions (Models.Launcher launcher, Models.Group group) {
     settle ();
     assert (!first_row.expanded);
     assert (releases.is_showing_tool (second));
-    assert (menu.is_ancestor (group_box.get_expanded_row ()) && menu.get_visible ());
+    assert (repository.is_ancestor (first_row) && repository.get_mapped ());
+    assert (group_box.controller_focus_direction (first_row, Utils.ControllerNavigationDirection.RIGHT));
+    assert (repository.has_focus);
+    assert (group_box.controller_focus_direction (repository, Utils.ControllerNavigationDirection.LEFT));
+    var focused = window.get_focus ();
+    assert (focused != null && (focused == first_row || focused.is_ancestor (first_row)));
+    assert (focused != repository && !focused.is_ancestor (repository));
+    assert (group_box.get_expanded_row ().get_data<Gtk.Button> ("repository-button") == null);
     assert (page.controller_navigate_back ());
     settle ();
     assert (group_box.get_expanded_row () == null);
-    assert (!menu.get_visible () && menu.get_parent () == null);
+    assert (repository.get_mapped () && !releases.refresh_button.get_mapped ());
 
     assert (group_box.expand_tool (first));
     settle ();
@@ -890,9 +909,25 @@ void check_tools_views_and_latest (string root) {
     collect_rows (proton_box.get_expanded_row (), rows);
     assert (rows.size == 3);
     assert (rows[0].title == "Latest (1.0)" && rows[0].subtitle.contains ("Update available: 3.0"));
+    var update = find_button (rows[0], "Update");
+    assert (update != null && update.get_mapped () && update.tooltip_text == "Update to 3.0");
+    var actions = find_release_actions (rows[0]);
+    assert (has_release_action (((Gtk.PopoverMenu) actions.popover).menu_model, "release.delete"));
     assert (rows[1].title == "3.0" && rows[1].subtitle.contains ("Stays on this version."));
+    assert (find_button (rows[1], "Install").get_mapped ());
     assert (!find_build_selector (rows[1]).get_mapped ());
     assert (!find_build_selector (rows[2]).get_mapped ());
+
+    metadata.provider_id = tool.provider_id;
+    metadata.tool_id = tool.id;
+    metadata.tag = "3.0";
+    metadata.install_mode = "latest";
+    assert (metadata.save (slot));
+    proton.invalidate_installed_state ();
+    rows[0].refresh_usage_pill ();
+    assert (rows[0].title == "Latest (3.0)" && rows[0].subtitle == "Installed");
+    assert (!update.visible);
+    assert (find_button (rows[1], "Install").get_mapped ());
 
     remove_fixture_directory (slot);
     remove_fixture_directory (dxvk_slot);

@@ -7,11 +7,12 @@ namespace ProtonPlus.Models.Launchers {
         private string? path_error;
         public string? library_error { get; private set; }
         public override string? game_library_error { get { return library_error; } }
+        internal override bool prepare_tool_directories_on_startup { get { return false; } }
         public override bool load_library_on_startup { get { return false; } }
         public override bool supports_bulk_game_edit { get { return false; } }
 
         public Lutris (Launcher.InstallationTypes installation_type,
-            Services.LutrisConfigurationService? configuration = null) {
+            Services.LutrisConfigurationService? configuration = null, bool? command_installed = null) {
             base ("Lutris", installation_type, "%s/lutris.svg".printf (Config.RESOURCE_BASE), {}, FAMILY_ID);
             this.configuration = configuration ??
                 Services.LutrisConfigurationService.for_installation (installation_type == InstallationTypes.FLATPAK);
@@ -20,12 +21,17 @@ namespace ProtonPlus.Models.Launchers {
                 return;
 
             directory = this.configuration.data;
-            installed = FileUtils.test (directory, FileTest.IS_DIR) ||
-                FileUtils.test (this.configuration.legacy_config, FileTest.IS_DIR) ||
-                FileUtils.test (this.configuration.previous_data, FileTest.IS_DIR);
+            if (installation_type == InstallationTypes.FLATPAK) {
+                installed = FileUtils.test (directory, FileTest.IS_DIR) ||
+                    FileUtils.test (this.configuration.legacy_config, FileTest.IS_DIR) ||
+                    FileUtils.test (this.configuration.previous_data, FileTest.IS_DIR);
+            } else {
+                installed = command_installed ?? (configuration == null && Utils.System.check_dependency_sync ("lutris"));
+            }
             try {
                 paths = this.configuration.resolve_paths ();
-                installed = installed || FileUtils.test (paths.database, FileTest.EXISTS);
+                installed = installed || FileUtils.test (paths.database, FileTest.EXISTS) ||
+                    FileUtils.test (Path.build_filename (paths.config, "lutris.conf"), FileTest.IS_REGULAR);
             } catch (Error error) {
                 path_error = error.message;
             }
@@ -80,14 +86,6 @@ namespace ProtonPlus.Models.Launchers {
             });
             yield;
             return failure;
-        }
-
-        public override async bool ensure_group_directory (string group_directory) {
-            if (paths == null)
-                return false;
-            var target = group_directory.has_prefix ("/runtime/")
-                ? Path.build_filename (paths.runtime, Path.get_basename (group_directory)) : paths.wine;
-            return yield Utils.Filesystem.create_directory_async (target);
         }
 
         internal async Services.InstallJob prepare_runner_repair (string version, Cancellable cancellable) throws Error {

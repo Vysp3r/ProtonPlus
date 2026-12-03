@@ -25,6 +25,7 @@ test_sources = files(
     'faugus-games-test.vala',
     'proton-autogen-test.vala',
     'lutris-test.vala',
+    'lsfg-vk-test.vala',
     'bottles-test.vala',
     'heroic-test.vala',
     'metadata-test.vala',

@@ -70,6 +70,14 @@ namespace ProtonPlus.Widgets.Games {
             }
         }
 
+        internal void set_lsfg_vk_setup (LsfgVkSetup setup, bool flatpak) {
+            environment.set_lsfg_vk_setup (setup, flatpak);
+        }
+
+        internal void set_lsfg_vk_profile_launcher (Models.Launcher? launcher) {
+            environment.set_lsfg_vk_profile_launcher (launcher);
+        }
+
         public void clear_environment () {
             environment.clear_variables ();
         }

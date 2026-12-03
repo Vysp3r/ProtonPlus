@@ -126,6 +126,37 @@ for runtime values and defaults.
   `DXIL_SPIRV_CONFIG=wmma_rdna3_workaround`. Proton-EM enables MLFG with
   FSR 4 by default and documents value `0` as the opt-out.
 
+### lsfg-vk v2 frame generation
+
+Steam offers **lsfg-vk frame generation** under **Performance & monitoring**.
+Lutris offers the same control in the **Environment variables** editor for
+supported Wine-runner games. **Automatic** clears the game-level overrides and
+uses lsfg-vk’s matching and inherited environment. **Enabled** sets
+`LSFGVK_PROFILE` to the exact name supplied, and **Disabled** sets
+`DISABLE_LSFGVK=1`. Both modes remove the other game-level override. Steam batch
+edits keep differing values until a mode is chosen.
+
+In **Enabled** mode, choose a ProtonPlus profile or enter a manual profile
+name. **Create profile** saves a named lsfg-vk v2 configuration with a frame
+multiplier, flow scale, performance mode, and half-precision setting in
+ProtonPlus's user data. Selecting it assigns that file and
+profile to the game. Switching away clears the ProtonPlus file assignment.
+**Edit profile** saves the settings in the same file. The updated settings
+apply to every game that uses that ProtonPlus profile.
+**Delete profile** removes the managed file after confirmation. Games using
+the deleted profile need a new selection.
+Custom configuration overrides stay with the manual option. If a Flatpak
+launcher cannot read the profile, **Allow access** grants that launcher
+read-only access to the ProtonPlus profile folder. Restart the launcher to
+pick up the new permission.
+
+The editor checks for the v2 Vulkan layer and access to Lossless Scaling’s
+`lsfg-vk.dll` separately. It checks Flatpak layer visibility inside the selected
+launcher’s runtime. A confirmed missing prerequisite prevents choosing a new
+profile. Saved overrides can still be removed, and an unverified setup allows
+editing. [Native setup](https://lsfg-vk.dev/docs/installation/) ·
+[Flatpak setup](https://lsfg-vk.dev/docs/installation/flatpak/)
+
 ### Low latency
 
 - `PROTON_DXVK_LOWLATENCY=1` and `PROTON_VKD3D_LOWLATENCY=1` require

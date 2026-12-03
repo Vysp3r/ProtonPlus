@@ -185,14 +185,13 @@ namespace ProtonPlus.Widgets.Tools {
             if (in_release_section)
                 return false;
 
-            var tool_actions = releases_section?.actions_button;
-            bool actions_focused = tool_actions != null && focused != null &&
-                (focused == tool_actions || ((!) focused).is_ancestor ((!) tool_actions));
-            if (direction == Utils.ControllerNavigationDirection.RIGHT && focused_row == expanded_row &&
-                tool_actions != null && tool_actions.get_mapped ())
-                return actions_focused || tool_actions.grab_focus ();
+            var repository = focused_row.get_data<Gtk.Button> ("repository-button");
+            bool repository_focused = repository != null && focused != null &&
+                (focused == repository || focused.is_ancestor (repository));
+            if (direction == Utils.ControllerNavigationDirection.RIGHT && repository != null && repository.get_mapped ())
+                return repository_focused || repository.grab_focus ();
             if (direction == Utils.ControllerNavigationDirection.LEFT) {
-                if (actions_focused)
+                if (repository_focused)
                     return focused_row.grab_focus ();
                 if (focused_row.expanded)
                     focused_row.expanded = false;
@@ -229,15 +228,13 @@ namespace ProtonPlus.Widgets.Tools {
             if (focused == empty_action_button)
                 return ((Gtk.Widget) empty_action_button).activate ();
 
-            var tool_actions = releases_section?.actions_button;
-            if (tool_actions != null && (focused == tool_actions || ((!) focused).is_ancestor ((!) tool_actions))) {
-                tool_actions.popup ();
-                return true;
-            }
-
             var row = find_expander_row_ancestor (focused);
             if (row == null)
                 return false;
+
+            var repository = row.get_data<Gtk.Button> ("repository-button");
+            if (repository != null && (focused == repository || focused.is_ancestor (repository)))
+                return ((Gtk.Widget) repository).activate ();
 
             ((!) row).expanded = !((!) row).expanded;
             return true;
@@ -487,6 +484,12 @@ namespace ProtonPlus.Widgets.Tools {
             content_box.append (text_box);
             row.add_prefix (content_box);
 
+            if (tool.repository_url != "") {
+                var repository = create_repository_button (tool);
+                row.set_data ("repository-button", repository);
+                row.add_suffix (repository);
+            }
+
             // Keep one lightweight host per row so the reusable release section
             // can move without dynamically adding and removing expander rows.
             var release_host = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
@@ -513,6 +516,20 @@ namespace ProtonPlus.Widgets.Tools {
             return row;
         }
 
+        static Gtk.Button create_repository_button (Models.Tool tool) {
+            var repository = new Gtk.Button.from_icon_name ("web-browser-symbolic") {
+                valign = Gtk.Align.CENTER,
+                css_classes = { "flat" },
+                tooltip_text = _("Open Repository")
+            };
+            repository.update_property (
+                Gtk.AccessibleProperty.LABEL, _("Open Repository"),
+                Gtk.AccessibleProperty.DESCRIPTION, tool.repository_url, -1
+            );
+            repository.clicked.connect (() => Utils.System.open_uri (tool.repository_url));
+            return repository;
+        }
+
         Gtk.Label create_metadata_pill (string label, string? tooltip = null) {
             return new Gtk.Label (label) {
                 valign = Gtk.Align.CENTER,
@@ -536,10 +553,8 @@ namespace ProtonPlus.Widgets.Tools {
             } else if (expanded_row == row) {
                 var root = get_root ();
                 var focused = root?.get_focus ();
-                var tool_actions = releases_section?.actions_button;
                 bool focus_was_inside = releases_section != null && focused != null &&
-                    (focused == releases_section || ((!) focused).is_ancestor ((!) releases_section)
-                    || focused == tool_actions || (tool_actions != null && ((!) focused).is_ancestor ((!) tool_actions)));
+                    (focused == releases_section || focused.is_ancestor ((!) releases_section));
                 detach_release_section ();
                 expanded_row = null;
                 expanded_tool = null;
@@ -604,7 +619,6 @@ namespace ProtonPlus.Widgets.Tools {
             if (current_parent != null)
                 ((!) current_parent).remove (section);
             ((!) host).append (section);
-            ((!) expanded_row).add_suffix (section.actions_button);
             releases_section = section;
             releases_host = host;
             section.set_controller_up_target ((!) expanded_row);
@@ -619,9 +633,6 @@ namespace ProtonPlus.Widgets.Tools {
             var host = releases_host;
             releases_section = null;
             releases_host = null;
-            section.actions_button.popdown ();
-            if (expanded_row != null && section.actions_button.is_ancestor ((!) expanded_row))
-                ((!) expanded_row).remove (section.actions_button);
             if (host != null && section.get_parent () == host)
                 ((!) host).remove (section);
         }

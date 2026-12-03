@@ -25,6 +25,8 @@ namespace ProtonPlus.Widgets.Games {
         LaunchOptionsEditor.Box launch_options_editor { get; set; }
         Gtk.Box content_box { get; set; }
         GameListItem[] items;
+        Services.LsfgVkSetupProbe lsfg_vk_setup_probe;
+        Cancellable? lsfg_vk_probe;
         string? compatibility_tool_diagnostic;
         bool runner_only;
         bool single_steam_game;
@@ -41,10 +43,11 @@ namespace ProtonPlus.Widgets.Games {
             return ngettext ("%u game selected", "%u games selected", items.length).printf (items.length);
         }
 
-        public MassEditView (Gtk.MenuButton selection_button) {
+        public MassEditView (Gtk.MenuButton selection_button, Services.LsfgVkSetupProbe? setup_probe = null) {
             set_orientation (Gtk.Orientation.VERTICAL);
 
             this.selection_button = selection_button;
+            lsfg_vk_setup_probe = setup_probe ?? new Services.LsfgVkSetupProbe ();
 
             clear_button = new Gtk.Button.from_icon_name ("edit-clear-all-symbolic");
             clear_button.add_css_class ("destructive-action");
@@ -64,7 +67,11 @@ namespace ProtonPlus.Widgets.Games {
             apply_button = new Gtk.Button.with_label (_("Apply Changes"));
             apply_button.add_css_class ("suggested-action");
             apply_button.clicked.connect (() => apply_button_clicked.begin ());
-            unmap.connect (() => apply_request?.cancel ());
+            unmap.connect (() => {
+                apply_request?.cancel ();
+                lsfg_vk_probe?.cancel ();
+            });
+            map.connect (check_lsfg_vk_setup);
 
             compatibility_tool_group = new Adw.PreferencesGroup ();
 
@@ -172,6 +179,30 @@ namespace ProtonPlus.Widgets.Games {
             if (compatibility_tool_row.visible)
                 return compatibility_tool_row;
             return compatibility_tool_apply_row;
+        }
+
+        void check_lsfg_vk_setup () {
+            lsfg_vk_probe?.cancel ();
+            if (!get_mapped () || items == null || items.length == 0)
+                return;
+            var game = items[0].game;
+            var launcher = game.launcher;
+            if (!(launcher is Models.Launchers.Steam) && lutris_game?.game_options?.environment == null)
+                return;
+            var flatpak = launcher.installation_type == Models.Launcher.InstallationTypes.FLATPAK;
+            var request = new Cancellable ();
+            lsfg_vk_probe = request;
+            var generation = load_generation;
+            lsfg_vk_setup_probe.inspect.begin (launcher, Globals.IS_FLATPAK, request, (obj, result) => {
+                var setup = lsfg_vk_setup_probe.inspect.end (result);
+                if (request.is_cancelled () || generation != load_generation || !get_mapped () ||
+                    items[0].game != game || items[0].game.launcher != launcher)
+                    return;
+                if (launcher is Models.Launchers.Steam)
+                    launch_options_editor.set_lsfg_vk_setup (setup, flatpak);
+                else
+                    lutris_options.set_lsfg_vk_setup (setup, flatpak);
+            });
         }
 
         public void load (GameListItem[] items, ListStore model, Gtk.PropertyExpression expression,
@@ -336,6 +367,15 @@ namespace ProtonPlus.Widgets.Games {
                     refresh_capability_context ();
                 });
             }
+            var lsfg_vk_flatpak = items.length > 0 &&
+                items[0].game.launcher.installation_type == Models.Launcher.InstallationTypes.FLATPAK;
+            var lsfg_vk_unknown = new Services.LsfgVkSetup ();
+            var profile_launcher = items.length > 0 ? items[0].game.launcher : null;
+            launch_options_editor.set_lsfg_vk_profile_launcher ((profile_launcher is Models.Launchers.Steam) ? profile_launcher : null);
+            lutris_options.set_lsfg_vk_profile_launcher (lutris_game != null ? profile_launcher : null);
+            launch_options_editor.set_lsfg_vk_setup (lsfg_vk_unknown, lsfg_vk_flatpak);
+            lutris_options.set_lsfg_vk_setup (lsfg_vk_unknown, lsfg_vk_flatpak);
+            check_lsfg_vk_setup ();
             refresh_capability_context ();
         }
 

@@ -7,7 +7,7 @@ namespace ProtonPlus.Widgets.Tools {
         public RemoveDialog (Services.InstallJob job) {
             this.job = job;
 
-            set_heading (_ ("Delete %s?").printf (job.title));
+            set_heading (_ ("Uninstall %s?").printf (job.title));
 
             var body = _ ("It will be permanently deleted.");
 
@@ -26,7 +26,7 @@ namespace ProtonPlus.Widgets.Tools {
             set_body (body);
 
             add_response ("cancel", _ ("Cancel"));
-            add_response ("delete", _ ("Delete"));
+            add_response ("delete", _ ("Uninstall"));
 
             set_response_appearance ("cancel", Adw.ResponseAppearance.DEFAULT);
             set_response_appearance ("delete", Adw.ResponseAppearance.DESTRUCTIVE);
@@ -69,7 +69,7 @@ namespace ProtonPlus.Widgets.Tools {
                 var code = job.remove_with_lutris_review.end (res);
                 if (code != ReturnCode.RUNNER_REMOVED) {
                     var dialog = new Main.ErrorDialog (
-                        _ ("Failed to Delete %s").printf (job.title),
+                        _ ("Failed to uninstall %s").printf (job.title),
                         _ ("ProtonPlus encountered an issue while trying to remove this compatibility tool from your system."),
                         job.error_message ?? get_return_code_message (code)
                     );

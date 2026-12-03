@@ -1,6 +1,7 @@
 namespace ProtonPlus.Services {
     internal class LutrisPaths : Object {
         public string database;
+        public bool database_overridden;
         public string wine;
         public string runtime;
         public string config;
@@ -21,9 +22,10 @@ namespace ProtonPlus.Services {
             } catch (FileError.NOENT error) {
                 // A fresh Lutris installation uses the default paths.
             }
-            var default_database = Path.build_filename (data, "pga.db");
             // Python's ConfigParser does not consult DEFAULT for a missing section.
-            database = setting_path (settings, "pga_path", default_database);
+            var database_override = setting_path (settings, "pga_path", "");
+            database_overridden = database_override != "";
+            database = database_overridden ? database_override : Path.build_filename (data, "pga.db");
             wine = Path.build_filename (setting_path (settings, "runner_dir", Path.build_filename (data, "runners")), "wine");
             runtime = setting_path (settings, "runtime_dir", Path.build_filename (data, "runtime"));
         }
@@ -377,7 +379,8 @@ namespace ProtonPlus.Services {
         internal Gee.List<LutrisGameRecord> read_library (int64 id = 0, bool for_dependencies = false) throws Error {
             var paths = resolve_paths ();
             var db_path = Posix.realpath (paths.database);
-            if (db_path == null && Posix.errno == Posix.ENOENT && !for_dependencies)
+            if (db_path == null && Posix.errno == Posix.ENOENT &&
+                (!for_dependencies || is_default_database_absent (paths)))
                 return new Gee.ArrayList<LutrisGameRecord> ();
             if (db_path == null || !FileUtils.test (db_path, FileTest.IS_REGULAR))
                 throw library_error ();
@@ -433,6 +436,16 @@ namespace ProtonPlus.Services {
             if (state != Sqlite.DONE)
                 throw library_error ();
             return records;
+        }
+
+        private bool is_default_database_absent (LutrisPaths paths) {
+            Posix.Stat info = {};
+            if (paths.database_overridden || Posix.lstat (paths.database, out info) == 0 || Posix.errno != Posix.ENOENT)
+                return false;
+            // A fresh native installation can lack the profile directory as well.
+            return FileUtils.test (data, FileTest.IS_DIR) || (!flatpak &&
+                Posix.lstat (data, out info) != 0 && Posix.errno == Posix.ENOENT &&
+                FileUtils.test (data_home, FileTest.IS_DIR));
         }
 
         private void load_config (LutrisGameRecord record, string root, LutrisGameConfig? defaults) {

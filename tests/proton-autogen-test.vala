@@ -204,6 +204,18 @@ printf '%s\n' "${0##*/}" "$@" > "$PROTONPLUS_AUTOGEN_TEST_ARGV"
 
     private async void exercise_launcher () throws Error {
         var fixture = new Fixture ();
+        var native = new Launchers.Steam (Launcher.InstallationTypes.SYSTEM);
+        native.directory = "";
+        assert (!new Launchers.ProtonAutogen (native, fixture.root, false).installed);
+        var command_only = new Launchers.ProtonAutogen (native, fixture.root, true);
+        assert (command_only.installed);
+        var launchers = new Gee.LinkedList<Launcher> ();
+        launchers.add (command_only);
+        var definitions = new ProviderRegistry ();
+        assert (yield Launcher.initialize_launchers (launchers, definitions));
+        var target = command_only.get_primary_managed_tool_directory (command_only.groups[0]);
+        assert (!FileUtils.test (target, FileTest.EXISTS));
+
         var old = fixture.add_tool ("GE-Proton Latest");
         fixture.add_tool ("Luxtorpeda");
         fixture.add_tool ("Proton-Autogen Latest");
@@ -213,8 +225,6 @@ printf '%s\n' "${0##*/}" "$@" > "$PROTONPLUS_AUTOGEN_TEST_ARGV"
         var saved_path = Path.build_filename (alias, "compatibilitytools.d", Path.get_basename (old));
         var profile_file = fixture.write ("game.json", "{\"id\":\"game\",\"path\":\"/game.exe\",\"proton\":\"%s\"}".printf (saved_path));
 
-        var native = new Launchers.Steam (Launcher.InstallationTypes.SYSTEM);
-        native.directory = "";
         var fallback = new Launchers.ProtonAutogen (native, fixture.root, false);
         var fallback_group = new Group ("Proton", "", "/compatibilitytools.d", fallback, "proton");
         assert (fallback.get_primary_managed_tool_directory (fallback_group) ==
@@ -228,9 +238,8 @@ printf '%s\n' "${0##*/}" "$@" > "$PROTONPLUS_AUTOGEN_TEST_ARGV"
         assert (launcher.instance_id == "proton-autogen-system");
         assert (launcher.tool_target_id == native.tool_target_id);
         assert (launcher.get_steam_restart_target ().id == native.get_steam_restart_target ().id);
-        var launchers = new Gee.LinkedList<Launcher> ();
+        launchers.clear ();
         launchers.add (launcher);
-        var definitions = new ProviderRegistry ();
         assert (yield Launcher.initialize_launchers (launchers, definitions));
         assert (launcher.groups.length == 1 && launcher.groups[0].tools.size == 7);
         assert (launcher.get_primary_managed_tool_directory (launcher.groups[0]) ==

@@ -676,6 +676,264 @@ void check_custom_wrapper_draft () {
     window.destroy ();
 }
 
+private delegate bool ProfileTestCondition ();
+
+void wait_for_profile_ui (string phase, ProfileTestCondition completed) {
+    var deadline = get_monotonic_time () + 5000000;
+    while (!completed () && get_monotonic_time () < deadline) {
+        while (MainContext.default ().iteration (false)) {
+        }
+        Thread.usleep (10000);
+    }
+    if (!completed ())
+        GLib.error ("Timed out while waiting for %s", phase);
+}
+
+private class MissingLsfgVkSetupFixture : Object, ProtonPlus.Services.LsfgVkProbeBackend {
+    public async string? inspect (string[] argv, Cancellable cancellable) {
+        return "native\nmissing\nmissing\n";
+    }
+}
+
+void check_lsfg_vk_batch () {
+    var steam = new ProtonPlus.Models.Launchers.Steam (ProtonPlus.Models.Launcher.InstallationTypes.SYSTEM);
+    var first = new ProtonPlus.Models.Games.Steam.non_steam (100, "First",
+        "FOO='raw value' LSFGVK_PROFILE=old DISABLE_LSFGVK=0 %command% --first", "Default", steam);
+    var second = new ProtonPlus.Models.Games.Steam.non_steam (200, "Second",
+        "LSFGVK_PROFILE='other value' %command% --second", "Default", steam);
+    var model = new ListStore (typeof (ProtonPlus.Models.CompatibilityTool));
+    model.append (new ProtonPlus.Models.CompatibilityTool ("Default", "Default", "",
+        ProtonPlus.Models.CompatibilityToolRuntimeKind.PROTON));
+    var expression = new Gtk.PropertyExpression (typeof (ProtonPlus.Models.CompatibilityTool), null, "display-title");
+    var probe = new ProtonPlus.Services.LsfgVkSetupProbe (new MissingLsfgVkSetupFixture ());
+    var view = new ProtonPlus.Widgets.Games.MassEditView (new Gtk.MenuButton (), probe);
+    view.load ({
+        new ProtonPlus.Widgets.Games.GameListItem (first),
+        new ProtonPlus.Widgets.Games.GameListItem (second)
+    }, model, expression, false, true);
+    var window = new Adw.Window () { content = view };
+    window.present ();
+    var editor = find_widget (view, widget => widget is ProtonPlus.Widgets.Games.LaunchOptionsEditor.Box)
+        as ProtonPlus.Widgets.Games.LaunchOptionsEditor.Box;
+    var lsfg = find_widget (editor, widget => widget is Adw.ExpanderRow
+        && ((Adw.ExpanderRow) widget).title == "lsfg-vk frame generation") as Adw.ExpanderRow;
+    var reset = find_widget (view, widget => widget is Gtk.Button && widget.tooltip_text == "Reset Changes") as Gtk.Button;
+    var clear = find_widget (view, widget => widget is Gtk.Button && widget.tooltip_text == "Clear Launch Options") as Gtk.Button;
+    var apply = find_widget (view, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Apply Changes") as Gtk.Button;
+    var automatic = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Automatic")
+        as Adw.ActionRow;
+    var force = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Enabled")
+        as Adw.ActionRow;
+    var entry = find_widget (lsfg, widget => widget is Adw.EntryRow && ((Adw.EntryRow) widget).title == "Profile name")
+        as Adw.EntryRow;
+    assert (lsfg.visible && lsfg.subtitle.contains ("Mixed") && !apply.sensitive);
+    assert (editor.prepare_write_for_source (first.launch_options).launch_line == first.launch_options);
+
+    var missing = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.MISSING);
+    var setup_row = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Setup")
+        as Adw.ActionRow;
+    wait_for_profile_ui ("the fixture setup result", () =>
+        setup_row.subtitle == "Vulkan layer missing · lsfg-vk.dll missing");
+    editor.set_lsfg_vk_setup (missing, true);
+    var guide = find_widget (setup_row, widget => widget is Gtk.LinkButton) as Gtk.LinkButton;
+    assert (setup_row.subtitle == "Vulkan layer missing · lsfg-vk.dll unverified");
+    assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.FLATPAK_GUIDE);
+    assert (!force.activatable_widget.sensitive);
+
+    var legacy = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.LEGACY_LAYER);
+    editor.set_lsfg_vk_setup (legacy, true);
+    assert (setup_row.subtitle == "lsfg-vk 1.x detected. Upgrade to lsfg-vk 2.x to use ProtonPlus profile controls.");
+    assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.UPGRADE_GUIDE);
+    assert (!force.activatable_widget.sensitive);
+    assert (!apply.sensitive && editor.prepare_write_for_source (first.launch_options).launch_line == first.launch_options);
+
+    ((Gtk.CheckButton) automatic.activatable_widget).active = true;
+    var first_write = editor.prepare_write_for_source (first.launch_options);
+    var second_write = editor.prepare_write_for_source (second.launch_options);
+    assert (first_write.launch_line == "FOO='raw value' %command% --first");
+    assert (second_write.launch_line == "--second");
+    assert (apply.sensitive && editor.writing_allowed);
+    assert (find_widget (view, widget => widget is Gtk.Label
+        && ((Gtk.Label) widget).get_text ().contains (first_write.launch_line)
+        && ((Gtk.Label) widget).get_text ().contains (second_write.launch_line)) != null);
+
+    reset.clicked ();
+    assert (!apply.sensitive && lsfg.subtitle.contains ("Mixed"));
+    editor.set_lsfg_vk_setup (new ProtonPlus.Services.LsfgVkSetup (), true);
+    assert (force.activatable_widget.sensitive);
+    assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.FLATPAK_GUIDE);
+    ((Gtk.CheckButton) force.activatable_widget).active = true;
+    assert (!apply.sensitive && !editor.writing_allowed);
+    var name = "  Café's \"TV\"  ";
+    entry.text = name;
+    assert (apply.sensitive);
+    var parser = new LaunchCommandParser ();
+    foreach (var game in new ProtonPlus.Models.Games.Steam[] { first, second }) {
+        var output = editor.prepare_write_for_source (game.launch_options);
+        var state = LsfgVkOptions.from_command (parser.parse (output.launch_line));
+        assert (output.requires_persistence && state.profile == name && state.disable == null);
+    }
+    clear.clicked ();
+    assert (editor.prepare_write_for_source (first.launch_options).launch_line == "");
+    assert (editor.prepare_write_for_source (second.launch_options).launch_line == "");
+    reset.clicked ();
+    assert (!apply.sensitive && lsfg.subtitle.contains ("Mixed"));
+
+    var only_disabled = "DISABLE_LSFGVK=0 %command% --keep";
+    editor.set_text (only_disabled);
+    editor.set_lsfg_vk_setup (missing, true);
+    assert (lsfg.visible && lsfg.subtitle.contains ("Disabled"));
+    var remove = find_widget (lsfg, widget => widget is Gtk.Button &&
+        widget.tooltip_text == "Remove lsfg-vk frame generation") as Gtk.Button;
+    assert (remove.activate_action ("launch-options.remove", "s", LsfgVkOptions.PROFILE_ID));
+    assert (!lsfg.visible);
+    assert (editor.prepare_write ().launch_line == "--keep");
+
+    var add = find_widget (view, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Add launch option")
+        as Gtk.Button;
+    add.clicked ();
+    var choice = find_widget (window.visible_dialog, widget => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "lsfg-vk frame generation");
+    assert (choice != null);
+    var section = choice.get_ancestor (typeof (Adw.PreferencesGroup)) as Adw.PreferencesGroup;
+    assert (section != null);
+    // libadwaita versions differ in whether the title getter returns markup.
+    assert (find_widget (section, widget => widget is Gtk.Label &&
+        ((Gtk.Label) widget).get_text () == "Performance & monitoring") != null);
+    assert (choice.activate ());
+    assert (lsfg.visible && lsfg.expanded);
+    editor.set_text ("LSFGVK_PROFILE=test LSFGVK_DLL_PATH=/fixture/lsfg-vk.dll %command%");
+    var detected = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.DETECTED,
+        ProtonPlus.Services.LsfgVkAvailability.DETECTED);
+    editor.set_lsfg_vk_setup (detected, false);
+    assert (lsfg.subtitle == "Enabled · Profile “test”" && entry.visible);
+    assert (setup_row.subtitle == "Vulkan layer detected · DLL path depends on environment settings");
+    assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.NATIVE_GUIDE);
+    editor.set_text ("LSFGVK_PROFILE=test %command%");
+    assert (setup_row.subtitle == "Vulkan layer detected · lsfg-vk.dll detected");
+    lsfg.expanded = true;
+    var create = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Create profile") as Gtk.Button;
+    assert (create != null);
+    wait_for_profile_ui ("the Create profile button", () => create.get_mapped () && window.visible_dialog == null);
+    create.clicked ();
+    var dialog = window.visible_dialog as Adw.AlertDialog;
+    assert (dialog != null && dialog.heading == "Create lsfg-vk profile");
+    var name_field = find_widget (dialog, widget => widget is Adw.EntryRow &&
+        ((Adw.EntryRow) widget).title == "Profile name") as Adw.EntryRow;
+    name_field.text = "Fixture profile";
+    var flow_scale = find_widget (dialog, widget => widget is Adw.SpinRow &&
+        ((Adw.SpinRow) widget).title == "Flow scale (%)") as Adw.SpinRow;
+    var performance = find_widget (dialog, widget => widget is Adw.SwitchRow &&
+        ((Adw.SwitchRow) widget).title == "Performance mode") as Adw.SwitchRow;
+    var half_precision = find_widget (dialog, widget => widget is Adw.SwitchRow &&
+        ((Adw.SwitchRow) widget).title == "Allow half precision") as Adw.SwitchRow;
+    assert (flow_scale.subtitle != "" && performance.subtitle != "" && half_precision.subtitle != "");
+    flow_scale.value = 85;
+    performance.active = true;
+    half_precision.active = false;
+    var save = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Create") as Gtk.Button;
+    assert (save != null && save.sensitive);
+    save.clicked ();
+    wait_for_profile_ui ("the new profile to be assigned", () => editor.prepare_write ().writing_allowed &&
+        editor.prepare_write ().launch_line.contains ("LSFGVK_CONFIG="));
+    var assigned = editor.prepare_write ().launch_line;
+    var selected = LsfgVkOptions.from_command (parser.parse (assigned));
+    var store = new ProtonPlus.Services.LsfgVkProfileStore ();
+    assert (selected.profile == "Fixture profile" && store.owns_path (selected.config_path));
+    try {
+        var profiles = store.list_profiles ();
+        assert (profiles.size == 1 && profiles[0].flow_scale_percent == 85 && profiles[0].performance_mode &&
+            !profiles[0].allow_half_precision);
+    } catch (Error error) {
+        GLib.error ("%s", error.message);
+    }
+    var picker = find_widget (lsfg, widget => widget is Gtk.DropDown) as Gtk.DropDown;
+    assert (picker != null);
+    var saved_index = picker.selected;
+    assert (saved_index == 1);
+    picker.selected = 0;
+    var manual = LsfgVkOptions.from_command (parser.parse (editor.prepare_write ().launch_line));
+    assert (manual.profile == selected.profile && manual.config_path == null);
+    picker.selected = saved_index;
+    wait_for_profile_ui ("the saved profile to be selected", () => editor.prepare_write ().writing_allowed);
+    assert (picker.selected == saved_index && editor.prepare_write ().launch_line == assigned);
+    editor.set_text (assigned);
+    lsfg.expanded = true;
+    var edit = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Edit profile") as Gtk.Button;
+    assert (edit != null);
+    wait_for_profile_ui ("the Edit profile button", () => edit.get_mapped () && window.visible_dialog == null);
+    edit.clicked ();
+    dialog = window.visible_dialog as Adw.AlertDialog;
+    assert (dialog != null && dialog.heading == "Edit lsfg-vk profile");
+    assert (dialog.body == "Changes apply to every game using this profile.");
+    name_field = find_widget (dialog, widget => widget is Adw.EntryRow &&
+        ((Adw.EntryRow) widget).title == "Profile name") as Adw.EntryRow;
+    assert (!name_field.editable && name_field.text == selected.profile);
+    flow_scale = find_widget (dialog, widget => widget is Adw.SpinRow &&
+        ((Adw.SpinRow) widget).title == "Flow scale (%)") as Adw.SpinRow;
+    assert (flow_scale.value == 85);
+    flow_scale.value = 75;
+    save = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Save") as Gtk.Button;
+    assert (save != null && save.sensitive);
+    save.clicked ();
+    wait_for_profile_ui ("the edited profile to be saved", () => {
+        try {
+            var profiles = store.list_profiles ();
+            return profiles.size == 1 && profiles[0].path == selected.config_path && profiles[0].flow_scale_percent == 75;
+        } catch (Error error) {
+            return false;
+        }
+    });
+    assert (editor.prepare_write ().launch_line == assigned && !editor.prepare_write ().requires_persistence);
+    var remove_profile = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Delete profile") as Gtk.Button;
+    assert (remove_profile != null);
+    wait_for_profile_ui ("the Delete profile button", () => remove_profile.get_mapped () && remove_profile.sensitive && window.visible_dialog == null);
+    remove_profile.clicked ();
+    dialog = window.visible_dialog as Adw.AlertDialog;
+    assert (dialog != null && dialog.heading == "Delete lsfg-vk profile?");
+    assert (dialog.body.contains ("Fixture profile") && dialog.default_response == "cancel");
+    var cancel = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Cancel") as Gtk.Button;
+    cancel.clicked ();
+    wait_for_profile_ui ("the deletion prompt to close", () => window.visible_dialog == null);
+    assert (FileUtils.test (selected.config_path, FileTest.IS_REGULAR));
+
+    remove_profile.clicked ();
+    dialog = window.visible_dialog as Adw.AlertDialog;
+    var confirm_delete = find_widget (dialog, widget => widget is Gtk.Button &&
+        ((Gtk.Button) widget).label == "Delete") as Gtk.Button;
+    confirm_delete.clicked ();
+    wait_for_profile_ui ("the saved profile to be deleted", () => !FileUtils.test (selected.config_path, FileTest.EXISTS) && !remove_profile.get_mapped ());
+    assert (editor.prepare_write ().launch_line == assigned && !editor.prepare_write ().requires_persistence);
+    assert (picker.selected == 1 && picker.model.get_n_items () == 2);
+    picker.selected = 0;
+    assert (picker.selected == 0 && picker.model.get_n_items () == 1);
+    ((Gtk.CheckButton) automatic.activatable_widget).active = true;
+    assert (editor.prepare_write ().launch_line == "");
+
+    ((Gtk.CheckButton) force.activatable_widget).active = true;
+    wait_for_profile_ui ("the second Create profile button", () => create.get_mapped () && create.sensitive && window.visible_dialog == null);
+    create.clicked ();
+    dialog = window.visible_dialog as Adw.AlertDialog;
+    name_field = find_widget (dialog, widget => widget is Adw.EntryRow &&
+        ((Adw.EntryRow) widget).title == "Profile name") as Adw.EntryRow;
+    name_field.text = "Created in background";
+    dialog.response ("create");
+    entry.text = "Newer manual choice";
+    wait_for_profile_ui ("the background profile to be saved", () => picker.model.get_n_items () == 2 && create.sensitive);
+    var newer = LsfgVkOptions.from_command (parser.parse (editor.prepare_write ().launch_line));
+    assert (picker.selected == 0 && newer.profile == "Newer manual choice" && newer.config_path == null);
+    try {
+        var profiles = store.list_profiles ();
+        assert (profiles.size == 1 && profiles[0].name == "Created in background");
+        store.delete_profile (profiles[0]);
+    } catch (Error error) {
+        GLib.error ("%s", error.message);
+    }
+    assert (DirUtils.remove (store.directory) == 0);
+    assert (DirUtils.remove (Path.get_dirname (store.directory)) == 0);
+    window.destroy ();
+}
+
 void check_command_preview_height () {
     var display = Gdk.Display.get_default ();
     var css = ProtonPlus.Utils.ThemeManager.load_stylesheet ("style");
@@ -702,15 +960,30 @@ void check_command_preview_height () {
 }
 
 int main (string[] args) {
+    string data_home;
+    try { data_home = DirUtils.make_tmp ("protonplus-option-widgets-XXXXXX"); }
+    catch (Error error) { GLib.error ("%s", error.message); }
+    Environment.set_variable ("XDG_DATA_HOME", data_home, true);
+    var status = run_widget_tests (args);
+    assert (DirUtils.remove (data_home) == 0);
+    return status;
+}
+
+int run_widget_tests (string[] args) {
     Environment.set_variable ("GSETTINGS_BACKEND", "memory", true);
     if (!Gtk.init_check ())
         return 77;
     Adw.init ();
+    if ("--lsfg-vk" in args) {
+        check_lsfg_vk_batch ();
+        return 0;
+    }
     check_tool_group_lifetime ();
     check_game_column_alignment ();
     check_release_install_button ();
     check_catalog_driven_controls ();
     check_launch_options_draft ();
+    check_lsfg_vk_batch ();
     check_launch_option_blocker_layout ();
     check_runtime_control_values ();
     check_inline_combo ();

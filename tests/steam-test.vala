@@ -875,9 +875,8 @@ namespace AppTests.SteamTest {
     private void test_library_failure_is_launcher_scoped () {
         var root = temporary_directory ();
         var steam = new FixtureSteam (root, false);
-        var lutris = new ProtonPlus.Models.Launchers.Lutris (Launcher.InstallationTypes.SYSTEM);
-        lutris.directory = root;
-        lutris.installed = true;
+        var lutris = new ProtonPlus.Models.Launchers.Lutris (Launcher.InstallationTypes.SYSTEM,
+            new LutrisConfigurationService (false, root, root, root), true);
 
         var launchers = new Gee.LinkedList<Launcher> ();
         launchers.add (steam);
@@ -907,9 +906,8 @@ namespace AppTests.SteamTest {
         ));
 
         var steam = new FixtureSteam (root, true);
-        var lutris = new ProtonPlus.Models.Launchers.Lutris (Launcher.InstallationTypes.SYSTEM);
-        lutris.directory = root;
-        lutris.installed = true;
+        var lutris = new ProtonPlus.Models.Launchers.Lutris (Launcher.InstallationTypes.SYSTEM,
+            new LutrisConfigurationService (false, root, root, root), true);
 
         var launchers = new Gee.LinkedList<Launcher> ();
         launchers.add (steam);

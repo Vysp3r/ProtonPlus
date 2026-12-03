@@ -95,9 +95,10 @@ model constructs all supported system, Flatpak, and Snap candidates, retains
 detected installations, and then initializes each launcher:
 
 1. Select launcher-supported categories (`PROTON`, `WINE`, `DXVK`, `VKD3D`).
-2. Resolve and attempt to create each category's target directory. A target
-   filesystem failure is logged but does not prevent other launcher state from
-   loading; installation workflows enforce writability when a mutation begins.
+2. Resolve each category's target directory. Lutris and Proton-Autogen defer
+   directory creation until installation. Other launchers attempt to create
+   their directories during startup. A filesystem failure is logged, and
+   installation workflows check writability when a mutation begins.
 3. Create a `Group` with an `InstalledToolInventory`.
 4. Filter the `ProviderRegistry` definitions through launcher capabilities and
    ask `ProviderCatalog` to create `ProviderTool` instances.
@@ -407,7 +408,8 @@ view. Browse groups available tools by category, while Installed shows build
 rows in categories with installations. The shared toolbar updates eligible
 builds across the selected launcher. `tools-group-box.vala` displays each
 category section and attaches `tools-releases-box.vala` to the expanded tool
-row. The tool row carries the release toolbar's actions menu.
+row. The tool row links to the repository, and the release toolbar contains
+the refresh action alongside the available build and channel selectors.
 Expansion and request generations each have one owner. Successful loads and
 refreshes share completion logic for inventory refresh and row cleanup.
 `ToolVariantPreferences` owns saved variants and legacy-key fallback.

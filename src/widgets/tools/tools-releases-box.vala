@@ -7,9 +7,7 @@ namespace ProtonPlus.Widgets.Tools {
 
         Gtk.Box tool_box { get; set; }
         public Gtk.Button refresh_button { get; private set; }
-        public Gtk.Button repository_button { get; private set; }
-        public Gtk.MenuButton actions_button { get; private set; }
-        Gtk.Popover actions_popover;
+        Adw.ButtonContent refresh_button_content;
         Gtk.ListBox list_box { get; set; }
         Gtk.Stack content_stack { get; set; }
         Adw.StatusPage status_page { get; set; }
@@ -29,7 +27,6 @@ namespace ProtonPlus.Widgets.Tools {
         Models.Variant? selected_variant = null;
         private Gee.LinkedList<Models.Variant> displayed_variants = new Gee.LinkedList<Models.Variant> ();
         Gtk.DropDown variant_dropdown { get; set; }
-        Gtk.Label variant_label;
         public Gtk.Box variant_box { get; private set; }
         bool provider_has_compatible_variants = true;
         bool updating_variant_dropdown = false;
@@ -69,7 +66,7 @@ namespace ProtonPlus.Widgets.Tools {
 
             variant_preferences = new Models.ToolVariantPreferences (Globals.SETTINGS);
 
-            var refresh_button_content = new Adw.ButtonContent () {
+            refresh_button_content = new Adw.ButtonContent () {
                 icon_name = "view-refresh-symbolic",
                 label = _("Check for new releases")
             };
@@ -83,40 +80,13 @@ namespace ProtonPlus.Widgets.Tools {
             );
             refresh_button.clicked.connect (on_refresh_clicked);
 
-            var repository_button_content = new Adw.ButtonContent () {
-                icon_name = "web-browser-symbolic",
-                label = _("Open Repository")
-            };
-            repository_button = new Gtk.Button () {
-                valign = Gtk.Align.CENTER,
-                hexpand = true,
-                child = repository_button_content,
-                visible = false
-            };
-            repository_button.update_property (
-                Gtk.AccessibleProperty.LABEL, _("Open Repository"), -1
-            );
-            repository_button.set_tooltip_text (_("Open Repository"));
-            repository_button.clicked.connect (() => {
-                actions_popover.popdown ();
-                if (current_tool != null && current_tool.repository_url != "")
-                    Utils.System.open_uri (current_tool.repository_url);
-            });
-
             variant_dropdown = BuildDropdown.create ();
             variant_dropdown.visible = false;
             variant_dropdown.tooltip_text = _("Choose which architecture or build variant to show.");
             variant_dropdown.hexpand = true;
             variant_dropdown.notify["selected"].connect (on_variant_selected);
 
-            variant_label = new Gtk.Label (_("Build")) {
-                halign = Gtk.Align.START,
-                valign = Gtk.Align.CENTER,
-                css_classes = { "dim-label" }
-            };
-
-            variant_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8) { hexpand = true };
-            variant_box.append (variant_label);
+            variant_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0) { hexpand = true };
             variant_box.append (variant_dropdown);
 
             stable_button = new Gtk.ToggleButton.with_label (_("Stable"));
@@ -154,6 +124,7 @@ namespace ProtonPlus.Widgets.Tools {
             release_toolbar.add_css_class ("tools-release-toolbar");
             release_toolbar.append (variant_box);
             release_toolbar.append (channel_selector);
+            release_toolbar.append (refresh_button);
 
             list_box = new Gtk.ListBox () {
                 selection_mode = Gtk.SelectionMode.NONE
@@ -245,29 +216,6 @@ namespace ProtonPlus.Widgets.Tools {
             content_stack.add_named (status_page, "empty");
             content_stack.add_named (error_page, "error");
 
-            var actions_popover_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) {
-                width_request = 240,
-                margin_top = 6,
-                margin_bottom = 6,
-                margin_start = 6,
-                margin_end = 6
-            };
-            actions_popover_box.append (repository_button);
-            actions_popover_box.append (refresh_button);
-
-            actions_popover = new Gtk.Popover () {
-                child = actions_popover_box
-            };
-
-            actions_button = new Gtk.MenuButton () {
-                icon_name = "view-more-symbolic",
-                valign = Gtk.Align.CENTER,
-                visible = false,
-                tooltip_text = _("Tool Actions"),
-                popover = actions_popover
-            };
-            Window.register_popover_for_controller (actions_popover, actions_button);
-
             tool_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             tool_box.append (release_toolbar);
             tool_box.append (error_banner);
@@ -277,17 +225,14 @@ namespace ProtonPlus.Widgets.Tools {
 
         void update_toolbar () {
             var show_browser_actions = current_tool != null && filter != Filter.INSTALLED;
-            variant_box.set_visible (show_browser_actions && variant_dropdown.get_visible ());
-            actions_button.set_visible (show_browser_actions);
+            var has_build_picker = show_browser_actions && variant_dropdown.get_visible ();
+            variant_box.visible = has_build_picker;
+            refresh_button_content.label = has_build_picker ? "" : _("Check for new releases");
+            refresh_button.hexpand = !has_build_picker;
             var provider = current_tool as Models.Tools.ProviderTool;
             channel_selector.visible = show_browser_actions && provider != null &&
                 provider.definition.supports_previews;
-            release_toolbar.visible = variant_box.visible || channel_selector.visible;
-            if (current_tool != null)
-                actions_button.update_property (
-                    Gtk.AccessibleProperty.LABEL,
-                    "%s — %s".printf (_("Tool Actions"), current_tool.title), -1
-                );
+            release_toolbar.visible = show_browser_actions;
             update_release_row_up_targets ();
         }
 
@@ -308,11 +253,9 @@ namespace ProtonPlus.Widgets.Tools {
 
         void configure_release_row_up_targets (ReleaseRow row) {
             Gtk.Widget? row_target = channel_selector.visible ? (Gtk.Widget) active_channel_button () :
-                variant_dropdown.get_visible () ? variant_dropdown : null;
-            Gtk.Widget? action_target = actions_button.get_visible ()
-                ? actions_button : null;
+                variant_box.visible ? (Gtk.Widget) variant_dropdown : refresh_button;
             row.set_controller_up_targets (
-                controller_up_target, row_target, action_target
+                controller_up_target, row_target, refresh_button
             );
         }
 
@@ -335,13 +278,11 @@ namespace ProtonPlus.Widgets.Tools {
             error_active = false;
             background_request_started_empty = false;
             error_banner.set_revealed (false);
-            actions_popover.popdown ();
             reset_load_more_button ();
 
             disconnect_job_state_handlers ();
             list_box.remove_all ();
 
-            update_repository_button (tool);
             update_refresh_tooltip ();
             update_variant_row (tool);
             if (changed_tool || filter == Filter.INSTALLED) {
@@ -395,7 +336,6 @@ namespace ProtonPlus.Widgets.Tools {
         public void clear_selected_tool () {
             request_guard.clear ();
             current_tool = null;
-            actions_button.popdown ();
             update_toolbar ();
             update_refresh_tooltip ();
             disconnect_job_state_handlers ();
@@ -545,7 +485,8 @@ namespace ProtonPlus.Widgets.Tools {
                 return ((!) variant_control).grab_focus ();
 
             var channel = focusable_inline_control (active_channel_button ());
-            return channel != null ? channel.grab_focus () : focus_first_release_target ();
+            var target = channel ?? focusable_inline_control (refresh_button);
+            return target != null ? target.grab_focus () : focus_first_release_target ();
         }
 
         Gtk.ToggleButton active_channel_button () {
@@ -598,7 +539,7 @@ namespace ProtonPlus.Widgets.Tools {
                 if (direction == Utils.ControllerNavigationDirection.DOWN)
                     return focus_first_release_target ();
                 if (direction == Utils.ControllerNavigationDirection.RIGHT)
-                    return focusable_inline_control (stable_button)?.grab_focus () == true;
+                    return (focusable_inline_control (stable_button) ?? focusable_inline_control (refresh_button))?.grab_focus () == true;
                 return false;
             }
 
@@ -612,14 +553,25 @@ namespace ProtonPlus.Widgets.Tools {
                     var target = on_preview ? (Gtk.Widget) stable_button : variant_dropdown;
                     return focusable_inline_control (target)?.grab_focus () == true;
                 }
-                if (direction == Utils.ControllerNavigationDirection.RIGHT && !on_preview)
-                    return preview_button.grab_focus ();
+                if (direction == Utils.ControllerNavigationDirection.RIGHT)
+                    return focusable_inline_control (on_preview ? refresh_button : preview_button)?.grab_focus () == true;
+                return false;
+            }
+
+            if (focused == refresh_button || focused.is_ancestor (refresh_button)) {
+                if (direction == Utils.ControllerNavigationDirection.UP)
+                    return focus_controller_up_target ();
+                if (direction == Utils.ControllerNavigationDirection.DOWN)
+                    return focus_first_release_target ();
+                if (direction == Utils.ControllerNavigationDirection.LEFT)
+                    return (focusable_inline_control (preview_button) ?? focusable_inline_control (variant_dropdown))?.grab_focus () == true;
                 return false;
             }
 
             if (focused == error_banner || ((!) focused).is_ancestor (error_banner)) {
                 if (direction == Utils.ControllerNavigationDirection.UP) {
-                    var target = focusable_inline_control (active_channel_button ()) ?? focusable_inline_control (variant_dropdown);
+                    var target = focusable_inline_control (active_channel_button ()) ??
+                        focusable_inline_control (variant_dropdown) ?? focusable_inline_control (refresh_button);
                     return target != null
                         ? ((!) target).grab_focus ()
                         : focus_controller_up_target ();
@@ -641,7 +593,8 @@ namespace ProtonPlus.Widgets.Tools {
             if (focused == error_retry_button || ((!) focused).is_ancestor (error_retry_button) ||
                 focused == empty_action_button || ((!) focused).is_ancestor (empty_action_button)) {
                 if (direction == Utils.ControllerNavigationDirection.UP) {
-                    var target = focusable_inline_control (active_channel_button ()) ?? focusable_inline_control (variant_dropdown);
+                    var target = focusable_inline_control (active_channel_button ()) ??
+                        focusable_inline_control (variant_dropdown) ?? focusable_inline_control (refresh_button);
                     return target != null
                         ? ((!) target).grab_focus ()
                         : focus_controller_up_target ();
@@ -705,7 +658,6 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         private void on_refresh_clicked () {
-            actions_popover.popdown ();
             if (current_tool == null)
                 return;
             set_selected_tool_forced.begin (current_tool);
@@ -793,7 +745,6 @@ namespace ProtonPlus.Widgets.Tools {
             selected_variant = null;
             displayed_variants.clear ();
             provider_has_compatible_variants = true;
-            variant_label.set_visible (false);
             variant_dropdown.set_visible (false);
             update_toolbar ();
 
@@ -832,23 +783,8 @@ namespace ProtonPlus.Widgets.Tools {
             variant_dropdown.model = model;
             variant_dropdown.selected = (uint) selected_index;
             updating_variant_dropdown = false;
-            variant_label.set_visible (true);
             variant_dropdown.set_visible (true);
             update_toolbar ();
-        }
-
-        private void update_repository_button (Models.Tool tool) {
-            if (tool.repository_url != "")
-                repository_button.update_property (
-                    Gtk.AccessibleProperty.DESCRIPTION,
-                    tool.repository_url,
-                    -1
-                );
-            else
-                repository_button.reset_property (
-                    Gtk.AccessibleProperty.DESCRIPTION
-                );
-            repository_button.set_visible (tool.repository_url != "");
         }
 
         private void on_variant_selected () {
@@ -867,7 +803,6 @@ namespace ProtonPlus.Widgets.Tools {
             selected_variant = variant;
             variant_preferences.save (current_tool, variant.name);
             apply_selected_variant_to_rows ();
-            actions_popover.popdown ();
         }
 
         private Models.Variant? resolve_release_variant (Models.Release release, Services.InstallJob.Mode mode) {
@@ -1179,7 +1114,6 @@ namespace ProtonPlus.Widgets.Tools {
 
         public override void dispose () {
             request_guard.clear ();
-            actions_button.popdown ();
             disconnect_job_state_handlers ();
             base.dispose ();
         }
