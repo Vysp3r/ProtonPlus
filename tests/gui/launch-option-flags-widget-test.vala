@@ -739,6 +739,14 @@ void check_lsfg_vk_batch () {
     assert (setup_row.subtitle == "Vulkan layer missing · lsfg-vk.dll unverified");
     assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.FLATPAK_GUIDE);
     assert (!force.activatable_widget.sensitive);
+
+    var legacy = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.LEGACY_LAYER);
+    editor.set_lsfg_vk_setup (legacy, true);
+    assert (setup_row.subtitle == "lsfg-vk 1.x detected. Upgrade to lsfg-vk 2.x to use ProtonPlus profile controls.");
+    assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.UPGRADE_GUIDE);
+    assert (!force.activatable_widget.sensitive);
+    assert (!apply.sensitive && editor.prepare_write_for_source (first.launch_options).launch_line == first.launch_options);
+
     ((Gtk.CheckButton) automatic.activatable_widget).active = true;
     var first_write = editor.prepare_write_for_source (first.launch_options);
     var second_write = editor.prepare_write_for_source (second.launch_options);
@@ -753,6 +761,7 @@ void check_lsfg_vk_batch () {
     assert (!apply.sensitive && lsfg.subtitle.contains ("Mixed"));
     editor.set_lsfg_vk_setup (new ProtonPlus.Services.LsfgVkSetup (), true);
     assert (force.activatable_widget.sensitive);
+    assert (guide.uri == ProtonPlus.Services.LsfgVkSetup.FLATPAK_GUIDE);
     ((Gtk.CheckButton) force.activatable_widget).active = true;
     assert (!apply.sensitive && !editor.writing_allowed);
     var name = "  Café's \"TV\"  ";

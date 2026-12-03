@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 10:49-0500\n"
+"POT-Creation-Date: 2026-12-03 11:33-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1377,7 +1377,7 @@ msgstr ""
 
 #. Performance & monitoring
 #: src/launch-options/launch-option-catalog.vala:1720
-#: src/widgets/games/lsfg-vk-control.vala:67
+#: src/widgets/games/lsfg-vk-control.vala:68
 msgid "lsfg-vk frame generation"
 msgstr ""
 
@@ -2872,8 +2872,8 @@ msgstr ""
 #: src/models/launchers/proton-autogen.vala:74
 #: src/widgets/games/launch-options-editor/groups/proton-options-group.vala:60
 #: src/widgets/games/launch-options-editor/wrappers/gamescope.vala:25
-#: src/widgets/games/lsfg-vk-control.vala:70
-#: src/widgets/games/lsfg-vk-control.vala:476
+#: src/widgets/games/lsfg-vk-control.vala:71
+#: src/widgets/games/lsfg-vk-control.vala:478
 msgid "Automatic"
 msgstr ""
 
@@ -3626,7 +3626,7 @@ msgid "Lutris System"
 msgstr ""
 
 #: src/services/lutris/lutris-configuration-service.vala:526
-#: src/widgets/games/lsfg-vk-control.vala:496
+#: src/widgets/games/lsfg-vk-control.vala:500
 #: src/widgets/games/lutris-options-view.vala:453
 #: src/widgets/header/header-downloads-indicator.vala:279
 #: src/widgets/header/header-launchers-button.vala:126
@@ -4147,7 +4147,7 @@ msgstr ""
 #: src/widgets/games/games-extra-button.vala:527
 #: src/widgets/games/games-extra-button.vala:590
 #: src/widgets/games/games-mass-edit-view.vala:577
-#: src/widgets/games/lsfg-vk-control.vala:355
+#: src/widgets/games/lsfg-vk-control.vala:356
 #: src/widgets/preferences/preferences-dialog.vala:200
 msgid "Close"
 msgstr ""
@@ -4495,8 +4495,8 @@ msgstr ""
 #: src/widgets/games/games-extra-button.vala:379
 #: src/widgets/games/games-extra-button.vala:617
 #: src/widgets/games/games-mass-edit-view.vala:416
-#: src/widgets/games/lsfg-vk-control.vala:288
-#: src/widgets/games/lsfg-vk-control.vala:368
+#: src/widgets/games/lsfg-vk-control.vala:289
+#: src/widgets/games/lsfg-vk-control.vala:369
 #: src/widgets/header/header-downloads-indicator.vala:423
 #: src/widgets/header/header-downloads-indicator.vala:425
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:125
@@ -5113,8 +5113,8 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/launch-options-editor-radv-perf-test.vala:13
 #: src/widgets/games/launch-options-editor/launch-options-editor-vkd3d-config.vala:13
 #: src/widgets/games/launch-options-editor/wrappers/scopebuddy.vala:53
-#: src/widgets/games/lsfg-vk-control.vala:74
-#: src/widgets/games/lsfg-vk-control.vala:472
+#: src/widgets/games/lsfg-vk-control.vala:75
+#: src/widgets/games/lsfg-vk-control.vala:474
 msgid "Disabled"
 msgstr ""
 
@@ -5288,8 +5288,8 @@ msgstr ""
 #: src/widgets/games/launch-options-editor/launch-options-editor-radv-perf-test.vala:13
 #: src/widgets/games/launch-options-editor/launch-options-editor-vkd3d-config.vala:13
 #: src/widgets/games/launch-options-editor/wrappers/scopebuddy.vala:53
-#: src/widgets/games/lsfg-vk-control.vala:72
-#: src/widgets/games/lsfg-vk-control.vala:470
+#: src/widgets/games/lsfg-vk-control.vala:73
+#: src/widgets/games/lsfg-vk-control.vala:472
 msgid "Enabled"
 msgstr ""
 
@@ -5765,7 +5765,7 @@ msgid "Add ScopeBuddy arguments"
 msgstr ""
 
 #: src/widgets/games/lsfg-vk-control.vala:12
-#: src/widgets/games/lsfg-vk-control.vala:260
+#: src/widgets/games/lsfg-vk-control.vala:261
 msgid "Profile name"
 msgstr ""
 
@@ -5778,22 +5778,22 @@ msgid "Setup guide"
 msgstr ""
 
 #: src/widgets/games/lsfg-vk-control.vala:16
-#: src/widgets/games/lsfg-vk-control.vala:83
+#: src/widgets/games/lsfg-vk-control.vala:84
 msgid "Profile"
 msgstr ""
 
 #: src/widgets/games/lsfg-vk-control.vala:19
-#: src/widgets/games/lsfg-vk-control.vala:84
+#: src/widgets/games/lsfg-vk-control.vala:85
 msgid "Create profile"
 msgstr ""
 
 #: src/widgets/games/lsfg-vk-control.vala:22
-#: src/widgets/games/lsfg-vk-control.vala:85
+#: src/widgets/games/lsfg-vk-control.vala:86
 msgid "Edit profile"
 msgstr ""
 
 #: src/widgets/games/lsfg-vk-control.vala:25
-#: src/widgets/games/lsfg-vk-control.vala:86
+#: src/widgets/games/lsfg-vk-control.vala:87
 msgid "Delete profile"
 msgstr ""
 
@@ -5801,187 +5801,193 @@ msgstr ""
 msgid "Allow access"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:54
+#: src/widgets/games/lsfg-vk-control.vala:55
 msgid "Complete lsfg-vk setup before choosing a new profile."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:56
+#: src/widgets/games/lsfg-vk-control.vala:57
 msgid "Enter a nonblank profile name on one line."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:58
+#: src/widgets/games/lsfg-vk-control.vala:59
 msgid ""
 "Choose a manual profile or remove custom lsfg-vk configuration overrides "
 "first."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:60
-#: src/widgets/games/lsfg-vk-control.vala:443
+#: src/widgets/games/lsfg-vk-control.vala:61
+#: src/widgets/games/lsfg-vk-control.vala:444
 msgid "Checking launcher access to the profile…"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:61
-#: src/widgets/games/lsfg-vk-control.vala:444
+#: src/widgets/games/lsfg-vk-control.vala:62
+#: src/widgets/games/lsfg-vk-control.vala:445
 msgid "The launcher could not read this profile."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:71
+#: src/widgets/games/lsfg-vk-control.vala:72
 msgid ""
 "Turn on when a profile matches the game. Inherited settings still apply."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:73
+#: src/widgets/games/lsfg-vk-control.vala:74
 msgid "Use the exact profile name from your lsfg-vk configuration."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:104
+#: src/widgets/games/lsfg-vk-control.vala:105
 msgid "lsfg-vk setup instructions"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:187
+#: src/widgets/games/lsfg-vk-control.vala:188
 msgid "Could not load lsfg-vk profiles."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:193
+#: src/widgets/games/lsfg-vk-control.vala:194
 msgid "Manual profile name"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:195
+#: src/widgets/games/lsfg-vk-control.vala:196
 #, c-format
 msgid "%s · %d×"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:225
+#: src/widgets/games/lsfg-vk-control.vala:226
 msgid "Saved profile unavailable"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:264
+#: src/widgets/games/lsfg-vk-control.vala:265
 msgid "Frame multiplier"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:264
+#: src/widgets/games/lsfg-vk-control.vala:265
 msgid "2× adds one generated frame per game frame."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:268
+#: src/widgets/games/lsfg-vk-control.vala:269
 msgid "Flow scale (%)"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:268
+#: src/widgets/games/lsfg-vk-control.vala:269
 msgid "Scales motion analysis. Lower values reduce GPU load."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:272
+#: src/widgets/games/lsfg-vk-control.vala:273
 msgid "Performance mode"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:272
+#: src/widgets/games/lsfg-vk-control.vala:273
 msgid "Uses a lighter model with slightly lower image quality."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:276
+#: src/widgets/games/lsfg-vk-control.vala:277
 msgid "Allow half precision"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:276
+#: src/widgets/games/lsfg-vk-control.vala:277
 msgid "Uses FP16 on supported GPUs to reduce processing cost."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:285
+#: src/widgets/games/lsfg-vk-control.vala:286
 msgid "Create lsfg-vk profile"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:286
+#: src/widgets/games/lsfg-vk-control.vala:287
 msgid "Edit lsfg-vk profile"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:286
+#: src/widgets/games/lsfg-vk-control.vala:287
 msgid "Changes apply to every game using this profile."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:290
+#: src/widgets/games/lsfg-vk-control.vala:291
 msgid "Create"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:290
+#: src/widgets/games/lsfg-vk-control.vala:291
 msgid "Save"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:343
+#: src/widgets/games/lsfg-vk-control.vala:344
 msgid "Could not save the lsfg-vk profile."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:354
+#: src/widgets/games/lsfg-vk-control.vala:355
 msgid "lsfg-vk profiles"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:366
+#: src/widgets/games/lsfg-vk-control.vala:367
 msgid "Delete lsfg-vk profile?"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:367
+#: src/widgets/games/lsfg-vk-control.vala:368
 #, c-format
 msgid ""
 "“%s” will be permanently deleted. Games using it will need a new lsfg-vk "
 "setting."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:369
+#: src/widgets/games/lsfg-vk-control.vala:370
 #: src/widgets/tools/tools-remove-dialog.vala:29
 msgid "Delete"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:416
+#: src/widgets/games/lsfg-vk-control.vala:417
 msgid "This saved lsfg-vk profile is missing or invalid."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:433
+#: src/widgets/games/lsfg-vk-control.vala:434
 msgid "Could not grant Flatpak access to the profile folder."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:435
+#: src/widgets/games/lsfg-vk-control.vala:436
 msgid "If the launcher is running, restart it to use the new permission."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:448
+#: src/widgets/games/lsfg-vk-control.vala:449
 #, c-format
 msgid "Grant %s read-only access to the ProtonPlus lsfg-vk profile folder."
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:470
+#: src/widgets/games/lsfg-vk-control.vala:472
 #, c-format
 msgid "Enabled · Profile “%s”"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:474
+#: src/widgets/games/lsfg-vk-control.vala:476
 msgid "Mixed"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:492
+#: src/widgets/games/lsfg-vk-control.vala:494
 msgid "Vulkan layer detected"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:493
+#: src/widgets/games/lsfg-vk-control.vala:495
 msgid "Vulkan layer missing"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:494
+#: src/widgets/games/lsfg-vk-control.vala:496
 msgid "Vulkan layer unverified"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:503
+#: src/widgets/games/lsfg-vk-control.vala:499
+msgid ""
+"lsfg-vk 1.x detected. Upgrade to lsfg-vk 2.x to use ProtonPlus profile "
+"controls."
+msgstr ""
+
+#: src/widgets/games/lsfg-vk-control.vala:507
 msgid "DLL path depends on environment settings"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:506
+#: src/widgets/games/lsfg-vk-control.vala:510
 msgid "lsfg-vk.dll detected"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:508
+#: src/widgets/games/lsfg-vk-control.vala:512
 msgid "lsfg-vk.dll missing"
 msgstr ""
 
-#: src/widgets/games/lsfg-vk-control.vala:510
+#: src/widgets/games/lsfg-vk-control.vala:514
 msgid "lsfg-vk.dll unverified"
 msgstr ""
 

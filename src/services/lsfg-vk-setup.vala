@@ -2,12 +2,14 @@ namespace ProtonPlus.Services {
     public enum LsfgVkAvailability {
         UNKNOWN,
         DETECTED,
-        MISSING
+        MISSING,
+        LEGACY_LAYER
     }
 
     public class LsfgVkSetup : Object {
         public const string NATIVE_GUIDE = "https://lsfg-vk.dev/docs/installation/";
         public const string FLATPAK_GUIDE = "https://lsfg-vk.dev/docs/installation/flatpak/";
+        public const string UPGRADE_GUIDE = "https://lsfg-vk.dev/blog/release-v2.0.0/#installation";
 
         public LsfgVkAvailability layer { get; construct; }
         public LsfgVkAvailability dll { get; construct; }
@@ -59,6 +61,7 @@ namespace ProtonPlus.Services {
         // files already reflect its branch, extension conditions and overrides.
         private const string SCRIPT = """
             layer=unknown
+            legacy_layer=no
             dll=unknown
             runtime=native
             mount=/usr/lib/extensions/vulkan/lsfgvk
@@ -67,24 +70,39 @@ namespace ProtonPlus.Services {
                 [ -n "$runtime" ] || exit 1
             fi
 
-            manifest_v2() {
-                [ -f "$1" ] && [ -r "$1" ] &&
-                    head -c 65536 "$1" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"VK_LAYER_LSFGVK_frame_generation(_x86)?"' &&
-                    head -c 65536 "$1" | grep -Eq '"implementation_version"[[:space:]]*:[[:space:]]*"?2(")?[[:space:],}]'
+            manifest_matches() {
+                printf '%s\n' "$1" | grep -Eq "\"name\"[[:space:]]*:[[:space:]]*\"$2\"" &&
+                    printf '%s\n' "$1" | grep -Eq "\"implementation_version\"[[:space:]]*:[[:space:]]*(\"$3\"|$3)[[:space:],}]"
             }
 
-            layer_from_manifest() {
-                manifest_v2 "$1" || return 1
-                library=$(head -c 65536 "$1" | sed -n 's/.*"library_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+            manifest_library_readable() {
+                library=$(printf '%s\n' "$2" | sed -n 's/.*"library_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
                 case "$library" in
                     /*) [ -f "$library" ] && [ -r "$library" ] ;;
                     */*) [ -f "${1%/*}/$library" ] && [ -r "${1%/*}/$library" ] ;;
-                    liblsfg-vk-layer*.so)
+                    liblsfg-vk.so|liblsfg-vk-layer*.so)
                         command -v ldconfig >/dev/null || return 1
                         resolved=$(ldconfig -p 2>/dev/null | awk -v name="$library" '$1 == name { print $NF; exit }')
                         [ -f "$resolved" ] && [ -r "$resolved" ] ;;
                     *) return 1 ;;
                 esac
+            }
+
+            inspect_manifests() {
+                for manifest do
+                    [ -f "$manifest" ] && [ -r "$manifest" ] || continue
+                    contents=$(head -c 65536 "$manifest") || continue
+                    if manifest_matches "$contents" 'VK_LAYER_LSFGVK_frame_generation(_x86)?' 2; then
+                        if manifest_library_readable "$manifest" "$contents"; then
+                            layer=detected
+                            return
+                        fi
+                        layer=unknown
+                    elif manifest_matches "$contents" 'VK_LAYER_LS_frame_generation' 1 &&
+                        manifest_library_readable "$manifest" "$contents"; then
+                        legacy_layer=yes
+                    fi
+                done
             }
 
             if [ -z "${VK_IMPLICIT_LAYER_PATH-}${VK_ADD_IMPLICIT_LAYER_PATH-}${VK_LOADER_LAYERS_DISABLE-}${VK_LOADER_LAYERS_ALLOW-}" ]; then
@@ -95,15 +113,16 @@ namespace ProtonPlus.Services {
                         elif [ "$1" = native ]; then
                             layer=missing
                         fi
+                        if printf '%s\n' "$info" | grep -Eq '^[[:space:]]*VK_LAYER_LS_frame_generation[[:space:]].*layer version 1([[:space:]]|$)'; then
+                            legacy_layer=yes
+                        fi
                     }
                 fi
                 if [ "$layer" != detected ] && [ "$1" = flatpak ]; then
                     merged=/usr/lib/extensions/vulkan/share/vulkan/implicit_layer.d
                     if grep -Eq '^(app|runtime)-extensions=(.*;)?org\.freedesktop\.Platform\.VulkanLayer\.lsfgvk=' /.flatpak-info &&
                         printf ':%s:' "${XDG_DATA_DIRS-}" | grep -Fq ':/usr/lib/extensions/vulkan/share:'; then
-                        for manifest in "$merged"/*.json; do
-                            if layer_from_manifest "$manifest"; then layer=detected; break; fi
-                        done
+                        inspect_manifests "$merged"/*.json
                     elif [ -r /usr/lib/extensions/vulkan ] && [ -x /usr/lib/extensions/vulkan ] &&
                         [ ! -e "$mount" ]; then
                         layer=missing
@@ -112,15 +131,14 @@ namespace ProtonPlus.Services {
                 if [ "$layer" != detected ]; then
                     data="${XDG_DATA_HOME:-$HOME/.local/share}"
                     for dir in "$data" "${XDG_CONFIG_HOME:-$HOME/.config}" /app/share /usr/local/share /usr/share /etc; do
-                        for manifest in "$dir"/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation*.json; do
-                            if layer_from_manifest "$manifest"; then
-                                layer=detected
-                                break 2
-                            elif manifest_v2 "$manifest"; then
-                                layer=unknown
-                            fi
-                        done
+                        implicit="$dir/vulkan/implicit_layer.d"
+                        inspect_manifests "$implicit"/VkLayer_LSFGVK_frame_generation*.json \
+                            "$implicit"/VkLayer_LS_frame_generation.json
+                        [ "$layer" != detected ] || break
                     done
+                fi
+                if [ "$layer" != detected ] && [ "$legacy_layer" = yes ]; then
+                    layer=legacy
                 fi
             fi
 
@@ -218,7 +236,8 @@ namespace ProtonPlus.Services {
             var lines = output.strip ().split ("\n");
             if (lines.length != 3 || (flatpak ? (!valid_runtime (lines[0])) : lines[0] != "native"))
                 return new LsfgVkSetup ();
-            return new LsfgVkSetup (availability (lines[1]), availability (lines[2]));
+            var layer = lines[1] == "legacy" ? LsfgVkAvailability.LEGACY_LAYER : availability (lines[1]);
+            return new LsfgVkSetup (layer, availability (lines[2]));
         }
 
         private static bool valid_runtime (string value) {

@@ -82,6 +82,10 @@ namespace AppTests.LsfgVkTest {
         assert (fixture.command[0] == "flatpak-spawn" && fixture.command[1] == "--host");
         assert (fixture.command[3] == "/bin/sh" && fixture.command[fixture.command.length - 1] == steam.directory);
 
+        fixture.evidence = "native\nlegacy\ndetected\n";
+        setup = inspect (probe, steam, false);
+        assert (setup.layer == LsfgVkAvailability.LEGACY_LAYER && setup.dll == LsfgVkAvailability.DETECTED);
+
         var lutris = new Launchers.Lutris (Launcher.InstallationTypes.FLATPAK);
         // The launcher runs on 25.08. A 24.08 installation did not mount.
         fixture.evidence = "org.freedesktop.Platform/x86_64/25.08\nmissing\ndetected\n";
@@ -95,6 +99,10 @@ namespace AppTests.LsfgVkTest {
         setup = inspect (probe, lutris, true);
         assert (fixture.command[3] == "flatpak" && fixture.command[7] == "net.lutris.Lutris");
         assert (setup.layer == LsfgVkAvailability.DETECTED && setup.dll == LsfgVkAvailability.UNKNOWN);
+
+        fixture.evidence = "org.freedesktop.Platform/x86_64/24.08\nlegacy\nunknown\n";
+        setup = inspect (probe, lutris, false);
+        assert (setup.layer == LsfgVkAvailability.LEGACY_LAYER && setup.dll == LsfgVkAvailability.UNKNOWN);
 
         foreach (var evidence in new string?[] { null, "native\ndetected\nmissing", "24.08\ndetected\nmissing" }) {
             fixture.evidence = evidence;

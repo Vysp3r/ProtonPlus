@@ -45,6 +45,7 @@ namespace ProtonPlus.Widgets.Games {
         public string profile { get { return profile_entry.text; } }
         public string? managed_path { get; private set; }
         public bool profile_available { get { return setup.layer != LsfgVkAvailability.MISSING &&
+            setup.layer != LsfgVkAvailability.LEGACY_LAYER &&
             (has_custom_environment || setup.dll != LsfgVkAvailability.MISSING); } }
         public string? validation_error {
             owned get {
@@ -455,7 +456,8 @@ namespace ProtonPlus.Widgets.Games {
 
         public void set_setup (LsfgVkSetup value, bool flatpak) {
             setup = value;
-            setup_link.uri = flatpak ? LsfgVkSetup.FLATPAK_GUIDE : LsfgVkSetup.NATIVE_GUIDE;
+            setup_link.uri = setup.layer == LsfgVkAvailability.LEGACY_LAYER ? LsfgVkSetup.UPGRADE_GUIDE :
+                (flatpak ? LsfgVkSetup.FLATPAK_GUIDE : LsfgVkSetup.NATIVE_GUIDE);
             update_setup ();
         }
 
@@ -493,7 +495,9 @@ namespace ProtonPlus.Widgets.Games {
                 case LsfgVkAvailability.MISSING: layer_status = _("Vulkan layer missing"); break;
                 default: layer_status = _("Vulkan layer unverified"); break;
             }
-            setup_row.subtitle = _("%s · %s").printf (layer_status, dll_status ());
+            setup_row.subtitle = setup.layer == LsfgVkAvailability.LEGACY_LAYER ?
+                _("lsfg-vk 1.x detected. Upgrade to lsfg-vk 2.x to use ProtonPlus profile controls.") :
+                _("%s · %s").printf (layer_status, dll_status ());
             use_profile.sensitive = profile_available;
             profile_entry.editable = profile_available;
         }
