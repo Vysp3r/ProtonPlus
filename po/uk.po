@@ -2,22 +2,22 @@
 # Luke Dawnsey <luke.dawnsey@proton.me>, 2025.
 # Damglador <vse.stopchanskyi@gmail.com>, 2025.
 # Димко <Dymkovych@proton.me>, 2026.
-#
 msgid ""
 msgstr ""
 "Project-Id-Version: speedtest\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-25 16:55-0500\n"
-"PO-Revision-Date: 2026-11-27 16:14+0200\n"
+"PO-Revision-Date: 2026-12-03 17:51+0000\n"
 "Last-Translator: Димко <Dymkovych@proton.me>\n"
-"Language-Team: Ukrainian\n"
+"Language-Team: Ukrainian <https://hosted.weblate.org/projects/protonplus/"
+"protonplus/uk/>\n"
 "Language: uk\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : "
-"n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
-"X-Generator: Gtranslator 50.0\n"
+"Plural-Forms: nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n%10>"
+"=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #: data/com.vysp3r.ProtonPlus.desktop.in:2
 msgid "ProtonPlus"
@@ -84,7 +84,7 @@ msgstr "Увага: %s\n"
 
 #: src/cli/cli.vala:323
 msgid "Select a Steam launcher for this repair.\n"
-msgstr "Вибір запускача Steam для відновлення.\n"
+msgstr "Вибір клієнта Steam для відновлення.\n"
 
 #: src/cli/cli.vala:349
 msgid "Steam compatibility key repair completed.\n"
@@ -328,7 +328,7 @@ msgstr "Вилучення всіх випусків для %s...\n"
 #: src/cli/cli.vala:921
 #, c-format
 msgid "Uninstalling all releases for launcher %s...\n"
-msgstr "Вилучення всіх випусків для запускача %s...\n"
+msgstr "Вилучення всіх випусків для %s...\n"
 
 #: src/cli/cli.vala:947
 #, c-format
@@ -380,12 +380,12 @@ msgstr "Оновлення %s..."
 
 #: src/cli/cli.vala:1038
 msgid "Error: Failed to load launchers\n"
-msgstr "Помилка: не вдалося завантажити запускачі\n"
+msgstr "Помилка: не вдалося завантажити клієнти\n"
 
 #: src/cli/cli.vala:1062
 #, c-format
 msgid "Error: Launcher '%s' not found\n"
-msgstr "Помилка: запускач '%s' не знайдено\n"
+msgstr "Помилка: клієнт '%s' не знайдено\n"
 
 #: src/cli/cli.vala:1076
 #, c-format
@@ -431,7 +431,7 @@ msgstr "Показати цю довідку"
 
 #: src/cli/cli.vala:1185
 msgid "List launchers or installed runners"
-msgstr "Показати список запускачів або встановлених інструментів"
+msgstr "Список клієнтів або встановлених інструментів"
 
 #: src/cli/cli.vala:1186
 msgid "Search available runners"
@@ -471,11 +471,11 @@ msgid ""
 "Available launchers:\n"
 msgstr ""
 "\n"
-"Доступні запускачі:\n"
+"Доступні клієнти:\n"
 
 #: src/cli/cli.vala:1203
 msgid "Launcher ID"
-msgstr "ID запускача"
+msgstr "ID клієнта"
 
 #: src/cli/cli.vala:1210
 #, c-format
@@ -637,7 +637,7 @@ msgstr "Власна обгортка має містити лише шлях д
 
 #: src/launch-options/launch-command-composer.vala:203
 msgid "Enter a custom wrapper path."
-msgstr "Шлях до власної обгортки"
+msgstr "Шлях до власної обгортки."
 
 #: src/launch-options/launch-command-writer.vala:126
 msgid ""
@@ -1058,7 +1058,7 @@ msgstr "Виводить кольори HDR через Gamescope."
 
 #: src/launch-options/launch-option-catalog.vala:1260
 msgid "Variable refresh rate"
-msgstr "Змінна частота оновлення (VRR)"
+msgstr "Змінна частота оновлення"
 
 #: src/launch-options/launch-option-catalog.vala:1260
 #: src/launch-options/launch-option-catalog.vala:1266
@@ -1175,7 +1175,7 @@ msgstr ""
 
 #: src/launch-options/launch-option-catalog.vala:1274
 msgid "Large address awareness for 32-bit games"
-msgstr "Обізнаність про великі адреси для 32-бітних ігор (LAA)"
+msgstr "Обізнаність про великі адреси для 32-бітних ігор"
 
 #: src/launch-options/launch-option-catalog.vala:1274
 msgid "Lets supported 32-bit games use more than 2GB of memory."
@@ -1771,7 +1771,7 @@ msgstr "Потребує 4, 6 або 8 вихідних каналів"
 #. Game arguments
 #: src/launch-options/launch-option-catalog.vala:1329
 msgid "Skip launcher"
-msgstr "Пропустити запускач"
+msgstr "Пропустити клієнт"
 
 #: src/launch-options/launch-option-catalog.vala:1329
 msgid "Adds -skip-launcher for games that support it."
@@ -2055,8 +2055,8 @@ msgid ""
 "Enter one executable path, with quotes around spaces. You can include "
 "%command% at the end."
 msgstr ""
-"Вкажіть один шлях до виконуваного файлу, беручи пробіли в лапки. Наприкінці "
-"можна додати %command%."
+"Вкажіть шлях до виконуваного файлу, беручи пробіли в лапки. Наприкінці можна "
+"додати %command%."
 
 #: src/models/games/bottles.vala:31
 msgid "This Bottles program cannot be uniquely targeted."
@@ -2313,7 +2313,7 @@ msgstr ""
 msgid "GE-Proton fork with fixes for anime gacha games and their launchers."
 msgstr ""
 "Відгалуження GE-Proton із виправленнями для аніме-гача-ігор та їхніх "
-"запускачів."
+"клієнтів."
 
 #: src/models/providers/definitions/proton.vala:184
 msgid ""
@@ -3491,7 +3491,7 @@ msgstr "Не вдалося завантажити ігри"
 
 #: src/widgets/games/games-page.vala:471
 msgid "Unsupported launcher"
-msgstr "Непідтримуваний запускач"
+msgstr "Непідтримуваний клієнт"
 
 #: src/widgets/games/games-page.vala:473
 #, c-format
@@ -3568,7 +3568,7 @@ msgstr "Очистити фільтр"
 
 #: src/widgets/games/games-page.vala:626
 msgid "No games are available for this launcher."
-msgstr "Для цього запускача немає доступних ігор."
+msgstr "Для цього клієнта немає доступних ігор."
 
 #: src/widgets/games/games-page.vala:653
 #, c-format
@@ -3632,7 +3632,7 @@ msgstr "Новий інструмент"
 
 #: src/widgets/games/launch-options-editor/groups/advanced-options-group.vala:15
 msgid "Advanced options"
-msgstr "Додаткові параметри"
+msgstr "Розширені параметри"
 
 #: src/widgets/games/launch-options-editor/groups/advanced-options-group.vala:16
 msgid "Extra control over the final Steam launch command."
@@ -4014,7 +4014,7 @@ msgstr "DirectDraw (важливий для старих 2D/3D-ігор і па�
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:57
 msgid "MSHTML web rendering engine for built-in game launchers"
-msgstr "Вебрушій MSHTML для вбудованих ігрових запускачів"
+msgstr "Вебрушій MSHTML для вбудованих ігрових клієнтів"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:58
 msgid "XAudio 2.7 audio library (fixes crackling or missing sound)"
@@ -4035,15 +4035,15 @@ msgstr ""
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:62
 msgid "Windows Internet HTTP API (fixes network connectivity in launchers)"
-msgstr "Windows Internet HTTP API (виправляє роботу мережі у запускачах)"
+msgstr "Windows Internet HTTP API (виправляє роботу мережі у клієнтах)"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:63
 msgid "OLE Monikers library for URL handling and launcher updates"
-msgstr "Бібліотека OLE Monikers (для обробки URL і оновлення запускачів)"
+msgstr "Бібліотека OLE Monikers (для обробки URL і оновлення клієнтів)"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:64
 msgid "Windows Internet API layer (fixes online features in game launchers)"
-msgstr "Мережевий API Windows (виправляє онлайн-функції у запускачах)"
+msgstr "Мережевий API Windows (виправляє онлайн-функції у клієнтах)"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:65
 msgid "Bink Video 32-bit decoder (fixes intro movie crashes)"
@@ -4056,8 +4056,7 @@ msgstr ""
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:67
 msgid "Graphics Device Interface (helps with custom fonts and rendering)"
-msgstr ""
-"Інтерфейс графічних пристроїв (GDI) (допомагає з шрифтами й рендерингом)"
+msgstr "Інтерфейс графічних пристроїв (допомагає з шрифтами й рендерингом)"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:68
 msgid ""
@@ -4066,7 +4065,7 @@ msgstr "Uniscribe Script Processor (усуває проблеми з азійс�
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:69
 msgid "Common Controls Library (needed for custom game launchers)"
-msgstr "Бібліотека Common Controls (потрібна для специфічних запускачів)"
+msgstr "Бібліотека Common Controls (потрібна для специфічних клієнтів)"
 
 #: src/widgets/games/launch-options-editor/launch-options-editor-dll-overrides.vala:72
 msgid "Wine DLL Overrides"
@@ -4354,12 +4353,12 @@ msgstr "Вилучення"
 #: src/widgets/header/header-launchers-button.vala:42
 #: src/widgets/header/header-launchers-button.vala:44
 msgid "Switch launcher"
-msgstr "Змінити запускач"
+msgstr "Змінити клієнт"
 
 #: src/widgets/header/header-launchers-button.vala:130
 #, c-format
 msgid "Switch launcher: %s"
-msgstr "Зміна запускача: %s"
+msgstr "Зміна клієнта: %s"
 
 #: src/widgets/introduction/application.vala:8
 msgid "Welcome to ProtonPlus"
@@ -4368,12 +4367,12 @@ msgstr "Вітаємо в ProtonPlus"
 #: src/widgets/introduction/application.vala:9
 msgid "Install and manage compatibility tools for your Linux game launchers"
 msgstr ""
-"Встановлення й керування інструментами сумісності для ігрових запускачів у "
+"Встановлення й керування інструментами сумісності для ігрових клієнтів у "
 "Linux"
 
 #: src/widgets/introduction/controller.vala:31
 msgid "Controller support"
-msgstr "Підтримка геймпада"
+msgstr "Підтримка контролера"
 
 #: src/widgets/introduction/controller.vala:45
 msgid "Navigation"
@@ -4392,8 +4391,8 @@ msgid ""
 "Use the face buttons for Confirm, Back, Search, and Filter. Hints match your "
 "controller's button labels."
 msgstr ""
-"Використовуйте фронтальні кнопки для підтвердження, повернення назад, пошуку "
-"і фільтрування. Підказки відповідають позначкам на вашому геймпаді."
+"Фронтальні кнопки для підтвердження, повернення назад, пошуку і "
+"фільтрування. Підказки відповідають позначкам на вашому контролері."
 
 #: src/widgets/introduction/controller.vala:57
 msgid "Preferences"
@@ -4447,11 +4446,11 @@ msgstr "Встановлення інструмента сумісності"
 
 #: src/widgets/introduction/help-dialog.vala:26
 msgid "Choose a launcher and install a release"
-msgstr "Вибір запускача й встановлення випуску"
+msgstr "Вибір клієнта й встановлення випуску"
 
 #: src/widgets/introduction/help-dialog.vala:27
 msgid "1. Choose a game launcher from the top-left menu"
-msgstr "1. Виберіть ігровий запускач у меню вгорі ліворуч"
+msgstr "1. Виберіть ігровий клієнт у меню вгорі ліворуч"
 
 #: src/widgets/introduction/help-dialog.vala:28
 msgid ""
@@ -4470,7 +4469,7 @@ msgid ""
 "Installing a tool makes it available to the selected launcher. Select it for "
 "a game before playing."
 msgstr ""
-"Після встановлення інструмент стає доступним у вибраному запускачі. Виберіть "
+"Після встановлення інструмент стає доступним у вибраному клієнті. Виберіть "
 "його для гри перед запуском."
 
 #: src/widgets/introduction/help-dialog.vala:32
@@ -4503,7 +4502,7 @@ msgid ""
 "other launchers, use their game settings."
 msgstr ""
 "Закрийте Lutris або Faugus перед збереженням інструмента для сумісної гри. "
-"Для інших запускачів скористайтеся налаштуваннями самих ігор."
+"Для інших клієнтів скористайтеся налаштуваннями самих ігор."
 
 #: src/widgets/introduction/help-dialog.vala:37
 msgid ""
@@ -4553,7 +4552,7 @@ msgstr "Налаштування оновлень"
 
 #: src/widgets/introduction/help-dialog.vala:45
 msgid "Use a Controller"
-msgstr "Геймпад"
+msgstr "Контролер"
 
 #: src/widgets/introduction/help-dialog.vala:46
 msgid "Navigation, buttons, and text input"
@@ -4573,7 +4572,8 @@ msgid ""
 "Hints match the controller’s button labels."
 msgstr ""
 "Орієнтуйтеся на підказки кнопок на екрані для підтвердження, повернення "
-"назад, пошуку й фільтрування. Вони відповідають позначкам на вашому геймпаді."
+"назад, пошуку й фільтрування. Вони відповідають позначкам на вашому "
+"контролері."
 
 #: src/widgets/introduction/help-dialog.vala:49
 msgid "Choose the Confirm button and enable vibration in Preferences → General"
@@ -4583,7 +4583,7 @@ msgstr ""
 
 #: src/widgets/introduction/help-dialog.vala:51
 msgid "Open Controller Preferences"
-msgstr "Налаштування геймпада"
+msgstr "Налаштування контролера"
 
 #: src/widgets/introduction/help-dialog.vala:53
 #: src/widgets/introduction/introduction.vala:39
@@ -4604,8 +4604,8 @@ msgid ""
 "Wine lets Windows applications run on Linux. Launchers such as Lutris use "
 "Wine builds."
 msgstr ""
-"Wine дає змогу запускати програми Windows у Linux. Запускачі на зразок "
-"Lutris використовують збірки Wine."
+"Wine дає змогу запускати програми Windows у Linux. Клієнти на зразок Lutris "
+"використовують збірки Wine."
 
 #: src/widgets/introduction/help-dialog.vala:58
 msgid ""
@@ -4644,7 +4644,7 @@ msgid ""
 "If a tool is missing, check that the selected launcher matches the "
 "installation used to run the game"
 msgstr ""
-"Якщо інструмента немає, перевірте, чи вибраний запускач відповідає копії, "
+"Якщо інструмента немає, перевірте, чи вибраний клієнт відповідає копії, "
 "через яку запускається гра"
 
 #: src/widgets/introduction/help-dialog.vala:65
@@ -4682,10 +4682,10 @@ msgid ""
 "supported, or in your launcher’s settings. Follow any Steam restart prompt "
 "to finish applying changes."
 msgstr ""
-"Відкрийте інструмент на вкладці «Майстерня», виберіть випуск і натисніть "
-"«Встановити». Потім виберіть його для гри на вкладці «Ігри» в ProtonPlus "
-"(якщо підтримується) або в налаштуваннях запускача. Дотримуйтеся підказок "
-"щодо перезапуску Steam, щоб завершити застосування змін."
+"Відкрийте інструмент на вкладці «Майстерня», виберіть випуск і натисніть «"
+"Встановити». Потім виберіть його для гри на вкладці «Ігри» в ProtonPlus "
+"(якщо підтримується) або в налаштуваннях клієнта. Дотримуйтеся підказок щодо "
+"перезапуску Steam, щоб завершити застосування змін."
 
 #: src/widgets/introduction/introduction.vala:8
 msgid "Welcome"
@@ -4694,7 +4694,7 @@ msgstr "Вітаємо"
 #: src/widgets/introduction/introduction.vala:28
 msgid "Choose a launcher from the top-left menu, then select a tool to install"
 msgstr ""
-"Виберіть запускач у меню вгорі ліворуч, а тоді інструмент для встановлення"
+"Виберіть клієнт у меню вгорі ліворуч, а тоді інструмент для встановлення"
 
 #: src/widgets/introduction/introduction.vala:36
 msgid "Get Started"
@@ -4770,7 +4770,7 @@ msgid ""
 "the game you want to play."
 msgstr ""
 "Wine запускає програми Windows у Linux, перекладаючи виклики Windows API. "
-"Запускачі на зразок Lutris використовують збірки Wine — виберіть ту, яка "
+"Клієнти на зразок Lutris використовують збірки Wine — виберіть ту, яка "
 "підходить для потрібної гри."
 
 #: src/widgets/loading/loading-box.vala:54
@@ -4779,7 +4779,7 @@ msgstr "Завантаження"
 
 #: src/widgets/loading/loading-box.vala:55
 msgid "Finding your game launchers."
-msgstr "Пошук ігрових запускачів."
+msgstr "Пошук ігрових клієнтів."
 
 #: src/widgets/loading/loading-box.vala:62
 msgid "Taking longer than normal?"
@@ -4799,11 +4799,11 @@ msgstr ""
 
 #: src/widgets/loading/loading-box.vala:97
 msgid "No game launcher found"
-msgstr "Ігрових запускачів не знайдено"
+msgstr "Ігрових клієнтів не знайдено"
 
 #: src/widgets/loading/loading-box.vala:131
 msgid "Open launcher website"
-msgstr "Сторінка запускача"
+msgstr "Сторінка клієнта"
 
 #: src/widgets/loading/loading-box.vala:147
 msgid "Retry loading"
@@ -4815,11 +4815,11 @@ msgstr "Повідомити про проблему"
 
 #: src/widgets/loading/loading-box.vala:172
 msgid "A supported launcher is required to get started."
-msgstr "Для початку роботи потрібен підтримуваний запускач."
+msgstr "Для початку роботи потрібен підтримуваний клієнт."
 
 #: src/widgets/loading/loading-box.vala:174
 msgid "Open the launcher once, then check again."
-msgstr "Відкрийте запускач один раз і перевірте ще раз."
+msgstr "Відкрийте клієнт один раз і перевірте ще раз."
 
 #: src/widgets/loading/loading-box.vala:178
 msgid "Check again"
@@ -4827,11 +4827,11 @@ msgstr "Перевірити знову"
 
 #: src/widgets/loading/loading-box.vala:183
 msgid "Supported launchers"
-msgstr "Підтримувані запускачі"
+msgstr "Підтримувані клієнти"
 
 #: src/widgets/loading/loading-box.vala:234
 msgid "Already installed a launcher? Troubleshooting"
-msgstr "Запускач уже встановлено? Усунення несправностей"
+msgstr "Клієнт уже встановлено? Усунення несправностей"
 
 #: src/widgets/main/error-dialog.vala:10
 msgid "Technical Details"
@@ -5337,7 +5337,7 @@ msgstr "Вигляд"
 
 #: src/widgets/preferences/preferences-dialog.vala:36
 msgid "Controller"
-msgstr "Геймпад"
+msgstr "Контролер"
 
 #: src/widgets/preferences/preferences-dialog.vala:44
 msgid "Confirm Button"
@@ -5349,12 +5349,12 @@ msgstr "Виберіть фронтальну кнопку, що активує 
 
 #: src/widgets/preferences/preferences-dialog.vala:58
 msgid "Controller Vibration"
-msgstr "Вібровідгук геймпада"
+msgstr "Вібровідгук контролера"
 
 #: src/widgets/preferences/preferences-dialog.vala:59
 msgid "Use subtle vibration for controller actions and navigation limits"
 msgstr ""
-"Використовувати легку вібрацію під час дій на геймпаді та досягнення меж "
+"Використовувати легку вібрацію під час дій на контролері та досягнення меж "
 "списку"
 
 #: src/widgets/preferences/preferences-dialog.vala:74
@@ -5529,7 +5529,7 @@ msgstr "Інформація про систему"
 
 #: src/widgets/preferences/preferences-dialog.vala:387
 msgid "Environment, dependencies, and detected launchers"
-msgstr "Середовище, залежності й виявлені запускачі"
+msgstr "Середовище, залежності й виявлені клієнти"
 
 #: src/widgets/preferences/preferences-dialog.vala:391
 msgid "Copy System Information"
@@ -5587,7 +5587,7 @@ msgstr "Feral Gamemode"
 
 #: src/widgets/preferences/preferences-dialog.vala:465
 msgid "Detected Launchers"
-msgstr "Виявлені запускачі"
+msgstr "Виявлені клієнти"
 
 #: src/widgets/preferences/preferences-dialog.vala:480
 #: src/widgets/preferences/preferences-dialog.vala:484
@@ -5606,7 +5606,7 @@ msgstr "Оновити дані програми"
 
 #: src/widgets/preferences/preferences-refresh-application-data-row.vala:19
 msgid "Refreshes the launchers, tools and games"
-msgstr "Оновлює списки запускачів, інструментів та ігор"
+msgstr "Оновлює списки клієнтів, інструментів та ігор"
 
 #: src/widgets/preferences/preferences-steam-shortcut-row.vala:12
 msgid "Manage shortcut"
@@ -5825,7 +5825,7 @@ msgstr ""
 
 #: src/widgets/tools/tools-group-box.vala:699
 msgid "At least one release is installed for this launcher."
-msgstr "Для цього запускача встановлено принаймні один випуск."
+msgstr "Для цього клієнта встановлено принаймні один випуск."
 
 #: src/widgets/tools/tools-migrate-box.vala:36
 msgid "Migrate games"
