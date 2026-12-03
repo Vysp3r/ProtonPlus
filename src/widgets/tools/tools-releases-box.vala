@@ -229,10 +229,6 @@ namespace ProtonPlus.Widgets.Tools {
             variant_box.visible = has_build_picker;
             refresh_button_content.label = has_build_picker ? "" : _("Check for new releases");
             refresh_button.hexpand = !has_build_picker;
-            if (has_build_picker)
-                refresh_button.add_css_class ("flat");
-            else
-                refresh_button.remove_css_class ("flat");
             var provider = current_tool as Models.Tools.ProviderTool;
             channel_selector.visible = show_browser_actions && provider != null &&
                 provider.definition.supports_previews;
