@@ -560,6 +560,47 @@ namespace AppTests.LutrisTest {
         }
     }
 
+    private void lsfg_vk_profile_round_trip (bool flatpak) throws Error {
+        var fixture = new Fixture (flatpak);
+        try {
+            fixture.add (7, "Game", "wine", "one");
+            var global_path = Path.build_filename (fixture.data, "system.yml");
+            var runner_path = Path.build_filename (fixture.data, "runners", "wine.yml");
+            assert (DirUtils.create_with_parents (Path.get_dirname (runner_path), 0700) == 0);
+            FileUtils.set_contents (global_path, "system: {env: {DISABLE_LSFGVK: '1'}}");
+            FileUtils.set_contents (runner_path, "system: {env: {LSFGVK_PROFILE: 'Wine default'}}");
+            FileUtils.set_contents (fixture.profile,
+                "wine: {version: wine-test}\nsystem: {terminal: true, env: {KEEP: intact}}\n");
+            var launcher = new Launchers.Lutris (
+                flatpak ? Launcher.InstallationTypes.FLATPAK : Launcher.InstallationTypes.SYSTEM, fixture.service);
+            assert (load (launcher));
+            var game = (Games.Lutris) launcher.games.nth_data (0);
+            assert (choices (game) != null);
+            var name = "  L’été 'profil' \"光\"  ";
+            var overrides = "KEEP=intact\nLSFGVK_PROFILE=" + name;
+            var edits = new Gee.HashMap<string, string?> ();
+            edits.set ("env", overrides);
+            assert (save_options (game, false, null, edits));
+            assert (choices (game) != null && game.game_options.environment == overrides);
+            var disable = game.game_options.get_inherited_environment ("DISABLE_LSFGVK");
+            var profile = game.game_options.get_inherited_environment ("LSFGVK_PROFILE");
+            assert (disable != null && disable.value == "1" && !disable.from_wine_runner);
+            assert (profile != null && profile.value == "Wine default" && profile.from_wine_runner);
+            edits.set ("env", "KEEP=intact");
+            assert (save_options (game, false, null, edits));
+            assert (choices (game) != null && game.game_options.environment == "KEEP=intact");
+            string disk;
+            FileUtils.get_contents (fixture.profile, out disk);
+            assert (disk.contains ("terminal: true"));
+            FileUtils.get_contents (runner_path, out disk);
+            assert (disk == "system: {env: {LSFGVK_PROFILE: 'Wine default'}}");
+            FileUtils.get_contents (global_path, out disk);
+            assert (disk == "system: {env: {DISABLE_LSFGVK: '1'}}");
+        } finally {
+            fixture.close ();
+        }
+    }
+
     private void common_options () throws Error {
         var fixture = new Fixture ();
         try {
@@ -1263,6 +1304,13 @@ def get_wine_path_for_version(version):
     }
 
     public void register_tests () {
+        Test.add_func ("/lutris/lsfg-vk-native-profile-round-trip", () => {
+            try { lsfg_vk_profile_round_trip (false); } catch (Error error) { GLib.error ("%s", error.message); }
+        });
+        Test.add_func ("/lutris/lsfg-vk-flatpak-profile-round-trip", () => {
+            try { lsfg_vk_profile_round_trip (true); } catch (Error error) { GLib.error ("%s", error.message); }
+        });
+
         Test.add_func ("/lutris/optiscaler-settings", () => {
             var loop = new MainLoop ();
             optiscaler_settings.begin ((source, result) => {

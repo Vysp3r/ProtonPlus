@@ -12,4 +12,5 @@ sources += files(
     'launch-option-catalog.vala',
     'launch-option-flags.vala',
     'launch-option-shell-tokenizer.vala',
+    'lsfg-vk-options.vala',
 )

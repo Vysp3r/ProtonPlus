@@ -24,6 +24,7 @@ src/launch-options/launch-option-capability-resolver.vala
 src/launch-options/launch-option-catalog.vala
 src/launch-options/launch-option-flags.vala
 src/launch-options/launch-option-shell-tokenizer.vala
+src/launch-options/lsfg-vk-options.vala
 src/main.vala
 src/models/compatibility-tool.vala
 src/models/cpu-capabilities.vala
@@ -104,6 +105,7 @@ src/services/installation/steam-tinker-launch-workflow.vala
 src/services/installation/steam-tinker-launch-yad-compatibility.vala
 src/services/installation/tinker-game-migration.vala
 src/services/installation/tinker-game-workflow.vala
+src/services/lsfg-vk-setup.vala
 src/services/lutris/lutris-backend.vala
 src/services/lutris/lutris-configuration-service.vala
 src/services/lutris/lutris-optiscaler.vala
@@ -201,6 +203,7 @@ src/widgets/games/launch-options-editor/wrappers/base.vala
 src/widgets/games/launch-options-editor/wrappers/gamescope.vala
 src/widgets/games/launch-options-editor/wrappers/none.vala
 src/widgets/games/launch-options-editor/wrappers/scopebuddy.vala
+src/widgets/games/lsfg-vk-control.vala
 src/widgets/games/lutris-environment-browser.vala
 src/widgets/games/lutris-environment-editor.vala
 src/widgets/games/lutris-options-view.vala

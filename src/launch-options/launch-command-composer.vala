@@ -463,7 +463,8 @@ namespace ProtonPlus.LaunchOptions {
                     "Launch option '%s' requires exactly one value.".printf (selection.option_id)); return;
             }
             var raw_value = values[0];
-            if (!semantics.accepts_value_format (raw_value)) {
+            if (!semantics.accepts_value_format (raw_value) ||
+                (selection.option_id == LsfgVkOptions.PROFILE_ID && !LsfgVkOptions.valid_profile (raw_value))) {
                 add (diagnostics, LaunchCommandCompositionDiagnosticCode.UNSUPPORTED_SELECTABLE_VALUE, selection.option_id,
                     "Launch option '%s' has an invalid value.".printf (selection.option_id));
                 return;

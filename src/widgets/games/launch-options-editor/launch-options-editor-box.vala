@@ -1,6 +1,39 @@
 using ProtonPlus.LaunchOptions;
 
 namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
+    internal delegate bool LsfgVkWasEdited ();
+
+    internal class LsfgVkSelectionSource : Object, ILaunchCommandSelectionSource {
+        public string option_id { get; set; }
+        private LsfgVkControl control;
+        private LsfgVkWasEdited edited;
+
+        public LsfgVkSelectionSource (LsfgVkControl control, string option_id, owned LsfgVkWasEdited edited) {
+            this.control = control;
+            this.option_id = option_id;
+            this.edited = (owned) edited;
+        }
+
+        public LaunchCommandSelection? get_selection () {
+            if (!edited ())
+                return null;
+            if (option_id == LsfgVkOptions.DISABLE_ID)
+                return control.mode == LsfgVkMode.DISABLED
+                    ? new LaunchCommandSelection (option_id, { "1" }) : null;
+            if (control.mode != LsfgVkMode.PROFILE || get_diagnostic () != null)
+                return null;
+            return new LaunchCommandSelection (option_id, { control.profile });
+        }
+
+        public string? get_diagnostic () {
+            return edited () && option_id == LsfgVkOptions.PROFILE_ID ? control.validation_error : null;
+        }
+
+        public string get_invalid_value () {
+            return control.profile;
+        }
+    }
+
     public class Box : Gtk.Box {
         public signal void content_changed ();
 
@@ -23,6 +56,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         LaunchOptionCapabilityResolver capability_resolver;
         LaunchCommandCapabilityContext? capability_context;
         LaunchCommandEditState edit_state;
+        LsfgVkControl lsfg_vk = new LsfgVkControl ();
+        bool lsfg_vk_changed;
         string loaded_source;
         Gee.ArrayList<string> preview_source_labels;
         Gee.ArrayList<string> preview_sources;
@@ -125,6 +160,13 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             remove_action.activate.connect (remove_requested);
             actions.add_action (remove_action);
             insert_action_group ("launch-options", actions);
+            presentations.register_display_only (LsfgVkOptions.PROFILE_ID, lsfg_vk, null);
+            presentations.register_display_only (LsfgVkOptions.DISABLE_ID, null, null);
+            weak Box editor = this;
+            foreach (var id in new string[] { LsfgVkOptions.PROFILE_ID, LsfgVkOptions.DISABLE_ID })
+                presentations.register_selection_source (id,
+                    new LsfgVkSelectionSource (lsfg_vk, id, () => editor?.lsfg_vk_changed ?? false));
+            lsfg_vk.mode_changed.connect (change_lsfg_vk);
             build_current_rows ();
             adapter_diagnostics = presentations.validate_selection_sources ();
             refreshing_controls = false;
@@ -146,7 +188,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
 
         void build_current_rows () {
             foreach (var metadata in catalog.get_ordered ()) {
-                if (metadata.id == "steam-command")
+                if (metadata.id == "steam-command" || metadata.id == LsfgVkOptions.DISABLE_ID)
                     continue;
                 var control = presentations.lookup (metadata.id);
                 var single_widget = control != null && control.widgets.size == 1 ? control.widgets[0] : null;
@@ -263,7 +305,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             foreach (var presentation in presentations.get_ordered ()) {
                 var metadata = presentation.metadata;
                 var eligibility = capability_resolver.evaluate (metadata, capability_context);
-                if (!eligibility.show_when_inactive || current_rows.get (metadata.id).visible
+                if (!eligibility.show_when_inactive || !current_rows.has_key (metadata.id)
+                    || current_rows.get (metadata.id).visible
                     || !backend_matches (metadata))
                     continue;
                 var subtitle = presentations.describe (metadata, eligibility);
@@ -315,7 +358,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             var control = presentations.lookup (id);
             refresh_current_options ();
             var expander = row as Adw.ExpanderRow;
-            if (expander != null && (control == null || !control.widgets.contains (expander)))
+            if (expander != null && (expander == lsfg_vk || control == null || !control.widgets.contains (expander)))
                 expander.expanded = true;
             var tile = control?.option as LaunchOptionTile;
             var spin = control?.option as LaunchOptionSpinTile;
@@ -359,6 +402,9 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             refreshing_controls = false;
             removed_options.clear ();
             draft_options.clear ();
+            lsfg_vk_changed = false;
+            lsfg_vk.load (LsfgVkMode.AUTOMATIC, "");
+            lsfg_vk.set_custom_environment (false);
             edit_state.mark_explicit_clear (collect_sources ());
             refresh_state (true);
         }
@@ -424,6 +470,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         public void set_text (string launch_options) {
             refreshing_controls = true;
             loaded_source = launch_options;
+            lsfg_vk_changed = false;
             draft_options.clear ();
             removed_options.clear ();
             preview_field.collapse ();
@@ -441,6 +488,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             wrapper_group.normalize_selection ();
             wrapper_group.load_raw_arguments (parsed);
             gpu_vendor_group.normalize_dependencies ();
+            load_lsfg_vk ();
             edit_state.record_baseline (collect_sources ());
             refresh_configured_options ();
             refreshing_controls = false;
@@ -470,8 +518,35 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 preview_source_labels.add ("");
                 preview_sources.add (loaded_source);
             }
+            load_lsfg_vk ();
             refresh_configured_options ();
             refresh_state ();
+        }
+
+        void load_lsfg_vk () {
+            var parser = new LaunchCommandParser (catalog);
+            var options = new Gee.ArrayList<LsfgVkOptions> ();
+            foreach (var source in preview_sources)
+                options.add (LsfgVkOptions.from_command (parser.parse (source)));
+            var mode = LsfgVkOptions.shared_mode (options);
+            lsfg_vk.load (mode, mode == LsfgVkMode.MIXED ? "" : (options[0].profile ?? ""));
+            lsfg_vk.set_custom_environment (options.any_match ((item) => item.custom_environment));
+        }
+
+        public void set_lsfg_vk_setup (Services.LsfgVkSetup setup, bool flatpak) {
+            lsfg_vk.set_setup (setup, flatpak);
+            if (lsfg_vk_changed)
+                standard_control_changed ();
+            else
+                refresh_state (true);
+        }
+
+        void change_lsfg_vk () {
+            lsfg_vk_changed = true;
+            draft_options.add (LsfgVkOptions.PROFILE_ID);
+            removed_options.add (LsfgVkOptions.PROFILE_ID);
+            removed_options.add (LsfgVkOptions.DISABLE_ID);
+            standard_control_changed ();
         }
 
         void standard_control_changed () {
@@ -574,7 +649,12 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             var id = target.get_string ();
             var presentation = presentations.lookup (id);
             refreshing_controls = true;
-            if (id == "launch-backend")
+            if (id == LsfgVkOptions.PROFILE_ID) {
+                lsfg_vk_changed = false;
+                lsfg_vk.load (LsfgVkMode.AUTOMATIC, "");
+                if (configured_values.has_key (LsfgVkOptions.DISABLE_ID))
+                    removed_options.add (LsfgVkOptions.DISABLE_ID);
+            } else if (id == "launch-backend")
                 wrapper_group.reset_controls ();
             else if (presentation?.option != null)
                 presentation.option.clear ();
@@ -609,7 +689,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 var modified = edit_state.is_option_modified (id);
                 var configured = !edit_state.explicit_clear && !removed_options.contains (id)
                     && !modified && configured_values.has_key (id);
+                if (id == LsfgVkOptions.PROFILE_ID && !lsfg_vk_changed)
+                    configured |= !edit_state.explicit_clear && !removed_options.contains (LsfgVkOptions.DISABLE_ID)
+                        && configured_values.has_key (LsfgVkOptions.DISABLE_ID);
                 var active = id == "launch-backend" && wrapper_group.has_active_non_default_backend ();
+                active |= id == LsfgVkOptions.PROFILE_ID && lsfg_vk_changed && lsfg_vk.mode == LsfgVkMode.DISABLED;
                 if (control != null) {
                     active |= control.is_active ();
                     foreach (var source in control.selection_sources)
@@ -645,7 +729,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                     control.apply_metadata (detail);
                 }
                 var tile = row as LaunchOptionTile;
-                var value = configured ? configured_values.get (id) : "";
+                var value = id == LsfgVkOptions.PROFILE_ID ? lsfg_vk.mode_summary () :
+                    (configured ? configured_values.get (id) : "");
                 if (tile != null && editable && tile.tokens.length == 1 && value == tile.tokens[0])
                     value = "";
                 var subtitle = value == "" ? detail : _("%s — %s").printf (value, detail);

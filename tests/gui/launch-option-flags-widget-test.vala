@@ -676,6 +676,96 @@ void check_custom_wrapper_draft () {
     window.destroy ();
 }
 
+void check_lsfg_vk_batch () {
+    var steam = new ProtonPlus.Models.Launchers.Steam (ProtonPlus.Models.Launcher.InstallationTypes.SYSTEM);
+    var first = new ProtonPlus.Models.Games.Steam.non_steam (100, "First",
+        "FOO='raw value' LSFGVK_PROFILE=old DISABLE_LSFGVK=0 %command% --first", "Default", steam);
+    var second = new ProtonPlus.Models.Games.Steam.non_steam (200, "Second",
+        "LSFGVK_PROFILE='other value' %command% --second", "Default", steam);
+    var model = new ListStore (typeof (ProtonPlus.Models.CompatibilityTool));
+    model.append (new ProtonPlus.Models.CompatibilityTool ("Default", "Default", "",
+        ProtonPlus.Models.CompatibilityToolRuntimeKind.PROTON));
+    var expression = new Gtk.PropertyExpression (typeof (ProtonPlus.Models.CompatibilityTool), null, "display-title");
+    var view = new ProtonPlus.Widgets.Games.MassEditView (new Gtk.MenuButton ());
+    view.load ({
+        new ProtonPlus.Widgets.Games.GameListItem (first),
+        new ProtonPlus.Widgets.Games.GameListItem (second)
+    }, model, expression, false, true);
+    var window = new Adw.Window () { content = view };
+    window.present ();
+    var editor = find_widget (view, widget => widget is ProtonPlus.Widgets.Games.LaunchOptionsEditor.Box)
+        as ProtonPlus.Widgets.Games.LaunchOptionsEditor.Box;
+    var lsfg = find_widget (editor, widget => widget is Adw.ExpanderRow
+        && ((Adw.ExpanderRow) widget).title == "lsfg-vk frame generation") as Adw.ExpanderRow;
+    var reset = find_widget (view, widget => widget is Gtk.Button && widget.tooltip_text == "Reset Changes") as Gtk.Button;
+    var clear = find_widget (view, widget => widget is Gtk.Button && widget.tooltip_text == "Clear Launch Options") as Gtk.Button;
+    var apply = find_widget (view, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Apply Changes") as Gtk.Button;
+    var automatic = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Automatic")
+        as Adw.ActionRow;
+    var force = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Use a profile")
+        as Adw.ActionRow;
+    var entry = find_widget (lsfg, widget => widget is Adw.EntryRow && ((Adw.EntryRow) widget).title == "Profile name")
+        as Adw.EntryRow;
+    assert (lsfg.visible && lsfg.subtitle.contains ("Mixed") && !apply.sensitive);
+    assert (editor.prepare_write_for_source (first.launch_options).launch_line == first.launch_options);
+
+    var missing = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.MISSING);
+    editor.set_lsfg_vk_setup (missing, true);
+    assert (!force.activatable_widget.sensitive);
+    ((Gtk.CheckButton) automatic.activatable_widget).active = true;
+    var first_write = editor.prepare_write_for_source (first.launch_options);
+    var second_write = editor.prepare_write_for_source (second.launch_options);
+    assert (first_write.launch_line == "FOO='raw value' %command% --first");
+    assert (second_write.launch_line == "--second");
+    assert (apply.sensitive && editor.writing_allowed);
+    assert (find_widget (view, widget => widget is Gtk.Label
+        && ((Gtk.Label) widget).get_text ().contains (first_write.launch_line)
+        && ((Gtk.Label) widget).get_text ().contains (second_write.launch_line)) != null);
+
+    reset.clicked ();
+    assert (!apply.sensitive && lsfg.subtitle.contains ("Mixed"));
+    editor.set_lsfg_vk_setup (new ProtonPlus.Services.LsfgVkSetup (), true);
+    assert (force.activatable_widget.sensitive);
+    ((Gtk.CheckButton) force.activatable_widget).active = true;
+    assert (!apply.sensitive && !editor.writing_allowed);
+    var name = "  Café's \"TV\"  ";
+    entry.text = name;
+    assert (apply.sensitive);
+    var parser = new LaunchCommandParser ();
+    foreach (var game in new ProtonPlus.Models.Games.Steam[] { first, second }) {
+        var output = editor.prepare_write_for_source (game.launch_options);
+        var state = LsfgVkOptions.from_command (parser.parse (output.launch_line));
+        assert (output.requires_persistence && state.profile == name && state.disable == null);
+    }
+    clear.clicked ();
+    assert (editor.prepare_write_for_source (first.launch_options).launch_line == "");
+    assert (editor.prepare_write_for_source (second.launch_options).launch_line == "");
+    reset.clicked ();
+    assert (!apply.sensitive && lsfg.subtitle.contains ("Mixed"));
+
+    var only_disabled = "DISABLE_LSFGVK=0 %command% --keep";
+    editor.set_text (only_disabled);
+    editor.set_lsfg_vk_setup (missing, true);
+    assert (lsfg.visible && lsfg.subtitle.contains ("Disabled"));
+    var remove = find_widget (lsfg, widget => widget is Gtk.Button &&
+        widget.tooltip_text == "Remove lsfg-vk frame generation") as Gtk.Button;
+    assert (remove.activate_action ("launch-options.remove", "s", LsfgVkOptions.PROFILE_ID));
+    assert (!lsfg.visible);
+    assert (editor.prepare_write ().launch_line == "--keep");
+
+    var add = find_widget (view, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Add launch option")
+        as Gtk.Button;
+    add.clicked ();
+    var choice = find_widget (window.visible_dialog, widget => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "lsfg-vk frame generation");
+    assert (choice != null);
+    var section = choice.get_ancestor (typeof (Adw.PreferencesGroup)) as Adw.PreferencesGroup;
+    assert (section != null && section.title == "Performance &amp; monitoring");
+    assert (choice.activate ());
+    assert (lsfg.visible && lsfg.expanded);
+    window.destroy ();
+}
+
 void check_command_preview_height () {
     var display = Gdk.Display.get_default ();
     var css = ProtonPlus.Utils.ThemeManager.load_stylesheet ("style");
@@ -706,11 +796,16 @@ int main (string[] args) {
     if (!Gtk.init_check ())
         return 77;
     Adw.init ();
+    if ("--lsfg-vk" in args) {
+        check_lsfg_vk_batch ();
+        return 0;
+    }
     check_tool_group_lifetime ();
     check_game_column_alignment ();
     check_release_install_button ();
     check_catalog_driven_controls ();
     check_launch_options_draft ();
+    check_lsfg_vk_batch ();
     check_launch_option_blocker_layout ();
     check_runtime_control_values ();
     check_inline_combo ();
