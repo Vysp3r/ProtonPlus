@@ -208,7 +208,12 @@ namespace ProtonPlus.Widgets {
         }
 
         void on_reload_action () {
-            (this.active_window as Window) ? .reload ();
+            var window = this.active_window as Window;
+            if (window == null || window.launchers_loading)
+                return;
+
+            active_preferences_dialog?.close ();
+            window.reload ();
         }
 
         void on_quit_action () {

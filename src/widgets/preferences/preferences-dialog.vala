@@ -9,6 +9,7 @@ namespace ProtonPlus.Widgets.Preferences {
         Adw.SpinRow? download_speed_limit_row;
         ulong proxy_mode_changed_handler = 0;
         ulong download_speed_limit_changed_handler = 0;
+        bool syncing_download_speed_limit = false;
 
         public PreferencesDialog (Gee.LinkedList<Models.Launcher> launchers) {
             set_search_enabled (true);
@@ -89,28 +90,34 @@ namespace ProtonPlus.Widgets.Preferences {
             background_updates_row.bind_property ("active", background_updates_frequency_row, "sensitive", BindingFlags.SYNC_CREATE);
             updates_group.add (background_updates_frequency_row);
 
-            var startup_updates_group = new Adw.ExpanderRow () {
-                title = _("Update at Startup"),
-                subtitle = _("Update at startup, independently of the schedule")
-            };
-            updates_group.add (startup_updates_group);
-
             var check_updates_on_boot_row = new Adw.SwitchRow () {
                 title = _("At System Startup"),
-                subtitle = _("Automatically check for and install updates when the system starts"),
+                subtitle = _("Check for updates and install them at system startup"),
             };
             Globals.SETTINGS.bind ("check-updates-on-boot", check_updates_on_boot_row, "active", SettingsBindFlags.DEFAULT);
-            startup_updates_group.add_row (check_updates_on_boot_row);
+            updates_group.add (check_updates_on_boot_row);
 
             var check_updates_on_launch_row = new Adw.SwitchRow () {
                 title = _("When ProtonPlus Starts"),
-                subtitle = _("Automatically check for and install updates when ProtonPlus starts"),
+                subtitle = _("Check for updates and install them when you open ProtonPlus"),
             };
             Globals.SETTINGS.bind ("check-updates-on-launch", check_updates_on_launch_row, "active", SettingsBindFlags.DEFAULT);
-            startup_updates_group.add_row (check_updates_on_launch_row);
+            updates_group.add (check_updates_on_launch_row);
+
+            var prefix_group = new Adw.PreferencesGroup () {
+                title = _("Update Behavior")
+            };
+            tools_page.add (prefix_group);
+
+            var migrate_default_prefix_row = new Adw.SwitchRow () {
+                title = _("Migrate Default Prefix"),
+                subtitle = _("Carry over the tool’s bundled default Wine prefix when replacing it with an update"),
+            };
+            Globals.SETTINGS.bind ("migrate-default-prefix", migrate_default_prefix_row, "active", SettingsBindFlags.DEFAULT);
+            prefix_group.add (migrate_default_prefix_row);
 
             var tools_behavior_group = new Adw.PreferencesGroup () {
-                title = _("Behavior")
+                title = _("Tool Visibility")
             };
             tools_page.add (tools_behavior_group);
 
@@ -131,116 +138,118 @@ namespace ProtonPlus.Widgets.Preferences {
             // Launchers Page
             var launchers_page = new Adw.PreferencesPage () {
                 title = _("Steam"),
+                name = "steam",
                 icon_name = "application-x-executable-symbolic"
             };
 
             bool has_launchers = false;
             foreach (var launcher in launchers) {
-                if (launcher is ProtonPlus.Models.Launchers.Steam) {
-                    var steam_launcher = launcher as ProtonPlus.Models.Launchers.Steam;
+                var steam_launcher = launcher as Models.Launchers.Steam;
+                if (steam_launcher == null)
+                    continue;
 
-                    var steam_group = new Adw.PreferencesGroup () {
-                        title = _("Steam (%s)").printf (steam_launcher.get_installation_type_title ()),
-                    };
+                var steam_group = new Adw.PreferencesGroup () {
+                    title = _("Steam (%s)").printf (steam_launcher.get_installation_type_title ()),
+                };
 
-                    var compatibility_tools = new Gee.ArrayList<ProtonPlus.Models.CompatibilityTool> ();
-                    foreach (var compatibility_tool in steam_launcher.compatibility_tools) {
-                        if (compatibility_tool.is_assignable && compatibility_tool.is_available &&
-                            !compatibility_tool.macos_only
-                            && !Models.Launchers.Steam.is_steam_linux_runtime (compatibility_tool.display_title, compatibility_tool.internal_title))
-                            compatibility_tools.add (compatibility_tool);
+                var compatibility_tools = new Gee.ArrayList<ProtonPlus.Models.CompatibilityTool> ();
+                foreach (var compatibility_tool in steam_launcher.compatibility_tools) {
+                    if (compatibility_tool.is_assignable && compatibility_tool.is_available &&
+                        !compatibility_tool.macos_only
+                        && !Models.Launchers.Steam.is_steam_linux_runtime (compatibility_tool.display_title, compatibility_tool.internal_title))
+                        compatibility_tools.add (compatibility_tool);
+                }
+                compatibility_tools.sort ((a, b) => {
+                    return strcmp (
+                        b.display_title.collate_key_for_filename (),
+                        a.display_title.collate_key_for_filename ()
+                    );
+                });
+
+                var model = new GLib.ListStore (typeof (ProtonPlus.Models.CompatibilityTool));
+                foreach (var compatibility_tool in compatibility_tools) {
+                    model.append (compatibility_tool);
+                }
+
+                var expression = new Gtk.PropertyExpression (typeof (ProtonPlus.Models.CompatibilityTool), null, "display_title");
+
+                var compatibility_tool_row = new ToolRow (model, expression) {
+                    title = _("Default Compatibility Tool"),
+                    subtitle = _("The compatibility tool games will use by default")
+                };
+
+                compatibility_tool_row.set_sensitive (compatibility_tools.size > 0);
+                if (compatibility_tools.size == 0)
+                    compatibility_tool_row.subtitle = _("No compatibility tools are available for this Steam installation");
+                compatibility_tool_row.set_selected (Gtk.INVALID_LIST_POSITION);
+                for (var i = 0; i < (int) compatibility_tools.size; i++) {
+                    if (compatibility_tools[i].internal_title == steam_launcher.default_compatibility_tool) {
+                        compatibility_tool_row.set_selected ((uint) i);
+                        break;
                     }
-                    compatibility_tools.sort ((a, b) => {
-                        return strcmp (
-                            b.display_title.collate_key_for_filename (),
-                            a.display_title.collate_key_for_filename ()
-                        );
-                    });
+                }
 
-                    var model = new GLib.ListStore (typeof (ProtonPlus.Models.CompatibilityTool));
-                    foreach (var compatibility_tool in compatibility_tools) {
-                        model.append (compatibility_tool);
+                bool restoring_tool_selection = false;
+                uint accepted_tool_selection = compatibility_tool_row.get_selected ();
+                compatibility_tool_row.notify["selected-item"].connect (() => {
+                    if (restoring_tool_selection)
+                        return;
+                    var selected_tool = compatibility_tool_row.get_selected_item () as ProtonPlus.Models.CompatibilityTool;
+                    if (selected_tool == null ||
+                        selected_tool.internal_title == steam_launcher.default_compatibility_tool)
+                        return;
+                    if (steam_launcher.change_default_compatibility_tool (selected_tool.internal_title)) {
+                        accepted_tool_selection = compatibility_tool_row.get_selected ();
+                        return;
+                    }
+                    restoring_tool_selection = true;
+                    compatibility_tool_row.set_selected (accepted_tool_selection);
+                    restoring_tool_selection = false;
+                    var dialog = new Adw.AlertDialog (
+                        _("Couldn’t change the default compatibility tool"),
+                        _("The previous selection has been restored. Check that Steam’s configuration is writable, then try again.")
+                    );
+                    dialog.add_response ("close", _("Close"));
+                    dialog.set_default_response ("close");
+                    dialog.set_close_response ("close");
+                    Window.present_dialog_for_controller (dialog, this);
+                });
+                steam_group.add (compatibility_tool_row);
+
+                if (steam_launcher.game_library_available && steam_launcher.profile != null) {
+                    var profiles_model = new GLib.ListStore (typeof (ProtonPlus.Models.SteamProfile));
+                    foreach (var profile in steam_launcher.profiles) {
+                        profiles_model.append (profile);
                     }
 
-                    var expression = new Gtk.PropertyExpression (typeof (ProtonPlus.Models.CompatibilityTool), null, "display_title");
-
-                    var compatibility_tool_row = new ToolRow (model, expression) {
-                        title = _("Default Compatibility Tool"),
-                        subtitle = _("The compatibility tool games will use by default")
+                    var profile_row = new SteamProfileRow (profiles_model) {
+                        title = _("Steam Profile"),
                     };
+                    profile_row.set_sensitive (steam_launcher.profiles.length () > 1);
 
-                    compatibility_tool_row.set_selected (Gtk.INVALID_LIST_POSITION);
-                    for (var i = 0; i < (int) compatibility_tools.size; i++) {
-                        if (compatibility_tools[i].internal_title == steam_launcher.default_compatibility_tool) {
-                            compatibility_tool_row.set_selected ((uint) i);
+                    var shortcut_row = new SteamShortcutRow (steam_launcher.profile);
+
+                    for (var i = 0; i < (int) steam_launcher.profiles.length (); i++) {
+                        if (steam_launcher.profiles.nth_data (i) == steam_launcher.profile) {
+                            profile_row.set_selected ((uint) i);
                             break;
                         }
                     }
 
-                    bool restoring_tool_selection = false;
-                    uint accepted_tool_selection = compatibility_tool_row.get_selected ();
-                    compatibility_tool_row.notify["selected-item"].connect (() => {
-                        if (restoring_tool_selection)
-                            return;
-                        var selected_tool = compatibility_tool_row.get_selected_item () as ProtonPlus.Models.CompatibilityTool;
-                        if (selected_tool == null ||
-                            selected_tool.internal_title == steam_launcher.default_compatibility_tool)
-                            return;
-                        if (steam_launcher.change_default_compatibility_tool (selected_tool.internal_title)) {
-                            accepted_tool_selection = compatibility_tool_row.get_selected ();
-                            return;
+                    profile_row.notify["selected-item"].connect (() => {
+                        var selected_profile = profile_row.get_selected_item () as ProtonPlus.Models.SteamProfile;
+                        if (selected_profile != null) {
+                            Globals.SETTINGS.set_string ("steam-selected-profile-id", selected_profile.steam_id);
+                            shortcut_row.load (selected_profile);
+                            steam_launcher.switch_profile.begin (selected_profile);
                         }
-                        restoring_tool_selection = true;
-                        compatibility_tool_row.set_selected (accepted_tool_selection);
-                        restoring_tool_selection = false;
-                        var dialog = new Adw.AlertDialog (
-                            _("Couldn’t change the default compatibility tool"),
-                            _("The previous selection has been restored. Check that Steam’s configuration is writable, then try again.")
-                        );
-                        dialog.add_response ("close", _("Close"));
-                        dialog.set_default_response ("close");
-                        dialog.set_close_response ("close");
-                        Window.present_dialog_for_controller (dialog, this);
                     });
-                    steam_group.add (compatibility_tool_row);
-
-                    if (steam_launcher.game_library_available && steam_launcher.profile != null) {
-                        var profiles_model = new GLib.ListStore (typeof (ProtonPlus.Models.SteamProfile));
-                        foreach (var profile in steam_launcher.profiles) {
-                            profiles_model.append (profile);
-                        }
-
-                        var profile_row = new SteamProfileRow (profiles_model) {
-                            title = _("Steam Profile"),
-                        };
-                        profile_row.set_sensitive (steam_launcher.profiles.length () > 1);
-
-                        var shortcut_row = new SteamShortcutRow (steam_launcher.profile);
-
-                        var last_profile_id = Globals.SETTINGS.get_string ("steam-selected-profile-id");
-                        for (var i = 0; i < (int) steam_launcher.profiles.length (); i++) {
-                            if (steam_launcher.profiles.nth_data (i).steam_id == last_profile_id) {
-                                profile_row.set_selected ((uint) i);
-                                break;
-                            }
-                        }
-
-                        profile_row.notify["selected-item"].connect (() => {
-                            var selected_profile = profile_row.get_selected_item () as ProtonPlus.Models.SteamProfile;
-                            if (selected_profile != null) {
-                                Globals.SETTINGS.set_string ("steam-selected-profile-id", selected_profile.steam_id);
-                                shortcut_row.load (selected_profile);
-                                steam_launcher.switch_profile.begin (selected_profile);
-                            }
-                        });
-                        steam_group.add (profile_row);
-                        steam_group.add (shortcut_row);
-                    }
-
-                    launchers_page.add (steam_group);
-                    has_launchers = true;
-                    break;
+                    steam_group.add (profile_row);
+                    steam_group.add (shortcut_row);
                 }
+
+                launchers_page.add (steam_group);
+                has_launchers = true;
             }
 
             if (has_launchers) {
@@ -255,23 +264,10 @@ namespace ProtonPlus.Widgets.Preferences {
             };
             add_controller_page (advanced_page);
 
-            var prefix_group = new Adw.PreferencesGroup () {
-                title = _("Tool Updates")
-            };
-            advanced_page.add (prefix_group);
-
-            var migrate_default_prefix_row = new Adw.SwitchRow () {
-                title = _("Migrate Default Prefix"),
-                subtitle = _("Carry over the tool’s bundled default Wine prefix when replacing it with an update"),
-            };
-            Globals.SETTINGS.bind ("migrate-default-prefix", migrate_default_prefix_row, "active", SettingsBindFlags.DEFAULT);
-            prefix_group.add (migrate_default_prefix_row);
-
             var tokens_group = new Adw.PreferencesGroup () {
                 title = _("API Tokens"),
                 description = _("Optional tokens increase GitHub and GitLab request limits")
             };
-            advanced_page.add (tokens_group);
 
             var github_access_token_row = AccessTokenRow.create (
                 "GitHub",
@@ -292,12 +288,8 @@ namespace ProtonPlus.Widgets.Preferences {
             var network_group = new Adw.PreferencesGroup () {
                 title = _("Network")
             };
-            var network_page = new Adw.PreferencesPage ();
-            network_page.add (network_group);
-            var connections_group = new Adw.PreferencesGroup ();
-            advanced_page.add (connections_group);
-            add_subpage_row (connections_group, network_page, _("Network"),
-                _("Proxy, download mirror, and speed limit"), "network");
+            advanced_page.add (network_group);
+            advanced_page.add (tokens_group);
 
             var proxy_mode_row = new ProxyModeRow ();
             network_group.add (proxy_mode_row);
@@ -319,7 +311,8 @@ namespace ProtonPlus.Widgets.Preferences {
             Utils.TextInputMetadataPolicy.apply (mirror_row, Utils.TextInputFieldKind.URL);
             mirror_row.set_tooltip_text (_("Example: https://mirror.example/"));
             Globals.SETTINGS.bind (Utils.GitHubDownloadMirror.SETTINGS_KEY, mirror_row, "text", SettingsBindFlags.GET);
-            var mirror_help = new Gtk.Label (_("Optional. Leave empty to download directly from GitHub. Only release downloads use this mirror. Only use a mirror you trust.")) {
+            var mirror_description = _("Use a trusted mirror for GitHub release downloads. Leave empty for direct downloads.");
+            var mirror_help = new Gtk.Label (mirror_description) {
                 wrap = true,
                 xalign = 0,
                 margin_top = 6,
@@ -331,10 +324,14 @@ namespace ProtonPlus.Widgets.Preferences {
             mirror_row.apply.connect (() => {
                 try {
                     var prefix = Utils.GitHubDownloadMirror.normalize (mirror_row.text);
-                    Globals.SETTINGS.set_string (Utils.GitHubDownloadMirror.SETTINGS_KEY, prefix);
+                    if (!Globals.SETTINGS.set_string (Utils.GitHubDownloadMirror.SETTINGS_KEY, prefix)) {
+                        mirror_row.add_css_class ("error");
+                        mirror_help.label = _("Couldn’t save the download mirror.");
+                        return;
+                    }
                     mirror_row.text = prefix;
                     mirror_row.remove_css_class ("error");
-                    mirror_help.label = _("Optional. Leave empty to download directly from GitHub. Only release downloads use this mirror. Only use a mirror you trust.");
+                    mirror_help.label = mirror_description;
                 } catch (Error e) {
                     mirror_row.add_css_class ("error");
                     mirror_help.label = _("Enter an HTTPS mirror URL without credentials, a query, or a fragment.");
@@ -349,11 +346,10 @@ namespace ProtonPlus.Widgets.Preferences {
             ((!) download_speed_limit_row).set_tooltip_text (_("This limit is shared across all active downloads."));
             update_download_speed_limit_row ();
             ((!) download_speed_limit_row).notify["value"].connect (() => {
-                var limit_kib = (int64) Math.round (((!) download_speed_limit_row).get_value ());
-                if (limit_kib < 0)
-                    limit_kib = 0;
-
-                var limit_bps = limit_kib * KILOBYTE;
+                if (syncing_download_speed_limit)
+                    return;
+                var limit_kbps = (int64) Math.round (((!) download_speed_limit_row).get_value ());
+                var limit_bps = limit_kbps * KILOBYTE;
                 if (Globals.SETTINGS.get_int64 (DOWNLOAD_SPEED_LIMIT_KEY) != limit_bps)
                     Globals.SETTINGS.set_int64 (DOWNLOAD_SPEED_LIMIT_KEY, limit_bps);
             });
@@ -372,7 +368,12 @@ namespace ProtonPlus.Widgets.Preferences {
             };
             advanced_page.add (maintenance_group);
             maintenance_group.add (new RefreshApplicationDataRow ());
-            maintenance_group.add (new DeleteCacheRow ());
+            var cache_row = new DeleteCacheRow ();
+            cache_row.clear_finished.connect ((success) => {
+                if (get_mapped ())
+                    add_toast (new Adw.Toast (success ? _("Cache cleared") : _("Couldn’t clear the cache")));
+            });
+            maintenance_group.add (cache_row);
 
             // Read-only troubleshooting information
             var system_page = new Adw.PreferencesPage () {
@@ -389,7 +390,8 @@ namespace ProtonPlus.Widgets.Preferences {
             var copy_group = new Adw.PreferencesGroup ();
             var copy_row = new Adw.ActionRow () {
                 title = _("Copy System Information"),
-                activatable = true
+                activatable = true,
+                sensitive = false
             };
             copy_row.add_suffix (new Gtk.Image.from_icon_name ("edit-copy-symbolic"));
             copy_row.activated.connect (() => {
@@ -466,16 +468,17 @@ namespace ProtonPlus.Widgets.Preferences {
             };
             system_page.add (detected_launchers_group);
 
-            populate_detected_launchers.begin (detected_launchers_group);
+            populate_detected_launchers.begin (detected_launchers_group, copy_row);
         }
 
-        private async void populate_detected_launchers (Adw.PreferencesGroup group) {
+        private async void populate_detected_launchers (Adw.PreferencesGroup group, Adw.ActionRow copy_row) {
             foreach (var launcher in yield Models.Launcher.detect_candidates_async ()) {
                 group.add (create_status_row (
                     "%s (%s)".printf (launcher.title, launcher.get_installation_type_title ()),
                     launcher.installed
                 ));
             }
+            copy_row.sensitive = true;
         }
 
         Adw.ActionRow create_status_row (string title, bool available,
@@ -541,9 +544,9 @@ namespace ProtonPlus.Widgets.Preferences {
             if (limit_bps < 0)
                 limit_bps = 0;
 
-            var limit_kib = (double) limit_bps / (double) KILOBYTE;
-            if (Math.fabs (((!) download_speed_limit_row).get_value () - limit_kib) > 0.0001)
-                ((!) download_speed_limit_row).set_value (limit_kib);
+            syncing_download_speed_limit = true;
+            download_speed_limit_row.set_value ((double) limit_bps / KILOBYTE);
+            syncing_download_speed_limit = false;
         }
 
         public override void dispose () {

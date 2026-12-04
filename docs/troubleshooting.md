@@ -54,7 +54,7 @@ protects active tools from changes that could affect a running game.
 
 ## Downloads or release listings look stale
 
-Choose **Delete cache** in **Preferences → Advanced → Maintenance**, then
+Choose **Clear cache** in **Preferences → Advanced → Maintenance**, then
 retry. ProtonPlus will fetch the release listing and any needed archives again.
 
 ## An archive fails to install

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 22:10-0500\n"
+"POT-Creation-Date: 2026-12-04 11:24-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -22,7 +22,7 @@ msgstr ""
 msgid "ProtonPlus"
 msgstr ""
 
-#: data/com.vysp3r.ProtonPlus.desktop.in:5 src/widgets/application.vala:264
+#: data/com.vysp3r.ProtonPlus.desktop.in:5 src/widgets/application.vala:269
 msgid "A modern compatibility tools manager"
 msgstr ""
 
@@ -182,8 +182,8 @@ msgstr ""
 msgid "No matching runners\n"
 msgstr ""
 
-#: src/cli/cli.vala:535 src/widgets/preferences/preferences-dialog.vala:484
-#: src/widgets/preferences/preferences-dialog.vala:487
+#: src/cli/cli.vala:535 src/widgets/preferences/preferences-dialog.vala:487
+#: src/widgets/preferences/preferences-dialog.vala:490
 #: src/widgets/tools/tools-group-box.vala:709
 #: src/widgets/tools/tools-page.vala:132
 #: src/widgets/tools/tools-release-row.vala:1079
@@ -914,7 +914,7 @@ msgstr ""
 #: src/launch-options/launch-option-catalog.vala:1788
 #: src/launch-options/launch-option-catalog.vala:1802
 #: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:55
-#: src/widgets/preferences/preferences-dialog.vala:455
+#: src/widgets/preferences/preferences-dialog.vala:457
 msgid "Gamescope"
 msgstr ""
 
@@ -927,7 +927,7 @@ msgstr ""
 #: src/launch-options/launch-option-catalog.vala:1808
 #: src/launch-options/launch-option-catalog.vala:1816
 #: src/widgets/games/launch-options-editor/groups/wrapper-group.vala:60
-#: src/widgets/preferences/preferences-dialog.vala:458
+#: src/widgets/preferences/preferences-dialog.vala:460
 msgid "ScopeBuddy"
 msgstr ""
 
@@ -2935,26 +2935,26 @@ msgid "Automatic"
 msgstr ""
 
 #: src/models/launchers/steam.vala:206
-#: src/widgets/preferences/preferences-dialog.vala:411
+#: src/widgets/preferences/preferences-dialog.vala:413
 msgid "Flatpak"
 msgstr ""
 
 #: src/models/launchers/steam.vala:206 src/models/launchers/steam.vala:207
-#: src/widgets/preferences/preferences-dialog.vala:408
-#: src/widgets/preferences/preferences-dialog.vala:411
+#: src/widgets/preferences/preferences-dialog.vala:410
+#: src/widgets/preferences/preferences-dialog.vala:413
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:178
 msgid "Yes"
 msgstr ""
 
 #: src/models/launchers/steam.vala:206 src/models/launchers/steam.vala:207
-#: src/widgets/preferences/preferences-dialog.vala:408
-#: src/widgets/preferences/preferences-dialog.vala:411
+#: src/widgets/preferences/preferences-dialog.vala:410
+#: src/widgets/preferences/preferences-dialog.vala:413
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:177
 msgid "No"
 msgstr ""
 
 #: src/models/launchers/steam.vala:207
-#: src/widgets/preferences/preferences-dialog.vala:408
+#: src/widgets/preferences/preferences-dialog.vala:410
 #: src/widgets/preferences/preferences-theme-row.vala:18
 msgid "SteamOS"
 msgstr ""
@@ -4108,7 +4108,7 @@ msgid "Unexpected binary data in %s."
 msgstr ""
 
 #: src/utils/github-download-mirror.vala:14
-#: src/widgets/preferences/preferences-dialog.vala:340
+#: src/widgets/preferences/preferences-dialog.vala:337
 msgid "Enter an HTTPS mirror URL without credentials, a query, or a fragment."
 msgstr ""
 
@@ -4169,11 +4169,11 @@ msgstr ""
 msgid "Download recovery time limit reached. Retry to continue."
 msgstr ""
 
-#: src/widgets/application.vala:270
+#: src/widgets/application.vala:275
 msgid "translator-credits"
 msgstr ""
 
-#: src/widgets/application.vala:271
+#: src/widgets/application.vala:276
 msgid "Special thanks to"
 msgstr ""
 
@@ -4194,8 +4194,8 @@ msgstr ""
 msgid "Back"
 msgstr ""
 
-#: src/widgets/controller-hint-bar.vala:117 src/widgets/window.vala:180
-#: src/widgets/window.vala:395
+#: src/widgets/controller-hint-bar.vala:117 src/widgets/window.vala:181
+#: src/widgets/window.vala:398
 msgid "Exit"
 msgstr ""
 
@@ -4205,7 +4205,7 @@ msgstr ""
 #: src/widgets/games/games-extra-button.vala:590
 #: src/widgets/games/games-mass-edit-view.vala:578
 #: src/widgets/games/lsfg-vk-control.vala:356
-#: src/widgets/preferences/preferences-dialog.vala:200
+#: src/widgets/preferences/preferences-dialog.vala:212
 msgid "Close"
 msgstr ""
 
@@ -4288,7 +4288,7 @@ msgid "Bottom"
 msgstr ""
 
 #: src/widgets/controller-hint-bar.vala:215
-#: src/widgets/preferences/preferences-dialog.vala:41
+#: src/widgets/preferences/preferences-dialog.vala:42
 msgid "Bottom face button"
 msgstr ""
 
@@ -4297,7 +4297,7 @@ msgid "Right"
 msgstr ""
 
 #: src/widgets/controller-hint-bar.vala:219
-#: src/widgets/preferences/preferences-dialog.vala:42
+#: src/widgets/preferences/preferences-dialog.vala:43
 msgid "Right face button"
 msgstr ""
 
@@ -4556,11 +4556,12 @@ msgstr ""
 #: src/widgets/games/lsfg-vk-control.vala:369
 #: src/widgets/header/header-downloads-indicator.vala:423
 #: src/widgets/header/header-downloads-indicator.vala:425
+#: src/widgets/preferences/preferences-delete-cache-row.vala:37
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:125
 #: src/widgets/tools/tools-release-row.vala:243
 #: src/widgets/tools/tools-release-row.vala:320
-#: src/widgets/tools/tools-remove-dialog.vala:28 src/widgets/window.vala:179
-#: src/widgets/window.vala:398
+#: src/widgets/tools/tools-remove-dialog.vala:28 src/widgets/window.vala:180
+#: src/widgets/window.vala:401
 msgid "Cancel"
 msgstr ""
 
@@ -4658,7 +4659,7 @@ msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:522
 #: src/widgets/introduction/help-dialog.vala:75
-#: src/widgets/preferences/preferences-dialog.vala:383
+#: src/widgets/preferences/preferences-dialog.vala:384
 msgid "Troubleshooting"
 msgstr ""
 
@@ -5022,7 +5023,7 @@ msgid "%s games couldn’t be loaded"
 msgstr ""
 
 #: src/widgets/games/games-page.vala:510
-#: src/widgets/preferences/preferences-dialog.vala:143
+#: src/widgets/preferences/preferences-dialog.vala:152
 #, c-format
 msgid "Steam (%s)"
 msgstr ""
@@ -6197,7 +6198,7 @@ msgstr ""
 
 #. Advanced Page
 #: src/widgets/games/lutris-options-view.vala:50
-#: src/widgets/preferences/preferences-dialog.vala:252
+#: src/widgets/preferences/preferences-dialog.vala:261
 msgid "Advanced"
 msgstr ""
 
@@ -6239,7 +6240,7 @@ msgid "Enable Fsync"
 msgstr ""
 
 #: src/widgets/games/lutris-options-view.vala:257
-#: src/widgets/preferences/preferences-dialog.vala:449
+#: src/widgets/preferences/preferences-dialog.vala:451
 msgid "MangoHud"
 msgstr ""
 
@@ -6824,7 +6825,7 @@ msgid "Scheduled updates"
 msgstr ""
 
 #: src/widgets/introduction/updates.vala:18
-#: src/widgets/preferences/preferences-dialog.vala:81
+#: src/widgets/preferences/preferences-dialog.vala:82
 msgid ""
 "Check for and install updates on a schedule, even when ProtonPlus is closed"
 msgstr ""
@@ -6838,7 +6839,6 @@ msgid "Update tools at system startup"
 msgstr ""
 
 #: src/widgets/introduction/updates.vala:31
-#: src/widgets/preferences/preferences-dialog.vala:100
 msgid "Automatically check for and install updates when the system starts"
 msgstr ""
 
@@ -6847,7 +6847,6 @@ msgid "Update tools when ProtonPlus starts"
 msgstr ""
 
 #: src/widgets/introduction/updates.vala:38
-#: src/widgets/preferences/preferences-dialog.vala:107
 msgid "Automatically check for and install updates when ProtonPlus starts"
 msgstr ""
 
@@ -6934,7 +6933,7 @@ msgstr ""
 
 #. Tools Page
 #: src/widgets/main/main-box.vala:71
-#: src/widgets/preferences/preferences-dialog.vala:67
+#: src/widgets/preferences/preferences-dialog.vala:68
 #: src/widgets/tools/tools-page.vala:113
 msgid "Tools"
 msgstr ""
@@ -7355,266 +7354,287 @@ msgstr ""
 msgid "Update frequency"
 msgstr ""
 
-#: src/widgets/preferences/preferences-delete-cache-row.vala:12
-#: src/widgets/preferences/preferences-delete-cache-row.vala:14
-#: src/widgets/preferences/preferences-delete-cache-row.vala:20
-msgid "Delete cache"
+#: src/widgets/preferences/preferences-delete-cache-row.vala:15
+#: src/widgets/preferences/preferences-delete-cache-row.vala:17
+#: src/widgets/preferences/preferences-delete-cache-row.vala:23
+#: src/widgets/preferences/preferences-delete-cache-row.vala:38
+msgid "Clear cache"
 msgstr ""
 
-#: src/widgets/preferences/preferences-delete-cache-row.vala:21
-msgid "Removes all cached information and temporary downloads"
+#: src/widgets/preferences/preferences-delete-cache-row.vala:24
+msgid "Remove cached releases, archives, and unfinished downloads"
+msgstr ""
+
+#: src/widgets/preferences/preferences-delete-cache-row.vala:34
+msgid "Clear cached files?"
+msgstr ""
+
+#: src/widgets/preferences/preferences-delete-cache-row.vala:35
+msgid ""
+"ProtonPlus will remove cached releases, archives, and unfinished downloads "
+"after active operations finish."
 msgstr ""
 
 #. General Page
-#: src/widgets/preferences/preferences-dialog.vala:18
+#: src/widgets/preferences/preferences-dialog.vala:19
 msgid "General"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:25
+#: src/widgets/preferences/preferences-dialog.vala:26
 msgid "Appearance"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:36
+#: src/widgets/preferences/preferences-dialog.vala:37
 msgid "Controller"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:44
+#: src/widgets/preferences/preferences-dialog.vala:45
 msgid "Confirm Button"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:45
+#: src/widgets/preferences/preferences-dialog.vala:46
 msgid "Choose which face button activates the selected control"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:58
+#: src/widgets/preferences/preferences-dialog.vala:59
 msgid "Controller Vibration"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:59
+#: src/widgets/preferences/preferences-dialog.vala:60
 msgid "Use subtle vibration for controller actions and navigation limits"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:74
+#: src/widgets/preferences/preferences-dialog.vala:75
 msgid "Automatic Updates"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:75
+#: src/widgets/preferences/preferences-dialog.vala:76
 msgid "Check for and install updates to eligible installed tools"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:80
+#: src/widgets/preferences/preferences-dialog.vala:81
 msgid "Scheduled Updates"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:87
+#: src/widgets/preferences/preferences-dialog.vala:88
 msgid "Update Frequency"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:93
-msgid "Update at Startup"
-msgstr ""
-
 #: src/widgets/preferences/preferences-dialog.vala:94
-msgid "Update at startup, independently of the schedule"
-msgstr ""
-
-#: src/widgets/preferences/preferences-dialog.vala:99
 msgid "At System Startup"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:106
+#: src/widgets/preferences/preferences-dialog.vala:95
+msgid "Check for updates and install them at system startup"
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:101
 msgid "When ProtonPlus Starts"
 msgstr ""
 
+#: src/widgets/preferences/preferences-dialog.vala:102
+msgid "Check for updates and install them when you open ProtonPlus"
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:108
+msgid "Update Behavior"
+msgstr ""
+
 #: src/widgets/preferences/preferences-dialog.vala:113
-msgid "Behavior"
+msgid "Migrate Default Prefix"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:118
-msgid "Show Legacy Tools"
+#: src/widgets/preferences/preferences-dialog.vala:114
+msgid ""
+"Carry over the tool’s bundled default Wine prefix when replacing it with an "
+"update"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:119
-msgid "Display older tools that are no longer actively maintained"
+#: src/widgets/preferences/preferences-dialog.vala:120
+msgid "Tool Visibility"
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:125
-msgid "Show Niche Tools"
+msgid "Show Legacy Tools"
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:126
+msgid "Display older tools that are no longer actively maintained"
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:132
+msgid "Show Niche Tools"
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:133
 msgid ""
 "Display newer or lesser-known compatibility tools, including builds for "
 "specific games"
 msgstr ""
 
 #. Launchers Page
-#: src/widgets/preferences/preferences-dialog.vala:133
+#: src/widgets/preferences/preferences-dialog.vala:140
 msgid "Steam"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:168
+#: src/widgets/preferences/preferences-dialog.vala:177
 msgid "Default Compatibility Tool"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:169
+#: src/widgets/preferences/preferences-dialog.vala:178
 msgid "The compatibility tool games will use by default"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:197
+#: src/widgets/preferences/preferences-dialog.vala:183
+msgid "No compatibility tools are available for this Steam installation"
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:209
 msgid "Couldn’t change the default compatibility tool"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:198
+#: src/widgets/preferences/preferences-dialog.vala:210
 msgid ""
 "The previous selection has been restored. Check that Steam’s configuration "
 "is writable, then try again."
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:214
+#: src/widgets/preferences/preferences-dialog.vala:226
 msgid "Steam Profile"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:259
-msgid "Tool Updates"
-msgstr ""
-
-#: src/widgets/preferences/preferences-dialog.vala:264
-msgid "Migrate Default Prefix"
-msgstr ""
-
-#: src/widgets/preferences/preferences-dialog.vala:265
-msgid ""
-"Carry over the tool’s bundled default Wine prefix when replacing it with an "
-"update"
-msgstr ""
-
-#: src/widgets/preferences/preferences-dialog.vala:271
+#: src/widgets/preferences/preferences-dialog.vala:268
 msgid "API Tokens"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:272
+#: src/widgets/preferences/preferences-dialog.vala:269
 msgid "Optional tokens increase GitHub and GitLab request limits"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:293
-#: src/widgets/preferences/preferences-dialog.vala:299
+#: src/widgets/preferences/preferences-dialog.vala:289
 msgid "Network"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:300
-msgid "Proxy, download mirror, and speed limit"
-msgstr ""
-
-#: src/widgets/preferences/preferences-dialog.vala:306
+#: src/widgets/preferences/preferences-dialog.vala:298
 msgid "Proxy URL"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:309
+#: src/widgets/preferences/preferences-dialog.vala:301
 msgid "Example: http://127.0.0.1:7890 or socks5://127.0.0.1:1080"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:316
+#: src/widgets/preferences/preferences-dialog.vala:308
 msgid "GitHub Download Mirror"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:320
+#: src/widgets/preferences/preferences-dialog.vala:312
 msgid "Example: https://mirror.example/"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:322
-#: src/widgets/preferences/preferences-dialog.vala:337
+#: src/widgets/preferences/preferences-dialog.vala:314
 msgid ""
-"Optional. Leave empty to download directly from GitHub. Only release "
-"downloads use this mirror. Only use a mirror you trust."
+"Use a trusted mirror for GitHub release downloads. Leave empty for direct "
+"downloads."
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:345
+#: src/widgets/preferences/preferences-dialog.vala:329
+msgid "Couldn’t save the download mirror."
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:342
 msgid "Download Speed Limit"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:346
+#: src/widgets/preferences/preferences-dialog.vala:343
 msgid "Maximum total speed in KB/s for all downloads. Set to 0 for unlimited."
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:349
+#: src/widgets/preferences/preferences-dialog.vala:346
 msgid "This limit is shared across all active downloads."
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:370
+#: src/widgets/preferences/preferences-dialog.vala:366
 msgid "Maintenance"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:371
+#: src/widgets/preferences/preferences-dialog.vala:367
 msgid "Refresh app data or clear cached files"
 msgstr ""
 
+#: src/widgets/preferences/preferences-dialog.vala:374
+msgid "Cache cleared"
+msgstr ""
+
+#: src/widgets/preferences/preferences-dialog.vala:374
+msgid "Couldn’t clear the cache"
+msgstr ""
+
 #. Read-only troubleshooting information
-#: src/widgets/preferences/preferences-dialog.vala:379
-#: src/widgets/preferences/preferences-dialog.vala:386
+#: src/widgets/preferences/preferences-dialog.vala:380
+#: src/widgets/preferences/preferences-dialog.vala:387
 msgid "System Information"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:387
+#: src/widgets/preferences/preferences-dialog.vala:388
 msgid "Environment, dependencies, and detected launchers"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:391
+#: src/widgets/preferences/preferences-dialog.vala:392
 msgid "Copy System Information"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:397
+#: src/widgets/preferences/preferences-dialog.vala:399
 msgid "System information copied"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:403
+#: src/widgets/preferences/preferences-dialog.vala:405
 msgid "Software Environment"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:415
+#: src/widgets/preferences/preferences-dialog.vala:417
 msgid "Hardware"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:426
-#: src/widgets/preferences/preferences-dialog.vala:429
+#: src/widgets/preferences/preferences-dialog.vala:428
+#: src/widgets/preferences/preferences-dialog.vala:431
 msgid "CPU Features"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:427
-#: src/widgets/preferences/preferences-dialog.vala:430
+#: src/widgets/preferences/preferences-dialog.vala:429
+#: src/widgets/preferences/preferences-dialog.vala:432
 msgid "None detected"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:435
+#: src/widgets/preferences/preferences-dialog.vala:437
 msgid "Dependencies"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:440
+#: src/widgets/preferences/preferences-dialog.vala:442
 msgid "Proton-Autogen command"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:443
+#: src/widgets/preferences/preferences-dialog.vala:445
 msgid "Protontricks"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:446
+#: src/widgets/preferences/preferences-dialog.vala:448
 msgid "Protontricks (Flatpak)"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:452
+#: src/widgets/preferences/preferences-dialog.vala:454
 msgid "MangoHud (Flatpak)"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:461
+#: src/widgets/preferences/preferences-dialog.vala:463
 msgid "Feral Gamemode"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:465
+#: src/widgets/preferences/preferences-dialog.vala:467
 msgid "Detected Launchers"
 msgstr ""
 
-#: src/widgets/preferences/preferences-dialog.vala:484
-#: src/widgets/preferences/preferences-dialog.vala:488
+#: src/widgets/preferences/preferences-dialog.vala:487
+#: src/widgets/preferences/preferences-dialog.vala:491
 msgid "Not installed"
 msgstr ""
 
@@ -7622,13 +7642,13 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
-#: src/widgets/preferences/preferences-refresh-application-data-row.vala:10
-#: src/widgets/preferences/preferences-refresh-application-data-row.vala:12
-#: src/widgets/preferences/preferences-refresh-application-data-row.vala:18
+#: src/widgets/preferences/preferences-refresh-application-data-row.vala:7
+#: src/widgets/preferences/preferences-refresh-application-data-row.vala:9
+#: src/widgets/preferences/preferences-refresh-application-data-row.vala:13
 msgid "Refresh application data"
 msgstr ""
 
-#: src/widgets/preferences/preferences-refresh-application-data-row.vala:19
+#: src/widgets/preferences/preferences-refresh-application-data-row.vala:14
 msgid "Refreshes the launchers, tools and games"
 msgstr ""
 
@@ -7706,7 +7726,7 @@ msgstr ""
 
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:37
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:170
-#: src/widgets/window.vala:391
+#: src/widgets/window.vala:394
 msgid "Warning"
 msgstr ""
 
@@ -8313,11 +8333,11 @@ msgid ""
 "tool from your system."
 msgstr ""
 
-#: src/widgets/window.vala:178
+#: src/widgets/window.vala:179
 msgid "Do you want to exit?"
 msgstr ""
 
-#: src/widgets/window.vala:392
+#: src/widgets/window.vala:395
 msgid ""
 "The application is currently downloading a tool.\n"
 "Exiting the application early may cause issues."

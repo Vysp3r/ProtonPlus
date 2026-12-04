@@ -87,6 +87,7 @@ namespace ProtonPlus.Widgets {
         ulong search_availability_handler = 0;
         bool navigation_breakpoint_added = false;
         bool main_content_visible = false;
+        bool startup_updates_pending = true;
         SimpleAction search_action;
 
         private Services.SteamRestartManager restart_manager;
@@ -293,8 +294,10 @@ namespace ProtonPlus.Widgets {
                 main_box.view_switcher_bar.set_visible (true);
                 add_navigation_breakpoint ();
 
-                if (Globals.SETTINGS.get_boolean ("check-updates-on-launch")) {
-                    main_box.check_for_updates.begin (launchers);
+                if (startup_updates_pending) {
+                    startup_updates_pending = false;
+                    if (Globals.SETTINGS.get_boolean ("check-updates-on-launch"))
+                        main_box.check_for_updates.begin (launchers);
                 }
             });
 
