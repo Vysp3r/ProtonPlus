@@ -116,8 +116,9 @@ for runtime values and defaults.
   automatically. On builds that advertise `DXVK_NO_HDR=1`, that switch
   disables automatic HDR and conflicts with explicit enable options.
 - `PROTON_ENABLE_HDR=1` is available for builds that still advertise it.
-  Newer Proton-GE uses automatic HDR detection. The legacy switch still has
-  an effect in builds that read it, with behavior that varies by release.
+  Current GE-Proton detects HDR automatically. Its `PROTON_FORCE_HDR=1`
+  override forces HDR reporting on Wine Wayland when the compositor reports
+  SDR. The display and presentation path still need HDR support.
 - `ENABLE_HDR_WSI=1` is for proprietary NVIDIA drivers older than 595.
   Gamescope uses `--hdr-enabled`.
 
@@ -126,11 +127,29 @@ for runtime values and defaults.
 - `PROTON_FSR4_UPGRADE=1` selects the installed build's supported default.
   Proton-GE, Proton-CachyOS, and Proton-EM update on different schedules.
 - `PROTON_FSR4_RDNA3_UPGRADE=1` is feature-probed for older builds. Some
-  Proton-GE builds retain it after Proton-CachyOS removed it.
+  older GE-Proton builds accept it. Current GE-Proton uses
+  `PROTON_FSR4_UPGRADE` on supported RDNA 3 GPUs.
+- GE-Proton11-16 adds `FSR4_MODEL` (alias `PROTON_FSR4_MODEL`) for AMD GPUs.
+  The model defaults to the GPU’s automatic choice. The available overrides
+  are `fp8`, `int8`, `int8_lite`, and `int8_rdna2`. INT8 Lite requires
+  an FSR 4.1.2 or newer DLL.
 - `PROTON_MLFG_UPGRADE=1` depends on FSR 4. Proton-CachyOS requires FSR
   4.0.3 or newer. The optional RDNA3 workaround is
   `DXIL_SPIRV_CONFIG=wmma_rdna3_workaround`. Proton-EM enables MLFG with
   FSR 4 by default and documents value `0` as the opt-out.
+
+### GE-Proton renderer and controller overrides
+
+- Current GE-Proton enables D7VK and D8VK by default. Use
+  `PROTON_NO_D7VK=1` to fall back to Wine’s DirectDraw implementation or
+  `PROTON_NO_D8VK=1` to fall back to WineD3D for Direct3D 8.
+  Older D7VK opt-in switches are available on builds that still read them.
+- `PROTON_ENABLE_KEYBOARD_GAMEPADS=1` keeps the built-in joystick visible
+  on supported analog keyboards. `PROTON_SONY_BT_STEADY_REPORTS=0` disables
+  repeated input reports for compatible Sony controllers presented as a
+  wired DualShock 4 over Bluetooth.
+
+See the [GE-Proton11-16 runtime options](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-16/README.md#options).
 
 ### lsfg-vk v2 frame generation
 

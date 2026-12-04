@@ -32,6 +32,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
             this.add (ntsync_tile);
             this.add (local_shader_cache_tile);
             add (create_environment_combo ("prefer-sdl", { _("Off"), _("On") }));
+            add (create_tile ("proton-keyboard-gamepads"));
+            add (create_tile ("proton-no-sony-bt-steady-reports"));
             add (create_environment_combo ("proton-pipewire", { _("Off"), _("On") }));
             this.add (no_steaminput_tile);
             this.add (wine_vk_use_sync2_tile);
