@@ -7,7 +7,6 @@ REPOSITORY=${GITHUB_REPOSITORY:-Vysp3r/ProtonPlus}
 APPIMAGE_APPDIR=${PROTONPLUS_APPIMAGE_APPDIR:-"$PWD/AppDir"}
 APPIMAGE_LOCALE_SOURCE=${PROTONPLUS_APPIMAGE_LOCALE_SOURCE:-/usr/share/locale}
 VERIFY_ENVIRONMENT=${1:-}
-APPIMAGETOOL_VERSION=1.9.1
 
 case "$APPIMAGE_APPDIR" in
     /*) ;;
@@ -15,8 +14,7 @@ case "$APPIMAGE_APPDIR" in
 esac
 
 case "$ARCH" in
-    x86_64) appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
-    aarch64) appimagetool_sha256=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
+    x86_64|aarch64) ;;
     *)
         printf 'Unsupported AppImage architecture: %s\n' "$ARCH" >&2
         exit 1
@@ -44,7 +42,7 @@ verify_linkage() {
 if [ "$VERIFY_ENVIRONMENT" = --verify-environment ]; then
     for tool in bash gcc valac meson ninja pkg-config glib-compile-resources \
         glib-compile-schemas msgfmt desktop-file-validate patchelf ldd curl file \
-        sha256sum zsyncmake quick-sharun; do
+        sha256sum quick-sharun; do
         if ! command -v "$tool" >/dev/null 2>&1; then
             printf 'Required AppImage tool missing: %s\n' "$tool" >&2
             exit 1
@@ -85,8 +83,7 @@ export DEPLOY_P11KIT=1
 # Deploy dependencies
 APPDIR="$APPIMAGE_APPDIR" OUTPUT_APPIMAGE=0 quick-sharun /usr/bin/protonplus "$@"
 
-# The self-update hook uses this to choose its updater binary. The standard
-# AppImage runtime does not export it.
+# The self-update hook uses this to choose its updater binary.
 printf 'APPIMAGE_ARCH=%s\n' "$ARCH" >> "$APPIMAGE_APPDIR/.env"
 
 # Quick-Sharun matches catalogs against the lowercase executable name and
@@ -111,24 +108,18 @@ find "$APPIMAGE_LOCALE_SOURCE" -type f \
 install -Dm644 data/com.vysp3r.ProtonPlus.metainfo.xml.in \
     "$APPIMAGE_APPDIR/usr/share/metainfo/com.vysp3r.ProtonPlus.metainfo.xml"
 
-# Package the full AppDir as SquashFS for standard AppImage runtimes.
+# Keep SquashFS desktop metadata alongside the DwarFS payload in one AppImage.
 output_dir=./dist
 mkdir -p "$output_dir"
 package_dir=$(mktemp -d "$output_dir/.appimage.XXXXXX")
 trap 'rm -rf "$package_dir"' EXIT
 
-appimagetool="appimagetool-$ARCH.AppImage"
-curl --fail --location --retry 3 --output "$package_dir/$appimagetool" \
-    "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/$appimagetool"
-printf '%s  %s\n' "$appimagetool_sha256" "$package_dir/$appimagetool" | sha256sum --check
-chmod +x "$package_dir/$appimagetool"
-
 file="ProtonPlus-$VERSION-anylinux-$ARCH.AppImage"
 update_info="gh-releases-zsync|${REPOSITORY%/*}|${REPOSITORY#*/}|latest|*${ARCH}.AppImage.zsync"
-# zsyncmake writes the sidecar in its working directory.
 (
     cd "$package_dir"
-    APPIMAGE_EXTRACT_AND_RUN=1 "./$appimagetool" --updateinformation "$update_info" "$APPIMAGE_APPDIR" "$file"
+    APPDIR="$APPIMAGE_APPDIR" OUTPATH="$PWD" UPINFO="$update_info" \
+        SQUASHFS_METADATA_SIDECAR=1 quick-sharun --make-appimage
 )
 test -s "$package_dir/$file"
 test -s "$package_dir/$file.zsync"

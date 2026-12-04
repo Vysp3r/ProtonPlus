@@ -16,7 +16,7 @@ esac
 set -- base-devel curl wget git meson ninja vala gcc pkgconf glib2 cairo gtk4 libadwaita \
     json-glib libsoup3 libgee libarchive sqlite libyaml gettext desktop-file-utils appstream \
     libxml2 bluez-libs libnm glib-networking libproxy mesa patchelf sdl3 \
-    libx11 libxrandr libxss pulseaudio pulseaudio-alsa xorg-server-xvfb zsync
+    libx11 libxrandr libxss pulseaudio pulseaudio-alsa xorg-server-xvfb
 
 echo "Installing stock AppImage build dependencies..."
 pacman -Syu --noconfirm "$@" || exit 1

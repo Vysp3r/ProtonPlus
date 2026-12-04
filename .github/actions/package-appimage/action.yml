@@ -25,17 +25,18 @@ runs:
             cat > "$appimage"
             chmod +x "$appimage"
             test "$("$appimage" --appimage-updateinformation)" = "$2"
+            test ! -e /dev/fuse
+            DISABLE_AUTO_UPDATES=1 GSETTINGS_BACKEND=memory "$appimage" version
             app_id=com.vysp3r.ProtonPlus
             "$appimage" --appimage-extract >/dev/null
-            test -s "squashfs-root/$app_id.desktop"
-            test -s squashfs-root/.DirIcon
-            test -s "squashfs-root/usr/share/metainfo/$app_id.metainfo.xml"
-            grep -aFq "$app_id.State" squashfs-root/share/glib-2.0/schemas/gschemas.compiled
-            APPIMAGE_EXTRACT_AND_RUN=1 GSETTINGS_BACKEND=memory "$appimage" version
+            test -s "AppDir/$app_id.desktop"
+            test -s AppDir/.DirIcon
+            test -s "AppDir/usr/share/metainfo/$app_id.metainfo.xml"
+            grep -aFq "$app_id.State" AppDir/share/glib-2.0/schemas/gschemas.compiled
           ' sh "$file" "gh-releases-zsync|${repo%/*}|${repo#*/}|latest|*${ARCH}.AppImage.zsync" \
           < "$appimage" | grep -Fx "ProtonPlus $VERSION"
 
-    - name: Check SquashFS and GUI startup on Ubuntu 22.04
+    - name: Check SquashFS desktop metadata and GUI startup on Ubuntu 22.04
       shell: bash
       run: |
         docker build -t protonplus-appimage-smoke - <<'EOF'
@@ -49,9 +50,14 @@ runs:
         docker run --rm --network none --mount "type=bind,src=$appimage,dst=/ProtonPlus.AppImage,readonly" \
           protonplus-appimage-smoke sh -ec '
             offset=$(/ProtonPlus.AppImage --appimage-offset)
-            unsquashfs -s -offset "$offset" /ProtonPlus.AppImage
+            metadata_dir=$(mktemp -d)
+            unsquashfs -d "$metadata_dir/metadata" -offset "$offset" /ProtonPlus.AppImage
+            test -s "$metadata_dir/metadata/com.vysp3r.ProtonPlus.desktop"
+            test -s "$metadata_dir/metadata/.DirIcon"
+            test -s "$metadata_dir/metadata/AppRun"
+            test ! -e /dev/fuse
             export HOME=$(mktemp -d)
-            export APPIMAGE_EXTRACT_AND_RUN=1 DISABLE_AUTO_UPDATES=1
+            export DISABLE_AUTO_UPDATES=1
             export GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_A11Y=none
             xvfb-run -a dbus-run-session -- sh -ec "
                 /ProtonPlus.AppImage &

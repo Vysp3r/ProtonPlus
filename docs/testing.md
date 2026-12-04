@@ -235,10 +235,10 @@ substantially more time than native unit tests.
 Meson suite in Docker or Podman. The **CI** and **Release** workflows also
 install each distro package in a fresh container. AppImage jobs build with
 stock Arch dependencies. The jobs verify the embedded update URL and zsync
-metadata, then extract the artifact and run `protonplus version` in a Debian
-container. They also read the SquashFS payload with `unsquashfs` and check that
-ProtonPlus opens a window under Xvfb on Ubuntu 22.04. Both runtime checks run
-with networking disabled.
+metadata, then check the extracted DwarFS payload in a Debian container. They
+also read the SquashFS desktop metadata sidecar with `unsquashfs`. The CLI
+version check on Debian and the Xvfb window check on Ubuntu 22.04 both exercise
+uruntime's automatic fallback without FUSE or networking.
 
 From the directory containing `ProtonPlus-$VERSION-source.tar.gz`, run
 `packaging/appimage/build-container.sh` with Docker and export `VERSION` and
