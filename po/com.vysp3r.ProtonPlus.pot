@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 11:24-0500\n"
+"POT-Creation-Date: 2026-12-04 11:43-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -510,111 +510,111 @@ msgstr ""
 msgid "%ds"
 msgstr ""
 
-#: src/globals.vala:38 src/widgets/preferences/preferences-theme-row.vala:15
+#: src/globals.vala:40 src/widgets/preferences/preferences-theme-row.vala:15
 msgid "System"
 msgstr ""
 
-#: src/globals.vala:39
+#: src/globals.vala:41
 msgid "Arabic"
 msgstr ""
 
-#: src/globals.vala:40
+#: src/globals.vala:42
 msgid "Belarusian"
 msgstr ""
 
-#: src/globals.vala:41
+#: src/globals.vala:43
 msgid "Bosnian"
 msgstr ""
 
-#: src/globals.vala:42
+#: src/globals.vala:44
 msgid "Czech"
 msgstr ""
 
-#: src/globals.vala:43
+#: src/globals.vala:45
 msgid "German"
 msgstr ""
 
-#: src/globals.vala:44
+#: src/globals.vala:46
 msgid "English"
 msgstr ""
 
-#: src/globals.vala:45
+#: src/globals.vala:47
 msgid "Greek"
 msgstr ""
 
-#: src/globals.vala:46
+#: src/globals.vala:48
 msgid "Spanish"
 msgstr ""
 
-#: src/globals.vala:47
+#: src/globals.vala:49
 msgid "Finnish"
 msgstr ""
 
-#: src/globals.vala:48
+#: src/globals.vala:50
 msgid "French"
 msgstr ""
 
-#: src/globals.vala:49
+#: src/globals.vala:51
 msgid "Croatian"
 msgstr ""
 
-#: src/globals.vala:50
+#: src/globals.vala:52
 msgid "Indonesian"
 msgstr ""
 
-#: src/globals.vala:51
+#: src/globals.vala:53
 msgid "Italian"
 msgstr ""
 
-#: src/globals.vala:52
+#: src/globals.vala:54
 msgid "Japanese"
 msgstr ""
 
-#: src/globals.vala:53
+#: src/globals.vala:55
 msgid "Georgian"
 msgstr ""
 
-#: src/globals.vala:54
+#: src/globals.vala:56
 msgid "Dutch"
 msgstr ""
 
-#: src/globals.vala:55
+#: src/globals.vala:57
 msgid "Polish"
 msgstr ""
 
-#: src/globals.vala:56
+#: src/globals.vala:58
 msgid "Portuguese (Portugal)"
 msgstr ""
 
-#: src/globals.vala:57
+#: src/globals.vala:59
 msgid "Russian"
 msgstr ""
 
-#: src/globals.vala:58
+#: src/globals.vala:60
 msgid "Serbian (Latin)"
 msgstr ""
 
-#: src/globals.vala:59
+#: src/globals.vala:61
 msgid "Slovak"
 msgstr ""
 
-#: src/globals.vala:60
+#: src/globals.vala:62
 msgid "Swedish"
 msgstr ""
 
-#: src/globals.vala:61
+#: src/globals.vala:63
 msgid "Ukrainian"
 msgstr ""
 
-#: src/globals.vala:62
+#: src/globals.vala:64
 msgid "Vietnamese"
 msgstr ""
 
-#: src/globals.vala:63
+#: src/globals.vala:65
 msgid "Chinese"
 msgstr ""
 
-#: src/globals.vala:64
+#: src/globals.vala:66
 msgid "Chinese (Traditional)"
 msgstr ""
 
@@ -7528,7 +7528,8 @@ msgid "GitHub Download Mirror"
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:312
-msgid "Example: https://mirror.example/"
+#, c-format
+msgid "Example: %s"
 msgstr ""
 
 #: src/widgets/preferences/preferences-dialog.vala:314

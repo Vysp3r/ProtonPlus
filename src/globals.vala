@@ -26,6 +26,8 @@ namespace ProtonPlus.Globals {
     public static bool OBS_VKCAPTURE_FLATPAK_PLUGIN_INSTALLED;
     public static bool VKBASALT_INSTALLED;
     private static bool loaded = false;
+    private static bool system_language_saved = false;
+    private static string? system_language;
 
     public struct LanguageItem {
         public string code;
@@ -60,12 +62,17 @@ namespace ProtonPlus.Globals {
                    { "sv", _("Swedish"), 21 },
                    { "uk", _("Ukrainian"), 22 },
                    { "vi", _("Vietnamese"), 23 },
-                   { "zh-CN", _("Chinese"), 24 },
-                   { "zh-TW", _("Chinese (Traditional)"), 25 }
+                   { "zh_CN", _("Chinese"), 24 },
+                   { "zh_TW", _("Chinese (Traditional)"), 25 }
         };
     }
 
     public static void setupLanguage () {
+        if (!system_language_saved) {
+            system_language = Environment.get_variable ("LANGUAGE");
+            system_language_saved = true;
+        }
+
         string current_locale = "";
 
         if (Globals.SETTINGS != null) {
@@ -79,15 +86,21 @@ namespace ProtonPlus.Globals {
             }
         }
 
-        if (current_locale == "system" || current_locale == "") {
+        var override_language = current_locale != "system" && current_locale != "";
+        string? language = override_language ? current_locale : system_language;
+        if (language == null)
             Environment.unset_variable ("LANGUAGE");
-            current_locale = "";
-        } else {
-            Environment.set_variable ("LANGUAGE", current_locale, true);
-        }
+        else
+            Environment.set_variable ("LANGUAGE", language, true);
 
-        Intl.setlocale (LocaleCategory.ALL, current_locale);
-        Intl.setlocale (LocaleCategory.MESSAGES, current_locale);
+        Intl.setlocale (LocaleCategory.ALL, "");
+        var messages_locale = Intl.setlocale (LocaleCategory.MESSAGES, null);
+        // GNU gettext ignores LANGUAGE in the C locale.
+        if (override_language && (messages_locale == "C" || messages_locale == "POSIX" ||
+            messages_locale == "C.UTF-8" || messages_locale == "C.utf8")) {
+            if (Intl.setlocale (LocaleCategory.MESSAGES, "en_US.UTF-8") == null)
+                Intl.setlocale (LocaleCategory.MESSAGES, "en_GB.UTF-8");
+        }
 
         Intl.bindtextdomain (Config.APP_ID, Environment.get_variable ("LOCALE_DIR") ?? Config.LOCALE_DIR);
         Intl.bind_textdomain_codeset (Config.APP_ID, "UTF-8");

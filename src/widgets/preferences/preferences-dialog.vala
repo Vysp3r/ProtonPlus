@@ -309,7 +309,7 @@ namespace ProtonPlus.Widgets.Preferences {
                 show_apply_button = true
             };
             Utils.TextInputMetadataPolicy.apply (mirror_row, Utils.TextInputFieldKind.URL);
-            mirror_row.set_tooltip_text (_("Example: https://mirror.example/"));
+            mirror_row.set_tooltip_text (_("Example: %s").printf ("https://mirror.example/"));
             Globals.SETTINGS.bind (Utils.GitHubDownloadMirror.SETTINGS_KEY, mirror_row, "text", SettingsBindFlags.GET);
             var mirror_description = _("Use a trusted mirror for GitHub release downloads. Leave empty for direct downloads.");
             var mirror_help = new Gtk.Label (mirror_description) {
