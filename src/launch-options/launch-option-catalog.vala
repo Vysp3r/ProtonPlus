@@ -46,7 +46,8 @@ namespace ProtonPlus.LaunchOptions {
         COMMAND_BOUNDARY,
         COMPOSITE_DYNAMIC,
         OPAQUE_CONTEXT_DEPENDENT,
-        CUSTOM_WRAPPER
+        CUSTOM_WRAPPER,
+        CUSTOM_ENVIRONMENT
     }
 
     public enum LaunchPlaceholderPolicy {
@@ -65,7 +66,8 @@ namespace ProtonPlus.LaunchOptions {
         WRAPPER_SELECTION,
         COMPOSITE_EMISSION,
         RAW_CONTEXT_DEPENDENT,
-        DYNAMIC_WRAPPER_EXECUTABLE
+        DYNAMIC_WRAPPER_EXECUTABLE,
+        DYNAMIC_ENVIRONMENT_ASSIGNMENTS
     }
 
     public enum LaunchOptionApplicability {
@@ -809,6 +811,16 @@ namespace ProtonPlus.LaunchOptions {
                     LaunchOptionSemanticKind.CUSTOM_WRAPPER,
                     LaunchPlaceholderPolicy.REQUIRED,
                     LaunchOptionEmissionMode.DYNAMIC_WRAPPER_EXECUTABLE,
+                    "", "", {}, {}, "", {}, {}, {},
+                    LaunchOptionApplicability.GENERIC, {}, false,
+                    LaunchOptionSupport.VERIFIED_CURRENT, true
+                );
+            }
+            if (id == LaunchCustomEnvironmentInput.OPTION_ID) {
+                return new LaunchOptionSemantics (
+                    LaunchOptionSemanticKind.CUSTOM_ENVIRONMENT,
+                    LaunchPlaceholderPolicy.REQUIRED,
+                    LaunchOptionEmissionMode.DYNAMIC_ENVIRONMENT_ASSIGNMENTS,
                     "", "", {}, {}, "", {}, {}, {},
                     LaunchOptionApplicability.GENERIC, {}, false,
                     LaunchOptionSupport.VERIFIED_CURRENT, true
@@ -1879,7 +1891,15 @@ namespace ProtonPlus.LaunchOptions {
             add_option ("renderer-dx11", _("DirectX 11 renderer"), _("Asks the game to use DirectX 11 if it recognizes the -dx11 flag."), LaunchOptionCategory.GAME_ARGUMENTS, 30, { "-dx11" }, {}, LaunchLineType.ARGUMENT);
             add_option ("renderer-dx12", _("DirectX 12 renderer"), _("Asks the game to use DirectX 12 if it recognizes the -dx12 flag."), LaunchOptionCategory.GAME_ARGUMENTS, 40, { "-dx12" }, {}, LaunchLineType.ARGUMENT);
             add_option ("developer-console", _("Developer console"), _("Enables the in-game console in games that recognize the -console flag."), LaunchOptionCategory.GAME_ARGUMENTS, 50, { "-console" }, { "Console" }, LaunchLineType.ARGUMENT);
-            add_option ("custom-game-arguments", _("Custom game arguments"), _("Passes additional arguments directly to the game. Enter one argument per entry."), LaunchOptionCategory.GAME_ARGUMENTS, 60, { "custom", "arguments", "unknown" }, {}, LaunchLineType.ADDITIONAL, "", false, LaunchOptionExpertise.ADVANCED);
+            // xgettext:no-c-format
+            add_option (LaunchCustomEnvironmentInput.OPTION_ID, _("Custom environment variables"),
+                _("Sets environment variables before %command%. Enter one NAME=value assignment per entry."),
+                LaunchOptionCategory.GAME_ARGUMENTS, 59, { "custom", "environment", "variable", "assignment" }, {},
+                LaunchLineType.ENVIRONMENT, "", false, LaunchOptionExpertise.ADVANCED);
+            add_option ("custom-game-arguments", _("Custom launch options"),
+                _("Add environment variables before the game command or arguments after it."),
+                LaunchOptionCategory.GAME_ARGUMENTS, 60, { "custom", "arguments", "environment", "variable", "assignment" },
+                {}, LaunchLineType.ADDITIONAL, "", false, LaunchOptionExpertise.ADVANCED);
             add_option ("native-game-wrapper", _("Native game wrapper"), _("Runs a native Linux game through an installed TinkerGame or SteamTinkerLaunch executable."), LaunchOptionCategory.GAME_ARGUMENTS, 65, { "tinkergame", "steamtinkerlaunch" }, {}, LaunchLineType.WRAPPER);
             add_option (LaunchCustomWrapperInput.OPTION_ID, _("Custom wrapper"), _("Run an executable or script before the Steam game command."), LaunchOptionCategory.GAME_ARGUMENTS, 70, { "script", "executable", "bgmod", "%command%" }, {}, LaunchLineType.WRAPPER, "", true);
 

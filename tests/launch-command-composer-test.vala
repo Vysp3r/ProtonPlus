@@ -72,7 +72,7 @@ namespace AppTests.LaunchCommandComposerTest {
         assert_code (multiple, LaunchCommandCompositionDiagnosticCode.EMPTY_OR_UNSAFE_ARGUMENT);
 
         var unsafe = compose ({
-            new LaunchCommandSelection ("custom-game-arguments", { "%command%" })
+            new LaunchCommandSelection ("custom-game-arguments", { "'%comm'and%" }, "", {}, true)
         });
         assert (!unsafe.is_valid);
         assert_code (unsafe, LaunchCommandCompositionDiagnosticCode.EMBEDDED_COMMAND_PLACEHOLDER);

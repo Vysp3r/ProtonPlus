@@ -149,12 +149,21 @@ namespace ProtonPlus.LaunchOptions {
             return indexes.to_array ();
         }
 
+        public int[] get_custom_environment_indexes () {
+            var indexes = new ArrayList<int> ();
+            foreach (var token in unrecognized_tokens) {
+                if (token.kind == LaunchCommandUnrecognizedKind.UNKNOWN_ENVIRONMENT_ASSIGNMENT)
+                    indexes.add (token.token_index);
+            }
+            return indexes.to_array ();
+        }
+
         public bool is_custom_game_argument_index (int index) {
             if (index < 0 || index >= tokens.size)
                 return false;
             foreach (var unrecognized in unrecognized_tokens) {
                 if (unrecognized.token_index == index)
-                    return true;
+                    return unrecognized.kind != LaunchCommandUnrecognizedKind.UNKNOWN_ENVIRONMENT_ASSIGNMENT;
             }
             foreach (var wrapper in wrappers) {
                 if (wrapper.unknown_argument_indexes.contains (index))
@@ -732,7 +741,7 @@ namespace ProtonPlus.LaunchOptions {
             }
         }
 
-        bool split_environment_assignment (string token, out string key, out string value) {
+        internal static bool split_environment_assignment (string token, out string key, out string value) {
             key = "";
             value = "";
             var separator = token.index_of_char ('=');
@@ -746,7 +755,7 @@ namespace ProtonPlus.LaunchOptions {
             return true;
         }
 
-        bool is_environment_key (string value) {
+        static bool is_environment_key (string value) {
             if (value.length == 0 || !((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= 'a' && value[0] <= 'z') || value[0] == '_'))
                 return false;
             for (var index = 1; index < value.length; index++) {

@@ -17,6 +17,15 @@ options and lets you remove them individually. **Command preview** shows the
 resulting launch command for each selected game. For steps to change settings
 and apply them, see the [Steam games guide](usage.md#manage-steam-games).
 
+## Custom launch options
+
+Choose **Add launch option** → **Custom launch options** and set each entry's
+position to **Before** or **After** `%command%`. Saved custom entries open with
+their existing positions selected. Before entries use one
+`NAME=value` assignment, such as `PROTON_FSR4_INDICATOR=1`, and are placed
+ahead of wrappers. After entries are passed as individual arguments to the
+game. Use quotes around spaces in a value or argument.
+
 ## Custom wrappers
 
 Under **Game arguments**, enter an absolute executable path or a relative path

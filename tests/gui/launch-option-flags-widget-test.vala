@@ -562,11 +562,11 @@ void check_typed_arguments_and_resolution () {
     editor.set_preview_sources ({ "First", "Second" }, { "--first --first", "%command% '--second value'" });
     assert (editor.can_clear);
     var add_argument = (Gtk.Button) find_widget (editor, (widget) => widget is Gtk.Button
-        && widget.tooltip_text == "Add custom argument");
+        && widget.tooltip_text == "Add custom launch option");
     assert (add_argument != null);
     add_argument.clicked ();
     var argument = (Adw.EntryRow) find_widget (editor, (widget) => widget is Adw.EntryRow
-        && ((Adw.EntryRow) widget).title == "Argument");
+        && ((Adw.EntryRow) widget).title == "Launch option");
     assert (argument != null);
     argument.text = "--new 'two words'";
     assert (argument.has_css_class ("error") && !editor.writing_allowed);
@@ -576,6 +576,65 @@ void check_typed_arguments_and_resolution () {
     assert (editor.prepare_write_for_source ("%command% '--second value'").launch_line
         == "%command% '--second value' --new='two words'");
     ProtonPlus.Globals.GAMESCOPE_INSTALLED = false;
+}
+
+void check_custom_option_placement () {
+    var editor = new ProtonPlus.Widgets.Games.LaunchOptionsEditor.Box ();
+    editor.set_capability_context (new LaunchCommandCapabilityContext ());
+    editor.set_text ("EXAMPLE='old value' %command% --game");
+    var options = find_widget (editor, widget => widget is Adw.ExpanderRow
+        && ((Adw.ExpanderRow) widget).title == "Custom launch options") as Adw.ExpanderRow;
+    assert (options != null && options.visible);
+    var assignment = find_widget (options, widget => widget is Adw.EntryRow
+        && ((Adw.EntryRow) widget).text == "EXAMPLE='old value'") as Adw.EntryRow;
+    var argument = find_widget (options, widget => widget is Adw.EntryRow
+        && ((Adw.EntryRow) widget).text == "--game") as Adw.EntryRow;
+    assert (assignment != null && argument != null);
+    var assignment_position = find_widget (assignment, widget => widget is Gtk.DropDown) as Gtk.DropDown;
+    var argument_position = find_widget (argument, widget => widget is Gtk.DropDown) as Gtk.DropDown;
+    assert (assignment_position.selected == 0 && argument_position.selected == 1);
+    assignment_position.selected = 1;
+    assert (editor.prepare_write ().launch_line == "%command% --game EXAMPLE='old value'");
+    assignment_position.selected = 0;
+    assert (!editor.is_dirty);
+
+    argument_position.selected = 0;
+    assert (argument.has_css_class ("error") && !editor.writing_allowed);
+    argument.text = "SECOND=1";
+    assert (editor.prepare_write ().launch_line == "EXAMPLE='old value' SECOND=1 %command%");
+
+    var add = find_widget (options, widget => widget is Gtk.Button
+        && widget.tooltip_text == "Add custom launch option") as Gtk.Button;
+    add.clicked ();
+    var added = find_widget (options, widget => widget is Adw.EntryRow
+        && ((Adw.EntryRow) widget).text == "") as Adw.EntryRow;
+    added.text = "PROTON_FSR4_INDICATOR=1";
+    assert (editor.prepare_write ().launch_line == "EXAMPLE='old value' SECOND=1 %command% PROTON_FSR4_INDICATOR=1");
+    var added_position = find_widget (added, widget => widget is Gtk.DropDown) as Gtk.DropDown;
+    added_position.selected = 0;
+    assert (editor.prepare_write ().launch_line == "EXAMPLE='old value' SECOND=1 PROTON_FSR4_INDICATOR=1 %command%");
+
+    editor.set_text ("ORIGINAL=1 %command% --game");
+    var remove_all = find_widget (options, widget => widget is Gtk.Button
+        && widget.tooltip_text == "Remove Custom launch options") as Gtk.Button;
+    assert (remove_all.activate_action ("launch-options.remove", "s", "custom-game-arguments"));
+    assert (editor.prepare_write ().launch_line == "");
+
+    var first = "FIRST=1 %command% --first";
+    var second = "--second";
+    editor.set_text ("");
+    editor.set_preview_sources ({ "First", "Second" }, { first, second });
+    assert (remove_all.activate_action ("launch-options.remove", "s", "custom-game-arguments"));
+    assert (editor.prepare_write_for_source (first).launch_line == "");
+    assert (editor.prepare_write_for_source (second).launch_line == "");
+    add.clicked ();
+    added = find_widget (options, widget => widget is Adw.EntryRow
+        && ((Adw.EntryRow) widget).text == "") as Adw.EntryRow;
+    added.text = "SHARED=1";
+    added_position = find_widget (added, widget => widget is Gtk.DropDown) as Gtk.DropDown;
+    added_position.selected = 0;
+    assert (editor.prepare_write_for_source (first).launch_line == "SHARED=1 %command%");
+    assert (editor.prepare_write_for_source (second).launch_line == "SHARED=1 %command%");
 }
 
 void check_scopebuddy_controls () {
@@ -988,6 +1047,7 @@ int run_widget_tests (string[] args) {
     check_runtime_control_values ();
     check_inline_combo ();
     check_typed_arguments_and_resolution ();
+    check_custom_option_placement ();
     check_scopebuddy_controls ();
     check_custom_wrapper_draft ();
     check_command_preview_height ();

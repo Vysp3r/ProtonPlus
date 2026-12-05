@@ -196,7 +196,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
 
         void build_current_rows () {
             foreach (var metadata in catalog.get_ordered ()) {
-                if (metadata.id == "steam-command" || metadata.id == LsfgVkOptions.DISABLE_ID || metadata.id == LsfgVkOptions.CONFIG_ID)
+                if (metadata.id == "steam-command" || metadata.id == LsfgVkOptions.DISABLE_ID
+                    || metadata.id == LsfgVkOptions.CONFIG_ID || metadata.id == LaunchCustomEnvironmentInput.OPTION_ID)
                     continue;
                 var control = presentations.lookup (metadata.id);
                 var single_widget = control != null && control.widgets.size == 1 ? control.widgets[0] : null;
@@ -452,7 +453,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 var configured = get_configured_values (source);
                 var changed = new Gee.ArrayList<string> ();
                 foreach (var id in modified) {
-                    if (!removed_options.contains (id) || configured.has_key (id))
+                    if (!removed_options.contains (id) || configured.has_key (id)
+                        || has_selection (selections, id))
                         changed.add (id);
                 }
                 foreach (var id in removed_options) {
@@ -469,7 +471,16 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             }
             return writer.prepare_source (source, selections, modified,
                 diagnostics, capability_context, edit_state.explicit_clear, false,
-                source != loaded_source && !removed_options.contains ("custom-game-arguments"));
+                source != loaded_source && !removed_options.contains (LaunchOptionArgumentList.OPTION_ID),
+                source != loaded_source && !removed_options.contains (LaunchCustomEnvironmentInput.OPTION_ID));
+        }
+
+        bool has_selection (LaunchCommandSelection[] selections, string id) {
+            foreach (var selection in selections) {
+                if (selection.option_id == id)
+                    return true;
+            }
+            return false;
         }
 
         public void set_capability_context (LaunchCommandCapabilityContext? context,
@@ -498,7 +509,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             gpu_vendor_group.reset_controls ();
             var parsed = new LaunchCommandParser (catalog).parse (loaded_source);
             launch_option_handlers.load_from_parse_result (parsed, catalog);
-            advanced_options_group.load_custom_arguments (parsed);
+            advanced_options_group.load_from_parse_result (parsed);
             game_arguments_group.load_from_parse_result (parsed);
             wrapper_group.normalize_selection ();
             wrapper_group.load_raw_arguments (parsed);
@@ -578,7 +589,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
 
             var sources = collect_sources ();
             foreach (var source in sources) {
-                if (removed_options.contains (source.option_id)
+                // Adding new entries after removing the combined list replaces both
+                // kinds of custom content in each game's source.
+                if (source.option_id != LaunchOptionArgumentList.OPTION_ID
+                    && source.option_id != LaunchCustomEnvironmentInput.OPTION_ID
+                    && removed_options.contains (source.option_id)
                     && (source.get_selection () != null || source.get_diagnostic () != null))
                     removed_options.remove (source.option_id);
             }
@@ -693,6 +708,9 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             edit_state.update (collect_sources ());
             if (configured_values.has_key (id))
                 removed_options.add (id);
+            var environment_id = LaunchCustomEnvironmentInput.OPTION_ID;
+            if (id == LaunchOptionArgumentList.OPTION_ID && configured_values.has_key (environment_id))
+                removed_options.add (environment_id);
             refreshing_controls = false;
             refresh_state (true);
             add_button.grab_focus ();
@@ -712,6 +730,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 var modified = edit_state.is_option_modified (id);
                 var configured = !edit_state.explicit_clear && !removed_options.contains (id)
                     && !modified && configured_values.has_key (id);
+                var custom_options = id == LaunchOptionArgumentList.OPTION_ID;
+                var environment_id = LaunchCustomEnvironmentInput.OPTION_ID;
+                if (custom_options)
+                    configured |= !edit_state.explicit_clear && !removed_options.contains (environment_id)
+                        && !edit_state.is_option_modified (environment_id) && configured_values.has_key (environment_id);
                 if (id == LsfgVkOptions.PROFILE_ID && !lsfg_vk_changed)
                     configured |= !edit_state.explicit_clear && !removed_options.contains (LsfgVkOptions.DISABLE_ID)
                         && configured_values.has_key (LsfgVkOptions.DISABLE_ID);
@@ -728,6 +751,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 row.visible = configured || active || (draft_options.contains (id) && editable);
                 remove_buttons.get (id).visible = row.visible;
                 var diagnostic = field_diagnostics.get (id);
+                if (diagnostic == null && custom_options)
+                    diagnostic = field_diagnostics.get (environment_id);
                 var incompatible = row.visible && eligibility.kind == LaunchOptionEligibilityKind.UNAVAILABLE_RUNTIME;
                 if (incompatible && !checking_tool_capabilities) {
                     incompatible_count++;
@@ -752,7 +777,10 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                     control.apply_metadata (detail);
                 }
                 var tile = row as LaunchOptionTile;
-                var value = configured ? configured_values.get (id) : "";
+                var value = configured && !custom_options ? configured_values.get (id) : "";
+                if (configured && custom_options && (configured_values.get (id) == _("Varies by game")
+                    || configured_values.get (environment_id) == _("Varies by game")))
+                    value = _("Varies by game");
                 if (tile != null && editable && tile.tokens.length == 1 && value == tile.tokens[0])
                     value = "";
                 var subtitle = row == lsfg_vk ? lsfg_vk.mode_summary () :
@@ -831,7 +859,12 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             foreach (var token in parsed.get_custom_game_arguments ())
                 raw_args.add (token.raw);
             if (raw_args.size > 0)
-                values.set ("custom-game-arguments", string.joinv (" ", raw_args.to_array ()));
+                values.set (LaunchOptionArgumentList.OPTION_ID, string.joinv (" ", raw_args.to_array ()));
+            var raw_environment = new Gee.ArrayList<string> ();
+            foreach (var index in parsed.get_custom_environment_indexes ())
+                raw_environment.add (parsed.tokens[index].raw);
+            if (raw_environment.size > 0)
+                values.set (LaunchCustomEnvironmentInput.OPTION_ID, string.joinv (" ", raw_environment.to_array ()));
             foreach (var wrapper in parsed.wrappers) {
                 if (wrapper.unknown_argument_indexes.size == 0)
                     continue;

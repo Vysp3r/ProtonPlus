@@ -570,12 +570,26 @@ namespace AppTests.SteamConfigurationServiceTest {
 
         var path = "\"/tmp/Goverlay Config/bgmod\"";
         var writer = new LaunchCommandWriter ();
-        var selections = new LaunchCommandSelection[] { new LaunchCommandSelection ("custom-wrapper", { path }, "", {}, true) };
-        var capabilities = new LaunchCommandCapabilityContext ();
-        var regular_write = writer.prepare_source ("", selections, { "custom-wrapper" }, {}, capabilities);
-        var shortcut_write = writer.prepare_source ("--shortcut", selections, { "custom-wrapper" }, {}, capabilities);
-        assert (regular_write.launch_line == path + " %command%");
-        assert (shortcut_write.launch_line == path + " %command% --shortcut");
+        var before = "LOCAL_SETTING='with spaces'";
+        var after = "LOCAL_SETTING=argument";
+        var selections = new LaunchCommandSelection[] {
+            new LaunchCommandSelection ("custom-wrapper", { path }, "", {}, true),
+            new LaunchCommandSelection ("custom-environment-variables", { before }, "", {}, true),
+            new LaunchCommandSelection ("custom-game-arguments", { after }, "", {}, true),
+            new LaunchCommandSelection ("launch-backend", {}, "gamescope"),
+            new LaunchCommandSelection ("game-performance")
+        };
+        string[] changed = { "custom-wrapper", "custom-environment-variables", "custom-game-arguments",
+            "launch-backend", "game-performance" };
+        var capabilities = new LaunchCommandCapabilityContext ({
+            LaunchOptionCapability.GAMESCOPE, LaunchOptionCapability.GAME_PERFORMANCE
+        });
+        var regular_write = writer.prepare_source ("", selections, changed, {}, capabilities);
+        var shortcut_write = writer.prepare_source ("--shortcut", selections, changed, {}, capabilities,
+            false, false, true, true);
+        var prefix = before + " game-performance gamescope -- " + path + " %command%";
+        assert (regular_write.launch_line == prefix + " " + after);
+        assert (shortcut_write.launch_line == prefix + " --shortcut " + after);
         assert (service.change_game_launch_options (game, regular_write.launch_line, localconfig).result == SteamConfigurationMutationResult.STAGED);
         assert (service.change_game_launch_options (shortcut, shortcut_write.launch_line, localconfig).result == SteamConfigurationMutationResult.STAGED);
         assert (read (localconfig) == LOCALCONFIG);
@@ -601,7 +615,9 @@ namespace AppTests.SteamConfigurationServiceTest {
         assert (paths[0] == regular_write.launch_line && paths[1] == shortcut_write.launch_line);
         foreach (var launch_line in paths) {
             var parsed = parser.parse (launch_line);
-            assert (parsed.custom_wrapper_index == 0 && parsed.tokens[0].raw == path);
+            assert (parsed.custom_wrapper_index == 4 && parsed.tokens[4].raw == path);
+            assert (parsed.tokens[0].raw == before && parsed.get_custom_environment_indexes ().length == 1);
+            assert (parsed.tokens[parsed.tokens.size - 1].raw == after);
         }
     }
 

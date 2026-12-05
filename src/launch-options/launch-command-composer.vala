@@ -209,6 +209,17 @@ namespace ProtonPlus.LaunchOptions {
                 } else if (semantics.kind == LaunchOptionSemanticKind.ENVIRONMENT_ASSIGNMENT) {
                     append_environment (diagnostics, selection, semantics, environments, request.capabilities);
                     validate_no_additional_arguments (diagnostics, selection);
+                } else if (semantics.kind == LaunchOptionSemanticKind.CUSTOM_ENVIRONMENT) {
+                    foreach (var raw in selection.get_values ()) {
+                        string key;
+                        var diagnostic = LaunchCustomEnvironmentInput.read (raw, out key);
+                        if (diagnostic != null)
+                            add (diagnostics, LaunchCommandCompositionDiagnosticCode.EMPTY_OR_UNSAFE_ARGUMENT,
+                                selection.option_id, diagnostic);
+                        else
+                            environments.add (new LaunchEnvironmentAssignment (key, raw));
+                    }
+                    validate_no_additional_arguments (diagnostics, selection);
                 } else if (semantics.kind == LaunchOptionSemanticKind.WRAPPER_ARGUMENT) {
                     append_wrapper_argument (diagnostics, selection, semantics, wrapper_arguments);
                     validate_no_additional_arguments (diagnostics, selection);
@@ -690,6 +701,10 @@ namespace ProtonPlus.LaunchOptions {
             if (tokens.size != 1 || tokens[0].raw != raw) {
                 add (diagnostics, LaunchCommandCompositionDiagnosticCode.EMPTY_OR_UNSAFE_ARGUMENT, id,
                     "Launch option '%s' must contain one complete shell argument per entry.".printf (id));
+                return;
+            }
+            if (tokens[0].value.contains ("%command%")) {
+                safe (diagnostics, id, tokens[0].value);
                 return;
             }
             output.add (raw);

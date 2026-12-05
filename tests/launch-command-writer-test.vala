@@ -37,6 +37,9 @@ namespace AppTests.LaunchCommandWriterTest {
         Test.add_func ("/launch-command-writer/intentional-custom-duplicates-survive", test_intentional_custom_duplicates_survive);
         Test.add_func ("/launch-command-writer/append-arguments-before-trailing-comment", test_append_arguments_before_trailing_comment);
         Test.add_func ("/launch-command-writer/current-options-preview-and-validation", test_current_options_preview_and_validation);
+        Test.add_func ("/launch-command-writer/custom-environment", test_custom_environment);
+        Test.add_func ("/launch-command-writer/custom-option-placement", test_custom_option_placement);
+        Test.add_func ("/launch-command-writer/custom-environment-preserves-existing-duplicates", test_custom_environment_preserves_existing_duplicates);
         Test.add_func ("/launch-command-writer/custom-wrapper-lifecycle", test_custom_wrapper_lifecycle);
         Test.add_func ("/launch-command-writer/custom-wrapper-preserves-backends", test_custom_wrapper_preserves_backends);
         Test.add_func ("/launch-command-writer/custom-wrapper-batch", test_custom_wrapper_batch);
@@ -257,13 +260,12 @@ namespace AppTests.LaunchCommandWriterTest {
         var parsed = new LaunchCommandParser ().parse (source);
         var custom = parsed.get_custom_game_arguments ();
         var indexes = parsed.get_custom_game_argument_indexes ();
-        assert (custom.size == 2);
-        assert (custom[0].raw == "PROTON_USE_WAYLAND=1");
-        assert (custom[1].raw == "custom-performance");
+        assert (custom.size == 1 && custom[0].raw == "custom-performance");
+        assert (parsed.get_custom_environment_indexes ().length == 1);
 
         var skip_launcher = write (source, {
             new LaunchCommandSelection ("custom-game-arguments",
-                { custom[0].raw, custom[1].raw }, "", {}, true, indexes, source),
+                { custom[0].raw }, "", {}, true, indexes, source),
             new LaunchCommandSelection ("skip-launcher")
         }, { "skip-launcher" });
         assert (skip_launcher.writing_allowed);
@@ -275,8 +277,8 @@ namespace AppTests.LaunchCommandWriterTest {
             new LaunchCommandSelection ("gamemode"),
             new LaunchCommandSelection ("skip-launcher"),
             new LaunchCommandSelection ("custom-game-arguments",
-                { custom[0].raw, "game-performance-v2", "--new-custom" },
-                "", {}, true, { indexes[0], indexes[1], -1 }, source)
+                { "game-performance-v2", "--new-custom" },
+                "", {}, true, { indexes[0], -1 }, source)
         }, { "proton-debug-log", "gamemode", "skip-launcher", "custom-game-arguments" },
             { LaunchOptionCapability.PROTON, LaunchOptionCapability.GAMEMODE });
         assert (combined.writing_allowed);
@@ -286,7 +288,7 @@ namespace AppTests.LaunchCommandWriterTest {
         var removed = write (
             "PROTON_USE_WAYLAND=1 custom-performance %command% -skip-launcher",
             { new LaunchCommandSelection ("custom-game-arguments",
-                { "PROTON_USE_WAYLAND=1", "custom-performance" }) },
+                { "custom-performance" }) },
             { "skip-launcher" }
         );
         assert (removed.writing_allowed);
@@ -400,6 +402,14 @@ namespace AppTests.LaunchCommandWriterTest {
             { "custom-game-arguments", "developer-console" }, {}, capabilities, false, false, true);
         assert (combined.writing_allowed);
         assert (combined.launch_line == source + " -console --new='verbatim value'");
+
+        var shared = new LaunchCommandSelection ("custom-environment-variables", { "SHARED=1" });
+        string[] custom_ids = { shared.option_id, new_argument.option_id };
+        foreach (var original in new string[] { "LOCAL=1 %command% --old", "--different" }) {
+            var replaced = writer.prepare_source (original, { shared, new_argument }, custom_ids, {}, capabilities);
+            assert (replaced.writing_allowed);
+            assert (replaced.launch_line == "SHARED=1 %command% --new='verbatim value'");
+        }
     }
 
     private void test_wrapper_edit_retains_untouched_arguments () {
@@ -785,12 +795,109 @@ namespace AppTests.LaunchCommandWriterTest {
         assert (appended.writing_allowed);
         assert (appended.launch_line == "%command% '# literal' --tag=#exact --extra # keep this comment");
 
-        var compound = write ("%command% && echo trailer # keep this comment", { console }, { "developer-console" });
-        assert (compound.status == LaunchCommandWriteStatus.BLOCKED_UNSAFE_SOURCE);
+        var raw_commands = new string[] {
+            "%command% && echo trailer # keep this comment", "%command% && echo trailer",
+            "%command% --old;echo trailer", "%command% --old >out",
+            "%command% --old\necho trailer", "SETTING=1"
+        };
+        foreach (var command in raw_commands) {
+            assert (write (command, {}).launch_line == command);
+            var compound = write (command, { console }, { "developer-console" });
+            assert (compound.status == LaunchCommandWriteStatus.BLOCKED_UNSAFE_SOURCE);
+            var custom = write (command, { new LaunchCommandSelection ("custom-game-arguments", { "--new" }) },
+                { "custom-game-arguments" });
+            assert (custom.status == LaunchCommandWriteStatus.BLOCKED_UNSAFE_SOURCE);
+        }
+        var quoted = writer.prepare_source ("%command% '--old;literal'", { console },
+            { "developer-console" }, {}, capabilities);
+        assert (quoted.launch_line == "%command% '--old;literal' -console");
     }
 
     private LaunchCommandSelection custom_wrapper (string input) {
         return new LaunchCommandSelection ("custom-wrapper", { input }, "", {}, true);
+    }
+
+    private void test_custom_environment () {
+        const string id = "custom-environment-variables";
+        var writer = new LaunchCommandWriter ();
+        var indicator = new LaunchCommandSelection (id, { "PROTON_FSR4_INDICATOR=1" });
+        var source = "LSFGVK_ENV=1 game-performance %command% --game";
+        var added = write (source, { new LaunchCommandSelection (
+            id, { "LSFGVK_ENV=1", "PROTON_FSR4_INDICATOR=1" }, "", {}, true, { 0, -1 }, source
+        ) }, { id });
+        assert (added.writing_allowed && added.requires_persistence);
+        assert (added.launch_line == "LSFGVK_ENV=1 PROTON_FSR4_INDICATOR=1 game-performance %command% --game");
+        assert (write ("--game", { indicator }, { id }).launch_line == "PROTON_FSR4_INDICATOR=1 %command% --game");
+        assert (write (source, { indicator }, { id }, {}, true).launch_line == "PROTON_FSR4_INDICATOR=1 %command%");
+
+        source = "FIRST=old PROTON_LOG=1 SECOND='keep spaces' %command% FIRST=game";
+        var indexes = new LaunchCommandParser ().parse (source).get_custom_environment_indexes ();
+        var replacement = new LaunchCommandSelection (id, { "FIRST=", "SECOND='keep spaces'" },
+            "", {}, true, indexes, source);
+        assert (write (source, { replacement }, { id }).launch_line
+            == "FIRST= PROTON_LOG=1 SECOND='keep spaces' %command% FIRST=game");
+        assert (write (source, {}, { id }).launch_line == "PROTON_LOG=1 %command% FIRST=game");
+
+        var game_arguments = new LaunchCommandSelection ("custom-game-arguments", { "--new" });
+        assert (write (source, { game_arguments }, { "custom-game-arguments" }).launch_line
+            == "FIRST=old PROTON_LOG=1 SECOND='keep spaces' %command% --new");
+        assert (write (source, { new LaunchCommandSelection (id, { "PROTON_LOG=1" }) }, { id }).status
+            == LaunchCommandWriteStatus.BLOCKED_INVALID_SELECTIONS);
+
+        var from_other_game = writer.prepare_source ("OWN=1 %command% --other", { replacement }, { id }, {},
+            new LaunchCommandCapabilityContext (), false, false, false, true);
+        assert (from_other_game.writing_allowed);
+        assert (from_other_game.launch_line == "OWN=1 FIRST= SECOND='keep spaces' %command% --other");
+
+        foreach (var invalid in new string[] {
+            "--flag", "BAD-NAME=1", "'NAME'=1", "NAME=two words", "NAME='unclosed",
+            "NAME=value; other", "NAME=$(value)", "NAME=%command%", "NAME='two\nlines'"
+        }) {
+            assert (!write ("", { new LaunchCommandSelection (id, { invalid }) }, { id }).writing_allowed);
+        }
+    }
+
+    private void test_custom_option_placement () {
+        const string environment_id = "custom-environment-variables";
+        const string arguments_id = "custom-game-arguments";
+        string[] changed = { environment_id, arguments_id };
+        var argument = new LaunchCommandSelection (arguments_id, { "SETTING='two words'" }, "", {}, true);
+        var moved_after = write ("SETTING='two words' %command% --old", {
+            new LaunchCommandSelection (arguments_id, { "--old", "SETTING='two words'" }, "", {}, true, { 2, -1 })
+        }, changed);
+        assert (moved_after.writing_allowed && moved_after.launch_line == "%command% --old SETTING='two words'");
+        var parsed = new LaunchCommandParser ().parse (moved_after.launch_line);
+        assert (parsed.get_custom_environment_indexes ().length == 0);
+        assert (parsed.get_custom_game_argument_indexes ().length == 2);
+
+        var environment = new LaunchCommandSelection (environment_id, { "SETTING='two words'" });
+        assert (write ("%command% SETTING='two words'", { environment }, changed).launch_line
+            == "SETTING='two words' %command%");
+        assert (write ("", { argument }, { arguments_id }).launch_line == "%command% SETTING='two words'");
+        var appended = new LaunchCommandWriter ().prepare_source ("--old $(opaque)", { argument }, { arguments_id },
+            {}, new LaunchCommandCapabilityContext (), false, false, true);
+        assert (appended.launch_line == "%command% --old $(opaque) SETTING='two words'");
+        assert (write ("", { argument }, { arguments_id }, {}, true).launch_line == "%command% SETTING='two words'");
+        assert (write ("SETTING=1 %command% --old", {}, changed).launch_line == "");
+    }
+
+    private void test_custom_environment_preserves_existing_duplicates () {
+        const string environment_id = "custom-environment-variables";
+        var source = "LOCAL=one LOCAL='second value' gamescope -- %command% --game";
+        var added = new LaunchCommandSelection (environment_id, { "LOCAL=one", "LOCAL='second value'", "EXTRA=1" },
+            "", {}, true, { 0, 1, -1 }, source);
+        var prepared = write (source, { added }, { environment_id });
+        assert (prepared.writing_allowed);
+        assert (prepared.launch_line == "LOCAL=one LOCAL='second value' EXTRA=1 gamescope -- %command% --game");
+
+        var console = new LaunchCommandSelection ("developer-console");
+        assert (write (source, { console }, { console.option_id }).launch_line == source + " -console");
+        var conflict = new LaunchCommandSelection (environment_id, { "LOCAL=three", "LOCAL='second value'" },
+            "", {}, true, { 0, 1 }, source);
+        assert (write (source, { conflict }, { environment_id }).status == LaunchCommandWriteStatus.BLOCKED_INVALID_SELECTIONS);
+        var removed = new LaunchCommandSelection (environment_id, { "LOCAL='second value'" }, "", {}, true, { 1 }, source);
+        assert (write (source, { removed }, { environment_id }).launch_line
+            == "LOCAL='second value' gamescope -- %command% --game");
     }
 
     private void test_custom_wrapper_lifecycle () {

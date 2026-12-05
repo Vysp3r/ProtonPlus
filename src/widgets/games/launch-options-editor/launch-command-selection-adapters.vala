@@ -120,28 +120,30 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
     class LaunchCommandArgumentListSource : Object, ILaunchCommandSelectionSource {
         public string option_id { get; set; }
         unowned LaunchOptionArgumentList arguments;
+        bool environment;
 
         public LaunchCommandArgumentListSource (string selection_id, LaunchOptionArgumentList arguments) {
             Object ();
             option_id = selection_id;
             this.arguments = arguments;
+            environment = selection_id == LaunchCustomEnvironmentInput.OPTION_ID;
         }
 
         public LaunchCommandSelection? get_selection () {
-            if (arguments.get_validation_diagnostic () != null)
+            if (arguments.get_validation_diagnostic (environment) != null)
                 return null;
-            var values = arguments.get_raw_arguments ();
+            var values = arguments.get_raw_arguments (environment);
             return values.length > 0
                 ? new LaunchCommandSelection (option_id, values, "", {}, true,
-                    arguments.get_source_indexes (), arguments.get_loaded_source ()) : null;
+                    arguments.get_source_indexes (environment), arguments.get_loaded_source ()) : null;
         }
 
         public string? get_diagnostic () {
-            return arguments.get_validation_diagnostic ();
+            return arguments.get_validation_diagnostic (environment);
         }
 
         public string get_invalid_value () {
-            return string.joinv ("\x1f", arguments.get_raw_arguments ());
+            return string.joinv ("\x1f", arguments.get_raw_arguments (environment));
         }
     }
 
