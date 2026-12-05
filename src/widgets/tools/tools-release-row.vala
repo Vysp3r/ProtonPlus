@@ -278,7 +278,7 @@ namespace ProtonPlus.Widgets.Tools {
             actions_button.insert_action_group ("release", action_group);
             actions_button.set_has_frame (false);
             actions_button.add_css_class ("flat");
-            actions_button.set_tooltip_text (_("Release Actions"));
+            actions_button.set_tooltip_text (_("More Release Actions"));
             actions_button.update_property (
                 Gtk.AccessibleProperty.LABEL,
                 _("Actions for %s").printf (job.title),
@@ -812,7 +812,7 @@ namespace ProtonPlus.Widgets.Tools {
             case Services.InstallJob.Mode.TINKER_GAME:
                 return _("ProtonPlus updates this installation in place.");
             case Services.InstallJob.Mode.STEAM_TINKER_LAUNCH:
-                return _("Update this installation from its Release Actions.");
+                return _("Update this installation from the release menu.");
             default:
                 return (job.tool is Models.Tools.ProviderTool) ? _("Stays on this version.") : null;
             }
@@ -952,7 +952,7 @@ namespace ProtonPlus.Widgets.Tools {
             var menu = new Menu ();
             var details_section = new Menu ();
             if (release_details_available)
-                details_section.append (_("_Changelog"), "release.changelog");
+                details_section.append (_("View _Changelog"), "release.changelog");
             if (release_details_available && release.page_url != "") {
                 details_section.append (
                     _("Open Release Page"), "release.open-release-page"
@@ -960,7 +960,7 @@ namespace ProtonPlus.Widgets.Tools {
             }
             if (job.tool.group.launcher is Models.Launchers.Steam) {
                 details_section.append (
-                    _("_Games with this tool selected"), "release.games"
+                    _("_Games Using This Tool"), "release.games"
                 );
             }
             if (details_section.get_n_items () > 0)
@@ -980,7 +980,7 @@ namespace ProtonPlus.Widgets.Tools {
                 management_section.append (label, "release.update");
             }
             if (presentation.show_open_folder)
-                management_section.append (_("_Open Folder"), "release.open-folder");
+                management_section.append (_("_Open Install Folder"), "release.open-folder");
             if (presentation.show_delete)
                 management_section.append (_("_Uninstall…"), "release.delete");
             if (management_section.get_n_items () > 0)
