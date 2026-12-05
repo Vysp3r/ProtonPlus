@@ -19,7 +19,7 @@
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="ProtonPlus Tools view showing available Proton builds for Steam" />
+    <meta property="og:image:alt" content="ProtonPlus Tools view showing Proton-CachyOS builds and the Stable and Preview tabs" />
 
     <!-- Twitter -->
     <meta property="twitter:card" content="summary_large_image" />
@@ -29,7 +29,7 @@
         content="Install and update Proton, Wine, DXVK, and VKD3D for Linux game launchers. Browse and launch games, and fine-tune Steam launch options." />
     <meta property="twitter:image"
         content="https://protonplus.vysp3r.com/assets/social-preview.jpg" />
-    <meta name="twitter:image:alt" content="ProtonPlus Tools view showing available Proton builds for Steam" />
+    <meta name="twitter:image:alt" content="ProtonPlus Tools view showing Proton-CachyOS builds and the Stable and Preview tabs" />
 
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1d1d20" media="(prefers-color-scheme: dark)" />
@@ -94,17 +94,20 @@
                 <article class="feature">
                     <h3>Compatibility tools</h3>
                     <p>Install and update Proton, Wine, DXVK, and VKD3D for
-                        <a href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/compatibility.md">supported launchers</a>.</p>
+                        <a href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/compatibility.md">supported launchers</a>.
+                        Browse stable and preview builds where available.</p>
                 </article>
                 <article class="feature">
                     <h3>Steam games</h3>
-                    <p>Change compatibility tools and launch options for one game or several at once.</p>
+                    <p>Change compatibility tools and edit launch options for one game or several at once.
+                        Preview each launch command before applying changes.</p>
                 </article>
                 <article class="feature">
                     <h3>Game libraries</h3>
                     <p>Browse and launch games from Lutris, Faugus Launcher, Heroic Games Launcher, and Bottles.
-                        <a href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/usage.md#manage-games-in-other-launchers">Edit per-game runners</a>
-                        in Lutris and Faugus.</p>
+                        <a href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/usage.md#manage-games-in-other-launchers">Edit game settings in Lutris and select runners in Faugus</a>.</p>
+                    <p>Manage <a href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/usage.md#manage-optiscaler-and-lsfg-vk">OptiScaler and lsfg-vk profiles</a>
+                        for eligible Steam and Lutris games.</p>
                 </article>
                 <article class="feature">
                     <h3>Gamepad and terminal</h3>
@@ -197,13 +200,13 @@
 
             <h3>GitHub Release Packages</h3>
             <p class="section-intro">
-                Download an AppImage for x86-64 or ARM64 from GitHub. Starting with v0.6.9, GitHub releases also
-                include native packages for Debian 13, Ubuntu 26.04 LTS, Fedora 45, and Arch Linux, plus SHA-256
-                checksums.
+                GitHub releases provide AppImages for x86-64 and ARM64, native packages for Debian 13,
+                Ubuntu 26.04 LTS, Fedora 45, and Arch Linux, and SHA-256 checksums. Starting with v0.6.10,
+                AppImages can run without FUSE and the checksum manifest is signed with Sigstore.
             </p>
             <div class="download-actions">
                 <a class="release-link" href="https://github.com/Vysp3r/ProtonPlus/releases/latest">Latest GitHub release</a>
-                <a class="release-link" href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/installation.md">Installation guide</a>
+                <a class="release-link" href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/installation.md#github-release-packages">Installation and verification guide</a>
             </div>
 
             <div class="unofficial-downloads">
@@ -247,49 +250,48 @@
         </section>
 
         <section class="whats-new" id="whats-new">
-            <h2>What's New in v0.6.9</h2>
+            <h2>What's New in v0.6.10</h2>
 
             <div class="release-grid">
                 <article class="release-card">
-                    <h3>Downloads and Packages</h3>
+                    <h3>Steam Launch Options</h3>
                     <ul>
-                        <li>Automatically retry interrupted downloads and resume them after restarting ProtonPlus</li>
-                        <li>Set an optional HTTPS mirror for GitHub release downloads</li>
-                        <li>v0.6.9 adds native Linux packages and SHA-256 checksums to GitHub Releases</li>
+                        <li>Search or browse a catalog of launch options</li>
+                        <li>Set environment variables before the game command and custom arguments after it</li>
+                        <li>Preview the command for each selected game before applying changes</li>
                     </ul>
                 </article>
 
                 <article class="release-card">
-                    <h3>New Launcher and Tools</h3>
+                    <h3>Lutris Settings and Game Add-ons</h3>
                     <ul>
-                        <li>Manage Proton builds and game profiles with Proton-Autogen</li>
-                        <li>Install TinkerGame with native ProtonPlus and native Steam outside SteamOS</li>
-                        <li>Run macOS games with Rosemary on x86-64 native and Flatpak Steam</li>
+                        <li>Edit graphics, synchronization, and system settings for eligible Lutris Wine games</li>
+                        <li>Restore a missing pinned GE-Proton build when the exact release is available</li>
+                        <li>Manage OptiScaler installations and lsfg-vk 2.x profiles for eligible Steam and Lutris games</li>
                     </ul>
                 </article>
 
                 <article class="release-card">
-                    <h3>Game Libraries</h3>
+                    <h3>Preview Builds and Tool Updates</h3>
                     <ul>
-                        <li>Browse and launch games from Lutris, Faugus Launcher, Heroic Games Launcher, and Bottles</li>
-                        <li>Change runners for supported Lutris and Faugus games</li>
-                        <li>Choose a compatibility tool version when editing a single Steam game</li>
+                        <li>Install Proton-CachyOS prereleases and DXVK and VKD3D-Proton nightlies separately from stable builds</li>
+                        <li>Update eligible Latest builds directly from Tools → Browse</li>
+                        <li>Manage TinkerGame from Flatpak ProtonPlus for native Steam outside SteamOS</li>
                     </ul>
                 </article>
 
                 <article class="release-card">
-                    <h3>Interface and Tool Management</h3>
+                    <h3>Reliability and Packaging</h3>
                     <ul>
-                        <li>Browse all tool categories on one page per launcher</li>
-                        <li>See warnings and recovery steps for incomplete Steam compatibility tools</li>
-                        <li>Keep pending Steam changes across ProtonPlus restarts</li>
-                        <li>New in-app Help guide</li>
+                        <li>Resume eligible downloads after temporary TLS errors or mid-download disconnects</li>
+                        <li>Fix Lutris runner detection and issues with saving changes and restarting Flatpak Steam</li>
+                        <li>Run AppImages without FUSE and verify GitHub release checksums with Sigstore</li>
                     </ul>
                 </article>
             </div>
 
-            <a class="release-link" href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/releases/0.6.9.md"
-                target="_blank" rel="noopener noreferrer">Read the v0.6.9 release notes</a>
+            <a class="release-link" href="https://github.com/Vysp3r/ProtonPlus/blob/main/docs/releases/0.6.10.md"
+                target="_blank" rel="noopener noreferrer">Read the v0.6.10 release notes</a>
         </section>
 
         <section class="links" id="links">
