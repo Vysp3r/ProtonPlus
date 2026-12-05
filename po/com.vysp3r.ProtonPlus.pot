@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 18:19-0500\n"
+"POT-Creation-Date: 2026-12-05 11:46-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7969,11 +7969,11 @@ msgstr ""
 
 #: src/widgets/tools/tools-release-games-dialog.vala:11
 #, c-format
-msgid "Games with %s selected"
+msgid "Games Using %s"
 msgstr ""
 
 #: src/widgets/tools/tools-release-games-dialog.vala:14
-msgid "Games with this tool selected"
+msgid "Games Using This Tool"
 msgstr ""
 
 #: src/widgets/tools/tools-release-games-dialog.vala:29
@@ -7987,7 +7987,7 @@ msgid "Select all games"
 msgstr ""
 
 #: src/widgets/tools/tools-release-games-dialog.vala:108
-msgid "No games have this tool selected"
+msgid "No games use this tool"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:210
@@ -8000,7 +8000,7 @@ msgid "Speed: 0 KB/s"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:281
-msgid "Release Actions"
+msgid "More Release Actions"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:313
@@ -8089,7 +8089,7 @@ msgid "ProtonPlus updates this installation in place."
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:815
-msgid "Update this installation from its Release Actions."
+msgid "Update this installation from the release menu."
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:817
@@ -8119,7 +8119,7 @@ msgid "Cancel %s"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:955
-msgid "_Changelog"
+msgid "View _Changelog"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:958
@@ -8127,7 +8127,7 @@ msgid "Open Release Page"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:963
-msgid "_Games with this tool selected"
+msgid "_Games Using This Tool"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:971
@@ -8135,7 +8135,7 @@ msgid "Copy SteamTinkerLaunch Settings…"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:983
-msgid "_Open Folder"
+msgid "_Open Install Folder"
 msgstr ""
 
 #: src/widgets/tools/tools-release-row.vala:985
