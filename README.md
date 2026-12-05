@@ -19,8 +19,10 @@
 </p>
 
 - Install and update Proton, Wine, DXVK, and VKD3D for [supported launchers](docs/compatibility.md).
-- Change compatibility tools and launch options for one Steam game or several at once.
-- Browse and launch games from Lutris, Faugus Launcher, Heroic Games Launcher, and Bottles. Edit per-game runners in Lutris and Faugus. [Games tab guide](docs/usage.md#manage-games-in-other-launchers)
+- Browse stable and preview builds for supported tools.
+- Change compatibility tools and preview launch options for one Steam game or several at once.
+- Browse and launch games from Lutris, Faugus Launcher, Heroic Games Launcher, and Bottles. Edit game settings in Lutris and select runners in Faugus. [Games tab guide](docs/usage.md#manage-games-in-other-launchers)
+- Manage OptiScaler and lsfg-vk profiles for eligible Steam and Lutris games. [Game add-ons guide](docs/usage.md#manage-optiscaler-and-lsfg-vk)
 - Navigate with a gamepad.
 - Search for runners, check for updates, and manage tools from the [command line](docs/usage.md#command-line-interface).
 

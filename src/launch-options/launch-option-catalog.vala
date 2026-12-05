@@ -46,7 +46,8 @@ namespace ProtonPlus.LaunchOptions {
         COMMAND_BOUNDARY,
         COMPOSITE_DYNAMIC,
         OPAQUE_CONTEXT_DEPENDENT,
-        CUSTOM_WRAPPER
+        CUSTOM_WRAPPER,
+        CUSTOM_ENVIRONMENT
     }
 
     public enum LaunchPlaceholderPolicy {
@@ -65,7 +66,8 @@ namespace ProtonPlus.LaunchOptions {
         WRAPPER_SELECTION,
         COMPOSITE_EMISSION,
         RAW_CONTEXT_DEPENDENT,
-        DYNAMIC_WRAPPER_EXECUTABLE
+        DYNAMIC_WRAPPER_EXECUTABLE,
+        DYNAMIC_ENVIRONMENT_ASSIGNMENTS
     }
 
     public enum LaunchOptionApplicability {
@@ -179,7 +181,13 @@ namespace ProtonPlus.LaunchOptions {
         LUX_LOGGING,
         LUX_CLOUD,
         ROSEMARY_GLIBC,
-        ROSEMARY_TRACE
+        ROSEMARY_TRACE,
+        PROTON_FORCE_HDR,
+        PROTON_NO_D7VK,
+        PROTON_NO_D8VK,
+        PROTON_FSR4_MODEL,
+        PROTON_KEYBOARD_GAMEPADS,
+        PROTON_SONY_BT_STEADY_REPORTS
     }
 
     public class LaunchOptionSemanticOutput : Object {
@@ -808,6 +816,16 @@ namespace ProtonPlus.LaunchOptions {
                     LaunchOptionSupport.VERIFIED_CURRENT, true
                 );
             }
+            if (id == LaunchCustomEnvironmentInput.OPTION_ID) {
+                return new LaunchOptionSemantics (
+                    LaunchOptionSemanticKind.CUSTOM_ENVIRONMENT,
+                    LaunchPlaceholderPolicy.REQUIRED,
+                    LaunchOptionEmissionMode.DYNAMIC_ENVIRONMENT_ASSIGNMENTS,
+                    "", "", {}, {}, "", {}, {}, {},
+                    LaunchOptionApplicability.GENERIC, {}, false,
+                    LaunchOptionSupport.VERIFIED_CURRENT, true
+                );
+            }
             if (id == "custom-game-arguments") {
                 return new LaunchOptionSemantics (
                     LaunchOptionSemanticKind.GAME_ARGUMENT,
@@ -1081,6 +1099,7 @@ namespace ProtonPlus.LaunchOptions {
                 case "prefer-sdl": return { "PROTON_PREFER_SDL", "PROTON_USE_SDL" };
                 case "d7vk": return { "PROTON_USE_D7VK", "PROTON_D7VK_DDRAW" };
                 case "proton-hdr": return { "PROTON_ENABLE_HDR", "PROTON_USE_HDR" };
+                case "amd-fsr4-model": return { "FSR4_MODEL", "PROTON_FSR4_MODEL" };
                 case "winealsa-spatial": return { "WINEALSA_SPATIAL", "WINEALSA_SPACIAL" };
                 default: return {};
             }
@@ -1279,8 +1298,9 @@ namespace ProtonPlus.LaunchOptions {
                 case "game-performance": return { "gamemode" };
                 case "amd-anti-lag": return { "cachyos-vulkan-low-latency" };
                 case "dxvk-hdr": return { "dxvk-no-hdr" };
-                case "proton-hdr": return { "dxvk-no-hdr" };
-                case "dxvk-no-hdr": return { "dxvk-hdr", "proton-hdr" };
+                case "proton-hdr": return { "dxvk-no-hdr", "proton-force-hdr" };
+                case "dxvk-no-hdr": return { "dxvk-hdr", "proton-hdr", "proton-force-hdr" };
+                case "d7vk": return { "proton-no-d7vk" };
                 case "cachyos-vulkan-low-latency": return { "amd-anti-lag", "amd-fsr4", "amd-fsr4-rdna3" };
                 case "cachyos-vkd3d-low-latency": return { "amd-mlfg" };
                 case "amd-mlfg": return {
@@ -1499,14 +1519,17 @@ namespace ProtonPlus.LaunchOptions {
             uint rank, LaunchOptionCapability capability, string[] values = {},
             string fixed_value = "", string value_pattern = "", string value_prefix = "",
             string subsection = "", string[] legacy_tokens = {}, string[] conflicts = {},
-            string[] dependencies = {}
+            string[] dependencies = {}, LaunchOptionCapability[] additional_capabilities = {}
         ) {
             var tokens = new string[] { key + "=" + fixed_value };
+            LaunchOptionCapability[] capabilities = { capability };
+            foreach (var additional in additional_capabilities)
+                capabilities += additional;
             var semantics = new LaunchOptionSemantics (
                 LaunchOptionSemanticKind.ENVIRONMENT_ASSIGNMENT, LaunchPlaceholderPolicy.REQUIRED,
                 fixed_value == "" ? LaunchOptionEmissionMode.DYNAMIC_ENVIRONMENT_VALUE : LaunchOptionEmissionMode.FIXED_TOKENS,
                 key, "", fixed_value == "" ? new string[0] : tokens, {}, "", conflicts, dependencies,
-                { capability }, LaunchOptionApplicability.COMPONENT_SPECIFIC, {}, false,
+                capabilities, LaunchOptionApplicability.COMPONENT_SPECIFIC, {}, false,
                 LaunchOptionSupport.COMPONENT_SPECIFIC, true, legacy_tokens, values,
                 null, "", "", value_pattern, value_prefix
             );
@@ -1533,6 +1556,30 @@ namespace ProtonPlus.LaunchOptions {
             add_runtime_option ("proton-log-directory", "PROTON_LOG_DIR", _("Proton log directory"),
                 _("Sets the directory for Proton logs when logging is enabled."),
                 LaunchOptionCategory.DIAGNOSTICS, 11, LaunchOptionCapability.PROTON_LOG_DIR);
+            add_runtime_option ("proton-force-hdr", "PROTON_FORCE_HDR", _("Force HDR reporting"),
+                _("Reports HDR on Wine Wayland even when the compositor reports SDR. The display and presentation path still need HDR support."),
+                LaunchOptionCategory.DISPLAY, 56, LaunchOptionCapability.PROTON_FORCE_HDR, {}, "1",
+                "", "", "", {}, { "dxvk-no-hdr", "proton-hdr" });
+            add_runtime_option ("proton-no-d7vk", "PROTON_NO_D7VK", _("Disable D7VK"),
+                _("Uses Wine’s DirectDraw implementation for older 32-bit DirectDraw and Direct3D games."),
+                LaunchOptionCategory.PROTON, 21, LaunchOptionCapability.PROTON_NO_D7VK, {}, "1",
+                "", "", "", {}, { "d7vk" });
+            add_runtime_option ("proton-no-d8vk", "PROTON_NO_D8VK", _("Disable D8VK"),
+                _("Uses WineD3D’s OpenGL renderer for Direct3D 8 games."),
+                LaunchOptionCategory.PROTON, 22, LaunchOptionCapability.PROTON_NO_D8VK, {}, "1");
+            add_runtime_option ("amd-fsr4-model", "FSR4_MODEL", _("FSR 4 model"),
+                _("Overrides the model selected for the AMD GPU. INT8 Lite requires an FSR 4.1.2 or newer DLL."),
+                LaunchOptionCategory.HARDWARE, 35, LaunchOptionCapability.PROTON_FSR4_MODEL,
+                { "fp8", "int8", "int8_lite", "int8_rdna2" }, "", "", "", _("AMD"), {}, {}, {},
+                { LaunchOptionCapability.AMD });
+            add_runtime_option ("proton-keyboard-gamepads", "PROTON_ENABLE_KEYBOARD_GAMEPADS",
+                _("Enable analog keyboard gamepads"),
+                _("Lets a compatible analog keyboard expose its built-in gamepad to games."),
+                LaunchOptionCategory.INPUT_AUDIO, 70, LaunchOptionCapability.PROTON_KEYBOARD_GAMEPADS, {}, "1");
+            add_runtime_option ("proton-no-sony-bt-steady-reports", "PROTON_SONY_BT_STEADY_REPORTS",
+                _("Disable repeated Sony Bluetooth input reports"),
+                _("Turns off input report repeats when a Bluetooth DualShock 4 or DualSense is presented as a wired DualShock 4."),
+                LaunchOptionCategory.INPUT_AUDIO, 80, LaunchOptionCapability.PROTON_SONY_BT_STEADY_REPORTS, {}, "0");
 
             add_runtime_option ("dxvk-config-frame-limit", "DXVK_CONFIG", _("DXVK frame limiter"),
                 _("Enter an integer FPS limit. Use 0 for default behavior, -1 to disable the limiter, or a lower negative number for a conditional cap."),
@@ -1844,7 +1891,15 @@ namespace ProtonPlus.LaunchOptions {
             add_option ("renderer-dx11", _("DirectX 11 renderer"), _("Asks the game to use DirectX 11 if it recognizes the -dx11 flag."), LaunchOptionCategory.GAME_ARGUMENTS, 30, { "-dx11" }, {}, LaunchLineType.ARGUMENT);
             add_option ("renderer-dx12", _("DirectX 12 renderer"), _("Asks the game to use DirectX 12 if it recognizes the -dx12 flag."), LaunchOptionCategory.GAME_ARGUMENTS, 40, { "-dx12" }, {}, LaunchLineType.ARGUMENT);
             add_option ("developer-console", _("Developer console"), _("Enables the in-game console in games that recognize the -console flag."), LaunchOptionCategory.GAME_ARGUMENTS, 50, { "-console" }, { "Console" }, LaunchLineType.ARGUMENT);
-            add_option ("custom-game-arguments", _("Custom game arguments"), _("Passes additional arguments directly to the game. Enter one argument per entry."), LaunchOptionCategory.GAME_ARGUMENTS, 60, { "custom", "arguments", "unknown" }, {}, LaunchLineType.ADDITIONAL, "", false, LaunchOptionExpertise.ADVANCED);
+            // xgettext:no-c-format
+            add_option (LaunchCustomEnvironmentInput.OPTION_ID, _("Custom environment variables"),
+                _("Sets environment variables before %command%. Enter one NAME=value assignment per entry."),
+                LaunchOptionCategory.GAME_ARGUMENTS, 59, { "custom", "environment", "variable", "assignment" }, {},
+                LaunchLineType.ENVIRONMENT, "", false, LaunchOptionExpertise.ADVANCED);
+            add_option ("custom-game-arguments", _("Custom launch options"),
+                _("Add environment variables before the game command or arguments after it."),
+                LaunchOptionCategory.GAME_ARGUMENTS, 60, { "custom", "arguments", "environment", "variable", "assignment" },
+                {}, LaunchLineType.ADDITIONAL, "", false, LaunchOptionExpertise.ADVANCED);
             add_option ("native-game-wrapper", _("Native game wrapper"), _("Runs a native Linux game through an installed TinkerGame or SteamTinkerLaunch executable."), LaunchOptionCategory.GAME_ARGUMENTS, 65, { "tinkergame", "steamtinkerlaunch" }, {}, LaunchLineType.WRAPPER);
             add_option (LaunchCustomWrapperInput.OPTION_ID, _("Custom wrapper"), _("Run an executable or script before the Steam game command."), LaunchOptionCategory.GAME_ARGUMENTS, 70, { "script", "executable", "bgmod", "%command%" }, {}, LaunchLineType.WRAPPER, "", true);
 

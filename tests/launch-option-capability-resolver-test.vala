@@ -26,6 +26,7 @@ namespace AppTests.LaunchOptionCapabilityResolverTest {
         Test.add_func ("/launch-option-capabilities/runtime-control-intersection", test_runtime_control_intersection);
         Test.add_func ("/launch-option-capabilities/standalone-tool-controls", test_standalone_tool_controls);
         Test.add_func ("/launch-option-capabilities/build-specific-environment-keys", test_build_specific_environment_keys);
+        Test.add_func ("/launch-option-capabilities/modern-ge-proton-controls", test_modern_ge_proton_controls);
         Test.add_func ("/launch-option-capabilities/writer-preserves-active-unavailable", test_writer_preserves_active_unavailable);
     }
 
@@ -493,6 +494,57 @@ self.check_environment("PROTON_USE_D7VK", "d7vk")
         remove_tool_fixture (lux_path);
         remove_tool_fixture (roberta_path);
         remove_tool_fixture (empty_path);
+    }
+
+    private void test_modern_ge_proton_controls () {
+        const string WIN32U = "files/lib/wine/x86_64-unix/win32u.so";
+        const string WINEBUS = "files/lib/wine/x86_64-unix/winebus.so";
+        var modern_path = create_tool_fixture ("", """
+self.check_environment("PROTON_NO_D7VK", "nod7vk")
+self.check_environment("PROTON_NO_D8VK", "nod8vk")
+self.check_environment("PROTON_FORCE_HDR", "forcehdr")
+# PROTON_USE_D7VK is no longer needed.
+""");
+        var older_path = create_tool_fixture ("", "self.check_environment('PROTON_USE_D7VK', 'd7vk')");
+        write_probe_binary (modern_path, WIN32U, "\x7f" + "ELF", { "FSR4_MODEL", "PROTON_FSR4_MODEL" });
+        write_probe_binary (modern_path, WINEBUS, "\x7f" + "ELF",
+            { "PROTON_ENABLE_KEYBOARD_GAMEPADS", "PROTON_SONY_BT_STEADY_REPORTS" });
+        var modern = new CompatibilityTool ("Modern", "modern", modern_path, CompatibilityToolRuntimeKind.PROTON);
+        var older = new CompatibilityTool ("Older", "older", older_path, CompatibilityToolRuntimeKind.PROTON);
+        var catalog = new LaunchOptionCatalog ();
+        var resolver = new LaunchOptionCapabilityResolver (catalog);
+        var supported = resolver.resolve ({ CompatibilityToolRuntimeKind.PROTON }, true, components (),
+            GpuVendor.AMD, { modern });
+        var mixed = resolver.resolve ({ CompatibilityToolRuntimeKind.PROTON, CompatibilityToolRuntimeKind.PROTON },
+            true, components (), GpuVendor.AMD, { modern, older });
+        var nvidia = resolver.resolve ({ CompatibilityToolRuntimeKind.PROTON }, true, components (),
+            GpuVendor.NVIDIA, { modern });
+        foreach (var id in new string[] { "proton-no-d7vk", "proton-no-d8vk", "proton-force-hdr",
+            "amd-fsr4-model", "proton-keyboard-gamepads", "proton-no-sony-bt-steady-reports" }) {
+            assert (resolver.evaluate (catalog.lookup (id), supported).may_activate);
+            assert (!resolver.evaluate (catalog.lookup (id), mixed).may_activate);
+        }
+        assert (!resolver.evaluate (catalog.lookup ("d7vk"), supported).may_activate);
+        assert (!resolver.evaluate (catalog.lookup ("amd-fsr4-model"), nvidia).may_activate);
+
+        var writer = new LaunchCommandWriter (catalog);
+        var saved = "PROTON_FSR4_MODEL='int8' PROTON_USE_D7VK='1' %command%";
+        var write = writer.prepare_source (saved, { new LaunchCommandSelection ("proton-no-d8vk") },
+            { "proton-no-d8vk" }, {}, supported);
+        assert (write.writing_allowed);
+        assert (write.launch_line == "PROTON_FSR4_MODEL='int8' PROTON_USE_D7VK='1' PROTON_NO_D8VK=1 %command%");
+        write = writer.prepare_source (saved, { new LaunchCommandSelection ("amd-fsr4-model", { "int8_lite" }) },
+            { "amd-fsr4-model" }, {}, supported);
+        assert (write.writing_allowed);
+        assert_cmpstr (write.launch_line, CompareOperator.EQ, "PROTON_USE_D7VK='1' FSR4_MODEL=int8_lite %command%");
+        write = writer.prepare_source ("", { new LaunchCommandSelection ("proton-no-sony-bt-steady-reports") },
+            { "proton-no-sony-bt-steady-reports" }, {}, supported);
+        assert (write.writing_allowed && write.launch_line == "PROTON_SONY_BT_STEADY_REPORTS=0 %command%");
+
+        remove_probe_binary (modern_path, WIN32U);
+        remove_probe_binary (modern_path, WINEBUS);
+        remove_tool_fixture (modern_path);
+        remove_tool_fixture (older_path);
     }
 
     private void write_probe_binary (string root, string relative_path, string header, string[] markers) {

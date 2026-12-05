@@ -6,16 +6,16 @@ namespace AppTests.SteamConfigurationServiceTest {
 
     private class SessionFixture : Object, SteamSessionBackend {
         public NativeProcessQuery native_query = new NativeProcessQuery (true);
-        public bool stop_after_next_query = false;
+        public NativeProcessQuery? next_native_query;
         public FlatpakProcessQuery flatpak_query = new FlatpakProcessQuery (true);
         public string? get_boot_id () { return "configuration-fixture"; }
         public int64 get_monotonic_time_usec () { return 60 * 1000 * 1000; }
         public int64 get_clock_ticks_per_second () { return 100; }
         public NativeProcessQuery query_native_processes () {
             var query = native_query;
-            if (stop_after_next_query) {
-                native_query = new NativeProcessQuery (true);
-                stop_after_next_query = false;
+            if (next_native_query != null) {
+                native_query = (!) next_native_query;
+                next_native_query = null;
             }
             return query;
         }
@@ -570,12 +570,26 @@ namespace AppTests.SteamConfigurationServiceTest {
 
         var path = "\"/tmp/Goverlay Config/bgmod\"";
         var writer = new LaunchCommandWriter ();
-        var selections = new LaunchCommandSelection[] { new LaunchCommandSelection ("custom-wrapper", { path }, "", {}, true) };
-        var capabilities = new LaunchCommandCapabilityContext ();
-        var regular_write = writer.prepare_source ("", selections, { "custom-wrapper" }, {}, capabilities);
-        var shortcut_write = writer.prepare_source ("--shortcut", selections, { "custom-wrapper" }, {}, capabilities);
-        assert (regular_write.launch_line == path + " %command%");
-        assert (shortcut_write.launch_line == path + " %command% --shortcut");
+        var before = "LOCAL_SETTING='with spaces'";
+        var after = "LOCAL_SETTING=argument";
+        var selections = new LaunchCommandSelection[] {
+            new LaunchCommandSelection ("custom-wrapper", { path }, "", {}, true),
+            new LaunchCommandSelection ("custom-environment-variables", { before }, "", {}, true),
+            new LaunchCommandSelection ("custom-game-arguments", { after }, "", {}, true),
+            new LaunchCommandSelection ("launch-backend", {}, "gamescope"),
+            new LaunchCommandSelection ("game-performance")
+        };
+        string[] changed = { "custom-wrapper", "custom-environment-variables", "custom-game-arguments",
+            "launch-backend", "game-performance" };
+        var capabilities = new LaunchCommandCapabilityContext ({
+            LaunchOptionCapability.GAMESCOPE, LaunchOptionCapability.GAME_PERFORMANCE
+        });
+        var regular_write = writer.prepare_source ("", selections, changed, {}, capabilities);
+        var shortcut_write = writer.prepare_source ("--shortcut", selections, changed, {}, capabilities,
+            false, false, true, true);
+        var prefix = before + " game-performance gamescope -- " + path + " %command%";
+        assert (regular_write.launch_line == prefix + " " + after);
+        assert (shortcut_write.launch_line == prefix + " --shortcut " + after);
         assert (service.change_game_launch_options (game, regular_write.launch_line, localconfig).result == SteamConfigurationMutationResult.STAGED);
         assert (service.change_game_launch_options (shortcut, shortcut_write.launch_line, localconfig).result == SteamConfigurationMutationResult.STAGED);
         assert (read (localconfig) == LOCALCONFIG);
@@ -601,7 +615,9 @@ namespace AppTests.SteamConfigurationServiceTest {
         assert (paths[0] == regular_write.launch_line && paths[1] == shortcut_write.launch_line);
         foreach (var launch_line in paths) {
             var parsed = parser.parse (launch_line);
-            assert (parsed.custom_wrapper_index == 0 && parsed.tokens[0].raw == path);
+            assert (parsed.custom_wrapper_index == 4 && parsed.tokens[4].raw == path);
+            assert (parsed.tokens[0].raw == before && parsed.get_custom_environment_indexes ().length == 1);
+            assert (parsed.tokens[parsed.tokens.size - 1].raw == after);
         }
     }
 
@@ -954,7 +970,7 @@ namespace AppTests.SteamConfigurationServiceTest {
         SteamRestartManager manager;
         var service = service_for (root, backend, out manager);
         var game = new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
-        backend.stop_after_next_query = true;
+        backend.next_native_query = new NativeProcessQuery (true);
         assert (service.change_game_launch_options (game, "--staged", localconfig).result
             == SteamConfigurationMutationResult.STAGED);
         assert (manager.pending_count () == 1);
@@ -1070,6 +1086,15 @@ namespace AppTests.SteamConfigurationServiceTest {
         }
         assert (read (localconfig) == LOCALCONFIG);
         assert (manager.get_pending_changes ().size == 0);
+        backend.next_native_query = backend.native_query;
+        backend.native_query = new NativeProcessQuery (true);
+        try {
+            service.stopped_game_launch_options (target, localconfig, 42, "", desired);
+            assert_not_reached ();
+        } catch (Error error) {
+            assert (error is IOError.BUSY);
+        }
+        assert (read (localconfig) == LOCALCONFIG);
         backend.native_query = new NativeProcessQuery (true);
         try {
             service.stopped_game_launch_options (target, localconfig, 42, "", desired);

@@ -116,6 +116,9 @@ meson test -C build --print-errorlogs "ProtonPlus unit tests"
 | Steam-selectable tools | `/steam-compatibility-tool-discovery`, `/steam/library-compatibility-tools-use-stable-identities` |
 | Proton-Autogen | `/proton-autogen`, **Games presentation** |
 | External Games libraries and actions | `/lutris`, `/faugus-games`, `/heroic`, `/bottles`, `/games-actions`, `/games-collection`, **Games presentation** |
+| Lutris settings and exact runner repair | `/lutris`, **Games presentation** |
+| OptiScaler settings and management | `/launch-command-writer`, `/steam-configuration/optiscaler-shortcut-settings`, `/steam-configuration/optiscaler-requires-stopped-and-current`, `/lutris/optiscaler-settings`, **Games presentation** |
+| lsfg-vk setup and profiles | `/lsfg-vk`, `/steam-configuration/lsfg-vk-profile-round-trip`, `/lutris`, **Games presentation**, **Launch option flag widgets** |
 | Flatpak runner-save guard | `/system/flatpak-launcher` |
 | Steam tool diagnostics | `/steam-library-diagnostics`, `/steam/broken-steam-library-tool-is-detected`, **Steam diagnostics presentation** |
 | Download recovery | `./tests/check.sh downloads` or the three `/web` paths above |
@@ -178,8 +181,10 @@ available, say so. Compilation is not a substitute for that evidence.
 Run **Tools presentation** to exercise Browse and Installed with single- and
 multi-category launcher fixtures. The suite checks section order, toolbar
 wrapping, installed versions, inline updates, the empty state, and keyboard
-and controller focus across sections. Set `PROTONPLUS_UI_SNAPSHOTS` to an
-existing directory to capture the Browse and Installed views.
+and controller focus across sections. It exercises the Stable and Preview
+selectors and verifies Preview rows use versioned installs. Set
+`PROTONPLUS_UI_SNAPSHOTS` to an existing directory to capture the Browse and
+Installed views.
 
 ### External Games integrations
 
@@ -198,7 +203,8 @@ test game that displays a confirmation or records its saved argument.
   running Lutris installation blocks a launch that could be misrouted.
 - In Lutris and Faugus, try Apply while the launcher runs, then close it,
   save a runner, reopen ProtonPlus, and verify the selection persists. Reset
-  to **Inherit** and check the underlying settings after reloading.
+  to **Lutris default** or **Inherit Faugus default** and check the underlying
+  settings after reloading.
 - In Heroic, confirm Play reaches the intended store entry. In Bottles,
   verify the registered program runs with its saved arguments in the
   selected bottle.
@@ -229,10 +235,10 @@ substantially more time than native unit tests.
 Meson suite in Docker or Podman. The **CI** and **Release** workflows also
 install each distro package in a fresh container. AppImage jobs build with
 stock Arch dependencies. The jobs verify the embedded update URL and zsync
-metadata, then extract the artifact and run `protonplus version` in a Debian
-container. They also read the SquashFS payload with `unsquashfs` and check that
-ProtonPlus opens a window under Xvfb on Ubuntu 22.04. Both runtime checks run
-with networking disabled.
+metadata, then check the extracted DwarFS payload in a Debian container. They
+also read the SquashFS desktop metadata sidecar with `unsquashfs`. The CLI
+version check on Debian and the Xvfb window check on Ubuntu 22.04 both exercise
+uruntime's automatic fallback without FUSE or networking.
 
 From the directory containing `ProtonPlus-$VERSION-source.tar.gz`, run
 `packaging/appimage/build-container.sh` with Docker and export `VERSION` and

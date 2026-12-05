@@ -143,6 +143,7 @@ namespace ProtonPlus.Services {
                 var modified = mutate_launch (content, appid, (!) replacement, replacement != "");
                 if (modified == null || etag == null)
                     throw new IOError.FAILED (_("The Steam launch options could not be saved."));
+                require_confirmed_stop (target);
                 file.replace_contents ((!) modified.data, etag, false, FileCreateFlags.NONE, null);
             }
             return value;

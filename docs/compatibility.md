@@ -27,6 +27,11 @@ Installed tools appear first within each category. ProtonPlus orders other
 tools by estimated popularity. Enable **Show Niche Tools** or **Show Legacy
 Tools** under **Preferences → Tools** to browse those releases.
 
+Proton-CachyOS, DXVK (doitsujin), and VKD3D-Proton offer a **Preview**
+channel where the tool is supported. Proton-CachyOS shows prereleases from
+GitHub, and DXVK and VKD3D-Proton show recent GitHub Actions builds. Preview
+installs are versioned and the **Latest** slot follows stable releases.
+
 ### Proton and Steam tools
 
 - Proton-GE

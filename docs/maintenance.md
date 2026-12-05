@@ -92,7 +92,10 @@ Create release tags from reviewed commits.
 
 3. Add a version, ISO date, and notes to the top of the AppStream release
    list. Keep the six newest entries there and move the oldest entry's
-   version, date, and notes to the top of the archive. [AppStream metadata](../data/com.vysp3r.ProtonPlus.metainfo.xml.in) · [Release archive](changelog.md)
+   version, date, and notes to the top of the archive. Add detailed notes
+   in `docs/releases/VERSION.md` and link them from the documentation index.
+   When refreshing previews, match the AppStream captions to the new images
+   and pin their raw GitHub URLs to the release tag. [AppStream metadata](../data/com.vysp3r.ProtonPlus.metainfo.xml.in) · [Release archive](changelog.md)
 4. Run `./packaging/set-version.sh --check` and review the release diff. The
    read-only check uses Meson's version by default and requires `xmllint` from
    the libxml2 tools package.
@@ -104,7 +107,8 @@ Create release tags from reviewed commits.
    The final job signs `SHA256SUMS` with Sigstore, verifies the signature and
    checksums, and attaches the files and signature bundle to a draft release.
    A manual Release run builds artifacts for the selected branch or tag.
-7. Review the draft notes and confirm that all assets are present, including
+7. Use the detailed release notes to review and update the generated notes
+   in the GitHub draft. Confirm that all assets are present, including
    `SHA256SUMS` and `SHA256SUMS.sigstore.json`, then publish the draft. Confirm
    that GitHub marks it as immutable. If an upload fails and leaves an
    incomplete draft, save any edited notes, delete the draft while retaining

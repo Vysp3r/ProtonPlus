@@ -1,7 +1,7 @@
 # Launch-option verification matrix
 
-Reviewed 2026-11-26. This is an audit of the existing editor and candidate
-provider-specific controls. It covers the runtime options relevant to the
+Reviewed 2026-11-26, with GE-Proton entries updated for GE-Proton11-16.
+This audit covers the existing editor and candidate provider-specific controls. It covers the runtime options relevant to the
 editor and the candidate features listed here. Each release or source revision
 identifies the evidence checked. Earlier and later builds can differ, including archives from
 the same provider. Defaults below are upstream behavior with the option unset.
@@ -16,7 +16,7 @@ have different rules.
 | Provider or runtime | Exact option and accepted values | Default, verified build and evidence |
 | --- | --- | --- |
 | Valve Proton | `PROTON_LOG=0\|1\|<Wine debug channels>`, `PROTON_USE_WINED3D=0\|1`, `PROTON_FORCE_LARGE_ADDRESS_AWARE=0\|1`, `PROTON_NO_FSYNC=0\|1` | Logging off, DXVK for D3D9–11, large-address awareness on, FSync on when available. These are the baseline switches in the [Proton 11.0 launcher](https://github.com/ValveSoftware/Proton/blob/proton_11.0/proton) and [runtime documentation](https://github.com/ValveSoftware/Proton/blob/proton_11.0/README.md). The checked branch README lists `PROTON_NO_NTSYNC` but its launcher does not read it. Treat NTSync as build-dependent. |
-| Proton-GE | `PROTON_ENABLE_WAYLAND=0\|1`, `PROTON_LOCAL_SHADER_CACHE=0\|1`, `PROTON_NO_NTSYNC=0\|1`, `PROTON_USE_OPTISCALER=0\|1\|<release version>` | Wayland and the local cache opt in, NTSync is requested by default, OptiScaler opts in and `1` selects the default release. GE-Proton11-14 opts in to its Vulkan layers with `LOW_LATENCY_LAYER=1` and `DXVK_NVAPI_VKREFLEX=1`. In that build, D7VK is installed for DirectDraw and proxies DirectDraw-only calls to Wine. `PROTON_USE_D7VK` appears in a removal comment. [Launcher](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-14/proton) · [Runtime options](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-14/README.md) |
+| Proton-GE | `PROTON_ENABLE_WAYLAND=0\|1`, `PROTON_LOCAL_SHADER_CACHE=0\|1`, `PROTON_NO_NTSYNC=0\|1`, `PROTON_USE_OPTISCALER=0\|1\|<release version>`, `PROTON_NO_D7VK=1`, `PROTON_NO_D8VK=1` | Wine Wayland, the local shader cache, OptiScaler, and the Vulkan low-latency and Reflex layers are opt-in on GE-Proton11-16. D7VK and D8VK are enabled by default, and the launcher requests NTSync by default. D7VK passes DirectDraw-only calls to Wine's implementation. [Launcher](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-16/proton) · [Runtime options](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-16/README.md#options) |
 | Proton-CachyOS | `PROTON_ENABLE_WAYLAND=0\|1`, `PROTON_LOCAL_SHADER_CACHE=0\|1`, `PROTON_DXVK_LOWLATENCY=0\|1`, `PROTON_VKD3D_LOWLATENCY=0\|1`, `LOW_LATENCY_LAYER=0\|1`, `DXVK_NO_HDR=0\|1` | First five opt in. The checked build is cachyos-11.0-20261015-slr. Its DXVK patch detects HDR automatically and checks for exactly `DXVK_NO_HDR=1` to disable detection, subject to `dxgi.disableHDR` configuration. [Tagged HDR patch](https://github.com/CachyOS/proton-cachyos/blob/cachyos-11.0-20261015-slr/patches/dxvk/0001-dxvk-Implement-support-for-HDR-detection-via-NtUserD.patch) · [Launcher](https://github.com/CachyOS/proton-cachyos/blob/cachyos-11.0-20261015-slr/proton) · [Runtime options](https://github.com/CachyOS/proton-cachyos/blob/cachyos-11.0-20261015-slr/README.md) |
 | DW-Proton | `PROTON_ENABLE_WAYLAND=0\|1`, `PROTON_LOCAL_SHADER_CACHE=0\|1`, `PROTON_USE_OPTISCALER=0\|1\|<release version>`, `PROTON_FSR4_UPGRADE=0\|1\|<supported version>`, `PROTON_MLFG_UPGRADE=0\|1` | Wayland, local cache and upgrades opt in. This is the dwproton-11.0-17 launcher. Per-game profiles can set other defaults. [Launcher](https://github.com/dawn-winery/dwproton-mirror/blob/dwproton-11.0-17/proton) · [Runtime options](https://github.com/dawn-winery/dwproton-mirror/blob/dwproton-11.0-17/README.md) |
 | Proton-Wineland | `PROTON_ENABLE_WAYLAND=0\|1`, `PROTON_LOCAL_SHADER_CACHE=0\|1`, `PROTON_UPSCALER_UPGRADE=0\|1`, `PROTON_USE_OPTISCALER=0\|1\|<release version>` | Wayland on, local cache and upscaler upgrades opt in. OptiScaler opts in. The release README also documents `PROTON_USE_PIPEWIRE=0` to override its PipeWire default. [wineland-11.0-20261124 launcher](https://github.com/nanomatters/proton-cachyos/blob/wineland-11.0-20261124/proton) · [Runtime options](https://github.com/nanomatters/proton-cachyos/blob/wineland-11.0-20261124/README.md) |
@@ -45,6 +45,7 @@ tested on ARM64. No game was launched for this audit.
 | --- | --- | --- |
 | `PROTON_ENABLE_HDR` (alias `PROTON_USE_HDR`) | `1` is the legacy HDR request and `0` disables HDR. Unset uses automatic detection in current GE and Anime builds. Those launchers translate the legacy enable to `DXVK_HDR=1` and have a separate `PROTON_FORCE_HDR=1` path. | GE-Proton11-14 and Anime-Proton11-7 retain the legacy read. EM HDRTEST removes its legacy read. Earlier releases can use the option to select Wine Wayland as well. [GE launcher](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-14/proton) · [GE HDR documentation](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-14/README.md#enable-hdr) · [EM additions](https://github.com/BananaWorks07/Proton/blob/em-10/docs/EM-ADDITIONS.md) |
 | `PROTON_FSR4_UPGRADE` | `0` disables the explicit upgrade, `1` requests the build or manifest default, and a supported release version pins the DLL. GE and CachyOS upgrades opt in. Games and GPU drivers must support the selected DLL. | GE-Proton11-14 and cachyos-11.0-20261015-slr include the launcher hook. Check each upstream manifest for supported versions. [GE options](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-14/README.md) · [CachyOS options](https://github.com/CachyOS/proton-cachyos/blob/cachyos_main/README.md) |
+| `FSR4_MODEL` (alias `PROTON_FSR4_MODEL`) | GE-Proton11-16 selects a model automatically on AMD GPUs. Override it with `fp8`, `int8`, `int8_lite`, or `int8_rdna2`. INT8 Lite requires FSR 4.1.2 or newer. | [GE release notes](https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-16) · [Wine patch](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-16/patches/proton/fsr4-model-select.patch) |
 | `PROTON_FSR4_RDNA3_UPGRADE` | `0` or `1` for the older RDNA3 path, opt-in where implemented. GE-Proton11-14 uses the ordinary FSR 4 switch for RDNA3. | EM-10.0-37-HDR reads the key. GE-Proton11-14 documents it as obsolete. [EM launcher](https://github.com/BananaWorks07/Proton/blob/EM-10.0-37-HDR/proton) · [GE options](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-14/README.md) |
 
 ### High process priority
@@ -122,8 +123,9 @@ identified.
 - An actual read in the installed `proton` launcher is required for
   `PROTON_LOCAL_SHADER_CACHE`, D7VK, OptiScaler, legacy HDR, and FSR 4.
   D7VK uses `PROTON_USE_D7VK` or `PROTON_D7VK_DDRAW` according to the launcher.
-  `PROTON_USE_HDR` is a legacy HDR alias. DXVK HDR and Wine ALSA switches
-  are probed in their bundled drivers.
+  `PROTON_USE_HDR` is a legacy HDR alias. DXVK HDR, Wine ALSA, FSR 4 model
+  selection, and the analog keyboard and Sony Bluetooth report overrides
+  are probed in their respective binaries.
   Each game in a shared edit must resolve to a concrete qualifying tool.
   A README mention, a source comment, and a provider or display name supply
   insufficient evidence for these switches.

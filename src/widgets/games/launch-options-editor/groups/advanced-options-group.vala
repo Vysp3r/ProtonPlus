@@ -15,17 +15,20 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
             this.title = _("Advanced options");
             this.description = _("Extra control over the final Steam launch command.");
 
-            custom_arguments = new LaunchOptionArgumentList (
-                _("Custom game arguments"),
-                _("Unknown arguments are imported here and preserved exactly as loaded.")
-            );
+            var metadata = (presentation_registry?.catalog ?? new LaunchOptionCatalog ())
+                .lookup (LaunchOptionArgumentList.OPTION_ID);
+            custom_arguments = new LaunchOptionArgumentList (metadata.title, metadata.description);
             custom_arguments.changed.connect (() => this.changed ());
             launch_option_handlers.add (custom_arguments);
-            register_option ("custom-game-arguments", custom_arguments, custom_arguments);
+            register_option (metadata.id, custom_arguments, custom_arguments);
+            var environment_id = LaunchCustomEnvironmentInput.OPTION_ID;
+            presentation_registry?.register_selection_source (environment_id,
+                new LaunchCommandArgumentListSource (environment_id, custom_arguments));
             this.add (custom_arguments);
+
         }
 
-        public void load_custom_arguments (LaunchCommandParseResult parsed) {
+        public void load_from_parse_result (LaunchCommandParseResult parsed) {
             custom_arguments.load_from_parse_result (parsed);
         }
     }

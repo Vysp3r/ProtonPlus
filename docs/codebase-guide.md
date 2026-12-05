@@ -17,9 +17,9 @@ library, VDF configuration, launch-option editing, and restart coordination.
 There are two process entry paths in `src/main.vala`. Both use `SteamLifecycle`
 for shared Steam service construction, observation, and shutdown:
 
-- With no command argument, `Widgets.Application` creates the GUI process,
-  initializes global settings and host capabilities, composes the Steam
-  session/configuration/restart services, and creates the main window.
+- With no command argument or with `--dev`, `Widgets.Application` creates the
+  GUI process, initializes global settings and host capabilities, composes the
+  Steam session/configuration/restart services, and creates the main window.
 - With a command argument, `CLI.Handler` runs under a `GLib.MainLoop`. Commands
   that can mutate tools also compose the Steam lifecycle services so CLI and
   GUI operations produce the same restart receipts.
@@ -70,6 +70,7 @@ continues to expose the resulting flags to existing consumers.
 | `src/providers/sources/` | Stateless GitHub, GitHub Actions, GitLab, and Forgejo fetch/normalization adapters. |
 | `src/services/installation/` | Install/update/remove coordination, archive and specialized workflows, and process guards. |
 | `src/services/steam/` | Steam configuration, game launch, session detection, and restart coordination. |
+| `src/services/lutris/` | Lutris library, runner discovery and repair, and per-game YAML configuration. |
 | `src/services/migrations/` | Application data migrations. |
 | `src/utils/` | Filesystem, archive, network, cache, process, metadata, translation, VDF, and platform helpers. |
 | `src/widgets/` | GTK4/libadwaita application, loading flow, main navigation, Tools, Games, preferences, downloads, and introduction. |
@@ -326,7 +327,9 @@ boundaries and file observation refresh external changes; unchanged records
 retain their verification identity, while stale verification cannot clear a
 newer edit.
 `SteamSessionService` keeps native process evidence separate from Flatpak
-instance evidence. `SteamRestartOrchestrator` owns preflight, shutdown,
+instance evidence. Steam targets resolve root aliases so restart receipts and
+staged configuration survive rediscovery through another path to the same
+installation. `SteamRestartOrchestrator` owns preflight, shutdown,
 confirmed exit, configuration reconciliation, detached relaunch, and new-session
 verification. SteamOS Gaming Mode uses a bounded handoff rather than the normal
 Desktop Mode reconciliation path.
@@ -410,9 +413,24 @@ builds across the selected launcher. `tools-group-box.vala` displays each
 category section and attaches `tools-releases-box.vala` to the expanded tool
 row. The tool row links to the repository, and the release toolbar contains
 the refresh action alongside the available build and channel selectors.
+An installed Latest build can expose its update action in the stable Browse
+view as well as Installed. Both views use the same installation lifecycle.
 Expansion and request generations each have one owner. Successful loads and
 refreshes share completion logic for inventory refresh and row cleanup.
 `ToolVariantPreferences` owns saved variants and legacy-key fallback.
+
+### Per-game OptiScaler and lsfg-vk
+
+`GameOptiScaler` owns standalone OptiScaler installation, updates, removal,
+and recovery. The Steam adapter applies DLL overrides through
+`SteamConfigurationService` and `LaunchCommandWriter`. The Lutris adapter
+uses `LutrisConfigurationService` for YAML DLL overrides.
+`OptiScalerRelease` selects newer stable releases for managed installations.
+
+`LsfgVkSetupProbe` checks the selected launcher's layer and DLL access.
+`LsfgVkProfileStore` owns managed profile files and checks launcher access to
+them. The shared `LsfgVkControl` projects profile selections into the Steam
+command writer or Lutris's environment overrides.
 
 ## Identity and persistence contracts
 

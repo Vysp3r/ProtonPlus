@@ -1,7 +1,7 @@
 project(
     'com.vysp3r.ProtonPlus',
     ['c', 'vala'],
-    version: '0.6.9',
+    version: '0.6.10',
     license: 'GPL-3.0-or-later',
     meson_version: '>= 1.0.0',
     default_options: [

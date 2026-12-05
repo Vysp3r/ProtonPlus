@@ -52,6 +52,7 @@ namespace ProtonPlus.LaunchOptions {
         public bool explicit_clear;
         public bool retain_placeholder_for_arguments_only;
         public bool preserve_unedited_custom_arguments;
+        public bool preserve_unedited_custom_environment;
 
         public LaunchCommandWriteRequest (LaunchCommandParseResult parsed,
                                           LaunchCommandSelection[] selections,
@@ -60,7 +61,8 @@ namespace ProtonPlus.LaunchOptions {
                                           LaunchCommandCapabilityContext? capabilities = null,
                                           bool explicit_clear = false,
                                           bool retain_placeholder_for_arguments_only = false,
-                                          bool preserve_unedited_custom_arguments = false) {
+                                          bool preserve_unedited_custom_arguments = false,
+                                          bool preserve_unedited_custom_environment = false) {
             Object ();
             this.parsed = parsed;
             this.selections = selections;
@@ -70,6 +72,7 @@ namespace ProtonPlus.LaunchOptions {
             this.explicit_clear = explicit_clear;
             this.retain_placeholder_for_arguments_only = retain_placeholder_for_arguments_only;
             this.preserve_unedited_custom_arguments = preserve_unedited_custom_arguments;
+            this.preserve_unedited_custom_environment = preserve_unedited_custom_environment;
         }
     }
 
@@ -145,8 +148,18 @@ namespace ProtonPlus.LaunchOptions {
                 }
             }
 
+            var custom_environment_id = LaunchCustomEnvironmentInput.OPTION_ID;
+            var custom_environment = collect_custom_argument_replacements (request, changed, custom_environment_id);
+            var edited_environment = get_edited_custom_environment (request.parsed, custom_environment);
+            var composition_selections = new ArrayList<LaunchCommandSelection> ();
+            foreach (var selection in request.selections) {
+                if (selection.option_id != custom_environment_id || request.explicit_clear)
+                    composition_selections.add (selection);
+                else if (edited_environment.length > 0)
+                    composition_selections.add (new LaunchCommandSelection (custom_environment_id, edited_environment));
+            }
             var composed = composer.compose (new LaunchCommandCompositionRequest (
-                request.selections, request.capabilities ?? new LaunchCommandCapabilityContext (),
+                composition_selections.to_array (), request.capabilities ?? new LaunchCommandCapabilityContext (),
                 request.retain_placeholder_for_arguments_only));
             if (!composed.is_valid) {
                 var blocked = new LaunchCommandWriteResult (LaunchCommandWriteStatus.BLOCKED_INVALID_SELECTIONS, request.parsed);
@@ -158,11 +171,15 @@ namespace ProtonPlus.LaunchOptions {
              * return. If the user enables options after clearing, compose the
              * complete new command without merging any old raw content back. */
             if (request.explicit_clear) {
+                var replacement_line = composed.launch_line;
+                if (composed.plan.game_arguments.length > 0
+                    && needs_game_argument_boundary (parser.parse (replacement_line)))
+                    replacement_line = "%command% " + replacement_line;
                 var replacement = new LaunchCommandWriteResult (
                     LaunchCommandWriteStatus.SOURCE_PRESERVING_MANAGED_MERGE,
                     request.parsed, true,
-                    composed.launch_line != request.parsed.original_input,
-                    composed.launch_line
+                    replacement_line != request.parsed.original_input,
+                    replacement_line
                 );
                 foreach (var id in request.modified_option_ids)
                     replacement.modified_option_ids.add (id);
@@ -207,12 +224,19 @@ namespace ProtonPlus.LaunchOptions {
                     changed.add (occurrence.option_id);
             }
             var custom_arguments = collect_custom_argument_replacements (
-                request.parsed, request.selections, changed, request.preserve_unedited_custom_arguments
+                request, changed, "custom-game-arguments"
             );
             var launch_line = only_dynamic_game_arguments_changed (changed)
                 ? merge_custom_arguments_in_source (request.parsed, custom_arguments)
-                : merge (request.parsed, generated, changed, custom_arguments, request.selections, custom_wrapper);
-            var duplicate = duplicate_changed_environment_key (parser.parse (launch_line), changed);
+                : merge (request.parsed, generated, changed, custom_arguments, custom_environment,
+                    request.selections, custom_wrapper);
+            var parsed_output = parser.parse (launch_line);
+            if (needs_game_argument_boundary (parsed_output)) {
+                launch_line = "%command% " + launch_line;
+                parsed_output = parser.parse (launch_line);
+            }
+            var duplicate = duplicate_custom_environment_key (parsed_output, edited_environment)
+                ?? duplicate_changed_environment_key (parsed_output, changed);
             if (duplicate != null) {
                 var blocked = new LaunchCommandWriteResult (
                     LaunchCommandWriteStatus.BLOCKED_INVALID_SELECTIONS, request.parsed);
@@ -227,8 +251,49 @@ namespace ProtonPlus.LaunchOptions {
                 if (changed.contains (id)) result.modified_option_ids.add (id);
             }
             foreach (var diagnostic in composed.diagnostics) result.composition_diagnostics.add (diagnostic);
-            record_spans (result, request.parsed, changed);
+            record_spans (result, request.parsed, changed, !custom_environment.preserve_unedited);
             return result;
+        }
+
+        bool needs_game_argument_boundary (LaunchCommandParseResult parsed) {
+            // Steam accepts bare arguments. Keep the boundary explicit when those
+            // words would reimport as an assignment or wrapper.
+            foreach (var diagnostic in parsed.diagnostics) {
+                if (diagnostic.code == LaunchCommandParseDiagnosticCode.MISSING_COMMAND_BOUNDARY)
+                    return true;
+            }
+            return false;
+        }
+
+        string[] get_edited_custom_environment (
+            LaunchCommandParseResult source, CustomArgumentReplacements replacements
+        ) {
+            var edited = new ArrayList<string> ();
+            foreach (var entry in replacements.anchored.entries) {
+                if (!unrecognized_environment_at (source, entry.key) || source.tokens[entry.key].raw != entry.value)
+                    edited.add (entry.value);
+            }
+            edited.add_all (replacements.additions);
+            return edited.to_array ();
+        }
+
+        string? duplicate_custom_environment_key (LaunchCommandParseResult parsed, string[] edited_environment) {
+            if (parsed.command_boundary_indexes.size != 1 || edited_environment.length == 0)
+                return null;
+
+            var edited_keys = new HashSet<string> ();
+            foreach (var raw in edited_environment)
+                edited_keys.add (environment_key (raw));
+
+            var seen = new HashSet<string> ();
+            for (var index = 0; index < parsed.command_boundary_indexes[0]; index++) {
+                string key, value;
+                if (!LaunchCommandParser.split_environment_assignment (parsed.tokens[index].raw, out key, out value))
+                    break;
+                if (edited_keys.contains (key) && !seen.add (key))
+                    return key;
+            }
+            return null;
         }
 
         string? duplicate_changed_environment_key (LaunchCommandParseResult parsed, HashSet<string> changed) {
@@ -265,14 +330,15 @@ namespace ProtonPlus.LaunchOptions {
                                                          LaunchCommandCapabilityContext? capabilities = null,
                                                          bool explicit_clear = false,
                                                          bool retain_placeholder_for_arguments_only = false,
-                                                         bool preserve_unedited_custom_arguments = false) {
+                                                         bool preserve_unedited_custom_arguments = false,
+                                                         bool preserve_unedited_custom_environment = false) {
             var parsed = parser.parse (source);
             if (!explicit_clear && parsed.command_boundary_indexes.size == 1
                 && parsed.command_boundary_indexes[0] == 0)
                 retain_placeholder_for_arguments_only = true;
             return prepare (new LaunchCommandWriteRequest (parsed, selections,
                 modified_option_ids, adapter_diagnostics, capabilities, explicit_clear,
-                retain_placeholder_for_arguments_only, preserve_unedited_custom_arguments));
+                retain_placeholder_for_arguments_only, preserve_unedited_custom_arguments, preserve_unedited_custom_environment));
         }
 
         public string prepare_optiscaler_override (string source, string dll) throws Error {
@@ -433,6 +499,7 @@ namespace ProtonPlus.LaunchOptions {
                 var metadata = catalog.lookup (selection.option_id);
                 var mode = metadata?.semantics?.emission_mode;
                 if (mode == LaunchOptionEmissionMode.DYNAMIC_GAME_ARGUMENTS
+                    || mode == LaunchOptionEmissionMode.DYNAMIC_ENVIRONMENT_ASSIGNMENTS
                     || mode == LaunchOptionEmissionMode.DYNAMIC_WRAPPER_EXECUTABLE)
                     continue;
                 filtered.add (selection);
@@ -441,11 +508,19 @@ namespace ProtonPlus.LaunchOptions {
         }
 
         bool safe_to_merge (LaunchCommandParseResult parsed, HashSet<string> changed) {
-            if (parsed.command_boundary_indexes.size > 1)
+            if (parsed.command_boundary_indexes.size > 1 || needs_game_argument_boundary (parsed)
+                || parsed.original_input.contains ("\n") || parsed.original_input.contains ("\r"))
                 return false;
-            if (trailing_shell_comment (parsed) != "" && (parsed.opaque_tokens.size != 1
-                || parsed.original_input.contains ("\n") || parsed.original_input.contains ("\r")))
+            if (trailing_shell_comment (parsed) != "" && parsed.opaque_tokens.size != 1)
                 return false;
+            foreach (var token in parsed.opaque_tokens) {
+                if (token.has_shell_separator)
+                    return false;
+            }
+            foreach (var diagnostic in parsed.diagnostics) {
+                if (diagnostic.code == LaunchCommandParseDiagnosticCode.EMBEDDED_COMMAND_BOUNDARY)
+                    return false;
+            }
             var only_custom_arguments_changed = only_dynamic_game_arguments_changed (changed);
             if (only_custom_arguments_changed && has_custom_argument_source (parsed))
                 return true;
@@ -466,22 +541,13 @@ namespace ProtonPlus.LaunchOptions {
                 if (diagnostic.code == LaunchCommandParseDiagnosticCode.UNSAFE_SHELL_TOKEN
                     && parsed.is_preserved_game_argument_index (diagnostic.token_index))
                     continue;
-                if (diagnostic.code != LaunchCommandParseDiagnosticCode.MISSING_COMMAND_BOUNDARY)
-                    return false;
-                if (parsed.wrappers.size > 0 || has_environment_occurrence (parsed))
-                    return false;
+                return false;
             }
             var environment_keys = new HashSet<string> ();
             foreach (var occurrence in parsed.occurrences) {
                 if (!is_environment (occurrence)) continue;
                 if (environment_keys.contains (occurrence.environment_key)) return false;
                 environment_keys.add (occurrence.environment_key);
-            }
-            foreach (var token in parsed.unrecognized_tokens) {
-                if (token.kind != LaunchCommandUnrecognizedKind.UNKNOWN_ENVIRONMENT_ASSIGNMENT) continue;
-                var key = environment_key (token.token.value);
-                if (key == "" || environment_keys.contains (key)) return false;
-                environment_keys.add (key);
             }
             foreach (var token in parsed.unrecognized_tokens) {
                 if (token.kind != LaunchCommandUnrecognizedKind.PRESERVED_GAME_COMMAND_CONTENT
@@ -517,12 +583,6 @@ namespace ProtonPlus.LaunchOptions {
             return false;
         }
 
-        bool has_environment_occurrence (LaunchCommandParseResult parsed) {
-            foreach (var occurrence in parsed.occurrences)
-                if (is_environment (occurrence)) return true;
-            return false;
-        }
-
         string trailing_shell_comment (LaunchCommandParseResult parsed) {
             if (parsed.tokens.size == 0)
                 return "";
@@ -543,23 +603,23 @@ namespace ProtonPlus.LaunchOptions {
         }
 
         CustomArgumentReplacements collect_custom_argument_replacements (
-            LaunchCommandParseResult parsed, LaunchCommandSelection[] selections,
-            HashSet<string> changed, bool preserve_unedited
+            LaunchCommandWriteRequest request, HashSet<string> changed, string option_id
         ) {
-            var replacements = new CustomArgumentReplacements () { preserve_unedited = preserve_unedited };
-            foreach (var selection in selections) {
-                var metadata = catalog.lookup (selection.option_id);
-                if (metadata == null || metadata.semantics == null
-                    || metadata.semantics.kind != LaunchOptionSemanticKind.GAME_ARGUMENT
-                    || metadata.semantics.emission_mode != LaunchOptionEmissionMode.DYNAMIC_GAME_ARGUMENTS
-                    || !changed.contains (selection.option_id))
+            var replacements = new CustomArgumentReplacements () {
+                preserve_unedited = option_id == LaunchCustomEnvironmentInput.OPTION_ID
+                    ? request.preserve_unedited_custom_environment : request.preserve_unedited_custom_arguments
+            };
+            if (!changed.contains (option_id))
+                return replacements;
+            foreach (var selection in request.selections) {
+                if (selection.option_id != option_id)
                     continue;
+                var anchors_match_source = selection.value_source_identity == ""
+                    || selection.value_source_identity == request.parsed.original_input;
                 var values = selection.get_values ();
                 for (var position = 0; position < values.length; position++) {
-                    var raw = selection.values_are_serialized
+                    var raw = selection.values_are_serialized || option_id == LaunchCustomEnvironmentInput.OPTION_ID
                         ? values[position] : LaunchCommandComposer.shell_word (values[position]);
-                    var anchors_match_source = selection.value_source_identity == ""
-                        || selection.value_source_identity == parsed.original_input;
                     var source_index = anchors_match_source
                         ? selection.get_value_source_index (position) : -1;
                     if (source_index >= 0)
@@ -593,6 +653,7 @@ namespace ProtonPlus.LaunchOptions {
 
         string merge (LaunchCommandParseResult source, LaunchCommandParseResult generated,
                       HashSet<string> changed, CustomArgumentReplacements custom_arguments,
+                      CustomArgumentReplacements custom_environment,
                       LaunchCommandSelection[] selections, string custom_wrapper) {
             var source_boundary = source.command_boundary_indexes.size == 1
                 ? source.command_boundary_indexes[0] : -1;
@@ -603,21 +664,22 @@ namespace ProtonPlus.LaunchOptions {
             var custom_arguments_changed = has_changed_dynamic_game_arguments (changed);
             var replace_unrecognized_arguments = custom_arguments_changed && !custom_arguments.preserve_unedited;
 
-            /* Keep unrecognized environment assignments in their source order
-             * and apply source-anchored custom edits without normalizing them. */
-            for (var index = 0; index < source.tokens.size; index++) {
-                if (source_boundary < 0) break;
-                if (source_boundary >= 0 && index >= source_boundary) break;
+            var replace_custom_environment = changed.contains (LaunchCustomEnvironmentInput.OPTION_ID)
+                && !custom_environment.preserve_unedited;
+            /* Keep source assignments in order and replace custom entries at their original slots. */
+            for (var index = 0; index < source_boundary; index++) {
                 var occurrence = occurrence_at (source, index);
                 if (occurrence != null && output_role_at (source, index) == Region.ENVIRONMENT
                     && !changed.contains (occurrence.option_id))
                     output.add (source.tokens[index].raw);
                 else if (unrecognized_environment_at (source, index))
                     append_source_custom_argument (
-                        output, source, index, custom_arguments, replace_unrecognized_arguments
+                        output, source, index, custom_environment, replace_custom_environment
                     );
             }
             append_generated_region (output, generated, 0, generated_boundary, changed, emitted, Region.ENVIRONMENT);
+            foreach (var assignment in custom_environment.additions)
+                output.add (assignment);
 
             bool rebuild_wrappers = has_changed_wrapper (changed);
             // Keep source words on the same side of each wrapper and its delimiter.
@@ -982,10 +1044,12 @@ namespace ProtonPlus.LaunchOptions {
         }
 
         void record_spans (LaunchCommandWriteResult result, LaunchCommandParseResult parsed,
-                           HashSet<string> changed) {
+                           HashSet<string> changed, bool replace_custom_environment) {
             for (var index = 0; index < parsed.tokens.size; index++) {
                 var occurrence = occurrence_at (parsed, index);
-                if (occurrence != null && changed.contains (occurrence.option_id))
+                if ((occurrence != null && changed.contains (occurrence.option_id))
+                    || (replace_custom_environment && changed.contains (LaunchCustomEnvironmentInput.OPTION_ID)
+                        && unrecognized_environment_at (parsed, index)))
                     result.replaced_token_spans.add (index);
                 else result.preserved_token_spans.add (index);
             }

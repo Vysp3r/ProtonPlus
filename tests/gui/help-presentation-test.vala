@@ -88,7 +88,8 @@ int main (string[] args) {
     settle ();
     snapshot (window, "help-topics");
     string[] topics = {
-        "Install a Compatibility Tool", "Choose a Tool for a Game", "Update Tools",
+        "Install a Compatibility Tool", "Choose a Tool for a Game", "Edit Steam Launch Options",
+        "Manage Game Add-ons", "Update Tools",
         "Use a Controller", "Understand Wine and Proton", "Troubleshooting"
     };
     foreach (var title in topics) {

@@ -25,7 +25,9 @@ namespace AppTests.LaunchCommandParserTest {
         assert (nested.custom_wrapper_index == 5);
         assert (nested.tokens[5].raw == "\"/tmp/bg mod\"");
         var arguments = nested.get_custom_game_arguments ();
-        assert (arguments.size == 2 && arguments[0].raw == "FOO=one" && arguments[1].raw == "'/tmp/game path'");
+        assert (arguments.size == 1 && arguments[0].raw == "'/tmp/game path'");
+        var environment = nested.get_custom_environment_indexes ();
+        assert (environment.length == 1 && nested.tokens[environment[0]].raw == "FOO=one");
 
         var ambiguous = parse ("/tmp/wrapper MODE=one --label gamemoderun -- %command%");
         assert (ambiguous.custom_wrapper_index == -1 && ambiguous.has_unrecognized_prefix);

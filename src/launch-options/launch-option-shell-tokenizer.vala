@@ -10,9 +10,29 @@ namespace ProtonPlus.LaunchOptions {
         public string value { get; construct; }
         public bool is_opaque { get; construct; }
         public bool has_unquoted_glob { get; construct; }
+        public bool has_shell_separator { get; construct; }
 
-        public LaunchOptionShellToken (string raw, string value, bool is_opaque = false, bool has_unquoted_glob = false) {
-            Object (raw: raw, value: value, is_opaque: is_opaque, has_unquoted_glob: has_unquoted_glob);
+        public LaunchOptionShellToken (string raw, string value, bool is_opaque = false,
+                                       bool has_unquoted_glob = false, bool has_shell_separator = false) {
+            Object (raw: raw, value: value, is_opaque: is_opaque,
+                has_unquoted_glob: has_unquoted_glob, has_shell_separator: has_shell_separator);
+        }
+    }
+
+    internal class LaunchCustomEnvironmentInput {
+        public const string OPTION_ID = "custom-environment-variables";
+
+        public static string? read (string input, out string key) {
+            key = "";
+            var words = new LaunchOptionShellTokenizer ().tokenize (input);
+            string value;
+            if (words.size == 1 && words[0].raw == input && !words[0].is_opaque
+                && !input.contains ("%command%") && !words[0].value.contains ("%command%")
+                && !input.contains ("\n") && !input.contains ("\r")
+                && LaunchCommandParser.split_environment_assignment (input, out key, out value))
+                return null;
+
+            return _("Enter one environment assignment as NAME=value. Use quotes around spaces in the value.");
         }
     }
 
@@ -31,6 +51,7 @@ namespace ProtonPlus.LaunchOptions {
                 return null;
             }
 
+            // xgettext:no-c-format
             return _("Enter one executable path, with quotes around spaces. You can include %command% at the end.");
         }
 
@@ -64,6 +85,7 @@ namespace ProtonPlus.LaunchOptions {
                 var value = new StringBuilder ();
                 var opaque = false;
                 var unquoted_glob = false;
+                var shell_separator = false;
 
                 if (input[index] == '#') {
                     // A comment consumes the rest of a shell command line.
@@ -137,7 +159,9 @@ namespace ProtonPlus.LaunchOptions {
                         continue;
                     }
 
-                    if (character == '$' || character == '`' || is_operator (character))
+                    if (is_separator (character))
+                        shell_separator = true;
+                    if (character == '$' || character == '`' || character == '(' || character == ')' || shell_separator)
                         opaque = true;
                     if (character == '*' || character == '?' || character == '[')
                         unquoted_glob = true;
@@ -150,7 +174,8 @@ namespace ProtonPlus.LaunchOptions {
                     input.substring (start, index - start),
                     value.str,
                     opaque,
-                    unquoted_glob
+                    unquoted_glob,
+                    shell_separator || (index - start == 1 && (input[start] == '(' || input[start] == ')'))
                 ));
             }
 
@@ -161,9 +186,8 @@ namespace ProtonPlus.LaunchOptions {
             return character == ' ' || character == '\t' || character == '\n' || character == '\r';
         }
 
-        bool is_operator (char character) {
-            return character == '|' || character == '&' || character == ';' || character == '('
-                   || character == ')' || character == '<' || character == '>';
+        bool is_separator (char character) {
+            return character == '|' || character == '&' || character == ';' || character == '<' || character == '>';
         }
     }
 }

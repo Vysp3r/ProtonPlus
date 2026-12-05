@@ -21,6 +21,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
 
             group.add (dxvk_hdr_tile);
             group.add (legacy_proton_hdr_tile);
+            group.add (create_tile ("proton-force-hdr"));
             group.add (dxvk_no_hdr_tile);
             group.add (nvidia_hdr_wsi_tile);
 

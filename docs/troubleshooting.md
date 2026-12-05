@@ -24,6 +24,22 @@ Exit the selected Lutris or Faugus installation, including any tray instance,
 and close games it started. Reopen the game editor if the launcher changed
 its settings after you opened it.
 
+## Lutris cannot find a pinned GE-Proton version
+
+Open the game in **Games** and keep the missing version selected. If
+**Install Exact Version** is offered, it installs the matching compatible
+release into Lutris's runner directory. If the release is no longer
+available, choose another installed runner and apply the change.
+
+## lsfg-vk profiles are unavailable
+
+Expand **lsfg-vk frame generation** and check the setup status. ProtonPlus's
+profile controls require lsfg-vk 2.x. Use **Setup guide** for the selected
+launcher. For a profile created in ProtonPlus, choose **Allow access** if
+Flatpak Steam or Lutris cannot read the profile folder. Check whether a
+custom lsfg-vk configuration override is already present.
+[Profile setup and Flatpak access](launch-options.md#lsfg-vk-v2-frame-generation)
+
 ## Releases fail to load
 
 Check your network connection and proxy in **Preferences → Advanced →
@@ -38,7 +54,7 @@ protects active tools from changes that could affect a running game.
 
 ## Downloads or release listings look stale
 
-Choose **Delete cache** in **Preferences → Advanced → Maintenance**, then
+Choose **Clear cache** in **Preferences → Advanced → Maintenance**, then
 retry. ProtonPlus will fetch the release listing and any needed archives again.
 
 ## An archive fails to install

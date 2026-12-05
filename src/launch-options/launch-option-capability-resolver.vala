@@ -121,6 +121,16 @@ namespace ProtonPlus.LaunchOptions {
             "lib/wine/x86_64-windows/kernelbase.dll", "lib/wine/i386-windows/kernelbase.dll",
             "lib/wine/aarch64-windows/kernelbase.dll", "lib64/wine/x86_64-windows/kernelbase.dll"
         };
+        const string[] WINE_WIN32U_PATHS = {
+            "lib/wine/x86_64-unix/win32u.so", "lib/wine/i386-unix/win32u.so",
+            "lib/wine/aarch64-unix/win32u.so", "lib64/wine/x86_64-unix/win32u.so",
+            "lib64/wine/aarch64-unix/win32u.so"
+        };
+        const string[] WINE_BUS_PATHS = {
+            "lib/wine/x86_64-unix/winebus.so", "lib/wine/i386-unix/winebus.so",
+            "lib/wine/aarch64-unix/winebus.so", "lib64/wine/x86_64-unix/winebus.so",
+            "lib64/wine/aarch64-unix/winebus.so"
+        };
         const string[] WINE_ALSA_PATHS = {
             "lib/wine/x86_64-unix/winealsa.so", "lib64/wine/x86_64-unix/winealsa.so",
             "lib/wine/i386-unix/winealsa.so", "lib/wine/aarch64-unix/winealsa.so",
@@ -195,6 +205,12 @@ namespace ProtonPlus.LaunchOptions {
                 new LaunchOptionToolFeatureRule (LaunchOptionCapability.VULKAN_REFLEX_LAYER, "DXVK_NVAPI_VKREFLEX"),
                 new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_LOCAL_SHADER_CACHE, "PROTON_LOCAL_SHADER_CACHE"),
                 new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_D7VK, "", "d7vk"),
+                new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_NO_D7VK, "PROTON_NO_D7VK"),
+                new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_NO_D8VK, "PROTON_NO_D8VK"),
+                new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_FORCE_HDR, "PROTON_FORCE_HDR"),
+                new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_FSR4_MODEL, "", "amd-fsr4-model", WINE_WIN32U_PATHS),
+                new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_KEYBOARD_GAMEPADS, "PROTON_ENABLE_KEYBOARD_GAMEPADS", "", WINE_BUS_PATHS),
+                new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_SONY_BT_STEADY_REPORTS, "PROTON_SONY_BT_STEADY_REPORTS", "", WINE_BUS_PATHS),
                 new LaunchOptionToolFeatureRule (LaunchOptionCapability.PROTON_OPTISCALER, "PROTON_USE_OPTISCALER"),
                 new LaunchOptionToolFeatureRule (LaunchOptionCapability.WINEALSA_CHANNELS, "WINEALSA_CHANNELS", "", WINE_ALSA_PATHS),
                 new LaunchOptionToolFeatureRule (LaunchOptionCapability.WINEALSA_SPATIAL, "", "winealsa-spatial", WINE_ALSA_PATHS)

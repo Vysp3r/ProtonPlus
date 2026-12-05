@@ -860,10 +860,10 @@ void check_steam_compatibility_editor (string parent) throws Error {
         ((Adw.PreferencesGroup) widget).title == "Launch options") as Adw.PreferencesGroup;
     assert (current_options != null && current_options.header_suffix == add_option);
     var arguments = find_widget (current_options, widget => widget is Adw.ExpanderRow &&
-        ((Adw.ExpanderRow) widget).title == "Custom game arguments") as LaunchOptionsEditor.LaunchOptionArgumentList;
+        ((Adw.ExpanderRow) widget).title == "Custom launch options") as LaunchOptionsEditor.LaunchOptionArgumentList;
     assert (arguments != null && !arguments.expanded);
     assert (arguments.get_parent ().get_ancestor (typeof (Adw.ExpanderRow)) == null);
-    var original_arguments = new Variant.strv (arguments.get_raw_arguments ());
+    var original_arguments = new Variant.strv (arguments.get_raw_arguments (true));
     wait_for_layout (() => {
         Graphene.Rect group_allocation, options_allocation;
         if (!compatibility_group.compute_bounds (page, out group_allocation))
@@ -894,7 +894,7 @@ void check_steam_compatibility_editor (string parent) throws Error {
     assert (((Models.CompatibilityTool) choice.get_selected_item ()).internal_title == "removed-proton");
     assert (find_widget (page, widget => widget is Gtk.Label &&
         ((Gtk.Label) widget).get_text () == "PROTON_ENABLE_HDR=1 ALPHA=1 %command%") != null);
-    assert (original_arguments.equal (new Variant.strv (arguments.get_raw_arguments ())));
+    assert (original_arguments.equal (new Variant.strv (arguments.get_raw_arguments (true))));
     var legacy = steam_editor_button (page, "Remove Legacy custom-Proton HDR");
     assert (legacy.get_mapped () && legacy.is_sensitive ());
     legacy.clicked ();
@@ -926,23 +926,23 @@ void check_steam_compatibility_editor (string parent) throws Error {
     dll_remove.clicked ();
     assert (!dlls.visible);
     assert (arguments.get_mapped () && !arguments.expanded);
-    var argument_add = steam_editor_button (page, "Add custom argument");
-    var arguments_remove = steam_editor_button (page, "Remove Custom game arguments");
+    var argument_add = steam_editor_button (page, "Add custom launch option");
+    var arguments_remove = steam_editor_button (page, "Remove Custom launch options");
     assert (argument_add.get_parent () == arguments_remove.get_parent ());
     assert (find_widget (arguments, widget => widget is Adw.ActionRow
-        && ((Adw.ActionRow) widget).title == "Add custom argument") == null);
+        && ((Adw.ActionRow) widget).title == "Add custom launch option") == null);
     argument_add.clicked ();
     var argument = find_widget (arguments, widget => widget is Adw.EntryRow
-        && ((Adw.EntryRow) widget).title == "Argument" && ((Adw.EntryRow) widget).text == "") as Adw.EntryRow;
+        && ((Adw.EntryRow) widget).title == "Launch option" && ((Adw.EntryRow) widget).text == "") as Adw.EntryRow;
     assert (arguments.expanded && argument != null);
     wait_for_layout (() => window.get_focus ()?.get_ancestor (typeof (Adw.EntryRow)) == argument);
     assert (window.get_focus ()?.get_ancestor (typeof (Adw.EntryRow)) == argument);
     var argument_remove = find_widget (argument, widget => widget is Gtk.Button
-        && widget.get_tooltip_text () == "Remove argument") as Gtk.Button;
+        && widget.get_tooltip_text () == "Remove launch option") as Gtk.Button;
     assert (argument_remove != null);
     argument_remove.clicked ();
     arguments.expanded = false;
-    assert (original_arguments.equal (new Variant.strv (arguments.get_raw_arguments ())));
+    assert (original_arguments.equal (new Variant.strv (arguments.get_raw_arguments (true))));
     pick_launch_option (window, page, "PulseAudio latency", "PulseAudio latency", "Skip launcher");
     var latency = find_widget (page, widget => widget is Adw.ActionRow && widget.get_mapped () &&
         ((Adw.ActionRow) widget).title == "PulseAudio latency");

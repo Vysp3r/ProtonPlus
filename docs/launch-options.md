@@ -11,6 +11,21 @@ upstream values, defaults, and release evidence for providers and companion
 tools. Use it when deciding which catalog entries to emit and which
 capabilities the installed build must supply.
 
+In **Games**, open a Steam game's editor and choose **Add launch option** to
+search or browse the available settings. The editor shows the configured
+options and lets you remove them individually. **Command preview** shows the
+resulting launch command for each selected game. For steps to change settings
+and apply them, see the [Steam games guide](usage.md#manage-steam-games).
+
+## Custom launch options
+
+Choose **Add launch option** → **Custom launch options** and set each entry's
+position to **Before** or **After** `%command%`. Saved custom entries open with
+their existing positions selected. Before entries use one
+`NAME=value` assignment, such as `PROTON_FSR4_INDICATOR=1`, and are placed
+ahead of wrappers. After entries are passed as individual arguments to the
+game. Use quotes around spaces in a value or argument.
+
 ## Custom wrappers
 
 Under **Game arguments**, enter an absolute executable path or a relative path
@@ -110,8 +125,9 @@ for runtime values and defaults.
   automatically. On builds that advertise `DXVK_NO_HDR=1`, that switch
   disables automatic HDR and conflicts with explicit enable options.
 - `PROTON_ENABLE_HDR=1` is available for builds that still advertise it.
-  Newer Proton-GE uses automatic HDR detection. The legacy switch still has
-  an effect in builds that read it, with behavior that varies by release.
+  Current GE-Proton detects HDR automatically. Its `PROTON_FORCE_HDR=1`
+  override forces HDR reporting on Wine Wayland when the compositor reports
+  SDR. The display and presentation path still need HDR support.
 - `ENABLE_HDR_WSI=1` is for proprietary NVIDIA drivers older than 595.
   Gamescope uses `--hdr-enabled`.
 
@@ -120,11 +136,29 @@ for runtime values and defaults.
 - `PROTON_FSR4_UPGRADE=1` selects the installed build's supported default.
   Proton-GE, Proton-CachyOS, and Proton-EM update on different schedules.
 - `PROTON_FSR4_RDNA3_UPGRADE=1` is feature-probed for older builds. Some
-  Proton-GE builds retain it after Proton-CachyOS removed it.
+  older GE-Proton builds accept it. Current GE-Proton uses
+  `PROTON_FSR4_UPGRADE` on supported RDNA 3 GPUs.
+- GE-Proton11-16 adds `FSR4_MODEL` (alias `PROTON_FSR4_MODEL`) for AMD GPUs.
+  The model defaults to the GPU’s automatic choice. The available overrides
+  are `fp8`, `int8`, `int8_lite`, and `int8_rdna2`. INT8 Lite requires
+  an FSR 4.1.2 or newer DLL.
 - `PROTON_MLFG_UPGRADE=1` depends on FSR 4. Proton-CachyOS requires FSR
   4.0.3 or newer. The optional RDNA3 workaround is
   `DXIL_SPIRV_CONFIG=wmma_rdna3_workaround`. Proton-EM enables MLFG with
   FSR 4 by default and documents value `0` as the opt-out.
+
+### GE-Proton renderer and controller overrides
+
+- Current GE-Proton enables D7VK and D8VK by default. Use
+  `PROTON_NO_D7VK=1` to fall back to Wine’s DirectDraw implementation or
+  `PROTON_NO_D8VK=1` to fall back to WineD3D for Direct3D 8.
+  Older D7VK opt-in switches are available on builds that still read them.
+- `PROTON_ENABLE_KEYBOARD_GAMEPADS=1` keeps the built-in joystick visible
+  on supported analog keyboards. `PROTON_SONY_BT_STEADY_REPORTS=0` disables
+  repeated input reports for compatible Sony controllers presented as a
+  wired DualShock 4 over Bluetooth.
+
+See the [GE-Proton11-16 runtime options](https://github.com/GloriousEggroll/proton-ge-custom/blob/GE-Proton11-16/README.md#options).
 
 ### lsfg-vk v2 frame generation
 
@@ -152,9 +186,9 @@ pick up the new permission.
 
 The editor checks for the v2 Vulkan layer and access to Lossless Scaling’s
 `lsfg-vk.dll` separately. It checks Flatpak layer visibility inside the selected
-launcher’s runtime. A confirmed missing prerequisite prevents choosing a new
-profile. Saved overrides can still be removed, and an unverified setup allows
-editing. [Native setup](https://lsfg-vk.dev/docs/installation/) ·
+launcher’s runtime. A missing prerequisite or a detected 1.x layer prevents
+choosing a new profile. Saved overrides can still be removed, and an
+unverified setup allows editing. [Native setup](https://lsfg-vk.dev/docs/installation/) ·
 [Flatpak setup](https://lsfg-vk.dev/docs/installation/flatpak/)
 
 ### Low latency

@@ -89,6 +89,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
 
             this.add (amd_anti_lag_tile);
             this.add (amd_fsr4_upgrade_tile);
+            add (create_environment_combo ("amd-fsr4-model"));
             this.add (amd_fsr4_rdna3_upgrade_tile);
             this.add (amd_mlfg_upgrade_tile);
             this.add (amd_mlfg_rdna3_workaround_tile);

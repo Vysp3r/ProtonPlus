@@ -36,6 +36,13 @@ foreach gui_test : [
         'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C'],
         'requires_exclusive_display': true,
     },
+    {
+        'target': 'preferences-presentation-test',
+        'name': 'Preferences presentation',
+        'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C',
+            'PROTONPLUS_TEST_DATA=' + (meson.project_source_root() / 'data')],
+        'requires_exclusive_display': true,
+    },
 ]
     gui_test_exe = executable(
         gui_test['target'],

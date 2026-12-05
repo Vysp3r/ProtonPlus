@@ -35,6 +35,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
             add (create_tile ("proton-disable-nvapi"));
             this.add (proton_discord_bridge_tile);
             this.add (proton_use_d7vk_tile);
+            add (create_tile ("proton-no-d7vk"));
+            add (create_tile ("proton-no-d8vk"));
             add (create_environment_combo ("wow64", { _("Off"), _("On") }));
             add (create_environment_field ("optiscaler"));
             add (create_environment_combo ("proton-hevc-defaults", { _("Off"), _("On") }));

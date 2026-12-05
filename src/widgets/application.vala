@@ -179,7 +179,7 @@ namespace ProtonPlus.Widgets {
         }
 
         void on_report_action () {
-            Utils.System.open_uri ("https://github.com/Vysp3r/ProtonPlus/issues/new?template=bug_report.md");
+            Utils.System.open_uri ("https://github.com/Vysp3r/ProtonPlus/issues/new?template=bug_report.yml");
         }
 
         void on_preferences_action () {
@@ -208,7 +208,12 @@ namespace ProtonPlus.Widgets {
         }
 
         void on_reload_action () {
-            (this.active_window as Window) ? .reload ();
+            var window = this.active_window as Window;
+            if (window == null || window.launchers_loading)
+                return;
+
+            active_preferences_dialog?.close ();
+            window.reload ();
         }
 
         void on_quit_action () {
