@@ -231,7 +231,7 @@ namespace ProtonPlus.LaunchOptions {
                 : merge (request.parsed, generated, changed, custom_arguments, custom_environment,
                     request.selections, custom_wrapper);
             var parsed_output = parser.parse (launch_line);
-            if (has_changed_dynamic_game_arguments (changed) && needs_game_argument_boundary (parsed_output)) {
+            if (needs_game_argument_boundary (parsed_output)) {
                 launch_line = "%command% " + launch_line;
                 parsed_output = parser.parse (launch_line);
             }

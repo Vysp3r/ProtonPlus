@@ -838,6 +838,14 @@ namespace AppTests.LaunchCommandWriterTest {
             == "FIRST= PROTON_LOG=1 SECOND='keep spaces' %command% FIRST=game");
         assert (write (source, {}, { id }).launch_line == "PROTON_LOG=1 %command% FIRST=game");
 
+        var removed_last = write ("FIRST=old %command% FIRST='game value'", {}, { id });
+        assert (removed_last.writing_allowed && removed_last.requires_persistence);
+        assert (removed_last.launch_line == "%command% FIRST='game value'");
+        var reopened = new LaunchCommandParser ().parse (removed_last.launch_line);
+        assert (reopened.get_custom_environment_indexes ().length == 0);
+        assert (reopened.get_custom_game_argument_indexes ().length == 1);
+        assert (write ("FIRST=old %command% --game", {}, { id }).launch_line == "--game");
+
         var game_arguments = new LaunchCommandSelection ("custom-game-arguments", { "--new" });
         assert (write (source, { game_arguments }, { "custom-game-arguments" }).launch_line
             == "FIRST=old PROTON_LOG=1 SECOND='keep spaces' %command% --new");

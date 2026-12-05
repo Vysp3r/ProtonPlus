@@ -92,7 +92,7 @@
   </screenshots>
 
   <releases>
-    <release version="0.6.10" date="2026-12-03">
+    <release version="0.6.10" date="2026-12-04">
       <url type="details">https://github.com/Vysp3r/ProtonPlus/releases/tag/v0.6.10</url>
       <description>
         <ul>
@@ -102,7 +102,7 @@
           <li>✨ Added preview builds for Proton-CachyOS, DXVK, and VKD3D-Proton, plus inline Latest updates in Browse</li>
           <li>✨ Enabled TinkerGame installation from Flatpak ProtonPlus for native Steam outside SteamOS</li>
           <li>🐛 Fixed Flatpak Steam saves and restarts, Lutris runner handling, and download resume after TLS read failures</li>
-          <li>🔄 Switched AppImages to SquashFS and added signed release checksums</li>
+          <li>🔄 AppImages use a DwarFS payload with SquashFS desktop metadata, and releases include signed checksums</li>
           <li>🌐 Updated translations</li>
         </ul>
       </description>
