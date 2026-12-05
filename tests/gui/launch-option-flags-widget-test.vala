@@ -582,6 +582,9 @@ void check_custom_option_placement () {
     var editor = new ProtonPlus.Widgets.Games.LaunchOptionsEditor.Box ();
     editor.set_capability_context (new LaunchCommandCapabilityContext ());
     editor.set_text ("EXAMPLE='old value' %command% --game");
+    var window = new Adw.Window () { content = editor };
+    window.present ();
+
     var options = find_widget (editor, widget => widget is Adw.ExpanderRow
         && ((Adw.ExpanderRow) widget).title == "Custom launch options") as Adw.ExpanderRow;
     assert (options != null && options.visible);
@@ -617,14 +620,16 @@ void check_custom_option_placement () {
     editor.set_text ("ORIGINAL=1 %command% --game");
     var remove_all = find_widget (options, widget => widget is Gtk.Button
         && widget.tooltip_text == "Remove Custom launch options") as Gtk.Button;
-    assert (remove_all.activate_action ("launch-options.remove", "s", "custom-game-arguments"));
+    assert (remove_all != null && remove_all.get_mapped () && remove_all.sensitive);
+    remove_all.clicked ();
     assert (editor.prepare_write ().launch_line == "");
 
     var first = "FIRST=1 %command% --first";
     var second = "--second";
     editor.set_text ("");
     editor.set_preview_sources ({ "First", "Second" }, { first, second });
-    assert (remove_all.activate_action ("launch-options.remove", "s", "custom-game-arguments"));
+    assert (remove_all.get_mapped () && remove_all.sensitive);
+    remove_all.clicked ();
     assert (editor.prepare_write_for_source (first).launch_line == "");
     assert (editor.prepare_write_for_source (second).launch_line == "");
     add.clicked ();
@@ -635,6 +640,7 @@ void check_custom_option_placement () {
     added_position.selected = 0;
     assert (editor.prepare_write_for_source (first).launch_line == "SHARED=1 %command%");
     assert (editor.prepare_write_for_source (second).launch_line == "SHARED=1 %command%");
+    window.destroy ();
 }
 
 void check_scopebuddy_controls () {
