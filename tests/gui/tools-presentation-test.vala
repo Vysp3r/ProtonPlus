@@ -18,9 +18,10 @@ class PresentationFixtureTool : Models.Tool {
 }
 
 class PresentationProviderTool : Models.Tools.ProviderTool {
-    public PresentationProviderTool (Models.Group group, Models.Providers.ProviderDefinition definition) {
+    public PresentationProviderTool (Models.Group group, Models.Providers.ProviderDefinition definition,
+        Providers.Sources.ReleaseSource? source = null) {
         base.with_catalog (definition,
-            Providers.Sources.ReleaseSourceRegistry.create (definition.source_type),
+            source ?? Providers.Sources.ReleaseSourceRegistry.create (definition.source_type),
             group, definition.get_install_layout (group.launcher.tool_target_family_id));
         // Two compatible choices; the newest release has no downloadable asset.
         variants.clear ();
@@ -754,7 +755,83 @@ void check_tab_between_sections (Widgets.Tools.Box page, Gtk.Widget first, Gtk.W
     assert (focus_is_within (first));
 }
 
-void check_tools_views_and_latest (string root) {
+void exercise_update_row (Services.InstallJob job, bool interactive) {
+    var row = new Widgets.Tools.ReleaseRow (job);
+    var update = find_button (row, "Update");
+    assert (update != null);
+    // Keep the row's real controls and replace its download with a local simulation.
+    var clicked = Signal.lookup ("clicked", typeof (Gtk.Button));
+    assert (SignalHandler.disconnect_matched (update, SignalMatchType.ID | SignalMatchType.DATA,
+        clicked, 0, null, null, row) == 1);
+
+    uint transfer = 0;
+    update.clicked.connect (() => {
+        job.canceled = false;
+        job.set ("is-percent", true, "progress", "0%");
+        job.set ("state", Services.InstallJob.State.BUSY_UPDATING);
+        job.set ("step", Services.InstallJob.Step.DOWNLOADING);
+        job.progress_updated ();
+        var percent = 0;
+        transfer = Timeout.add (250, () => {
+            if (job.canceled || percent == 100) {
+                job.set ("step", Services.InstallJob.Step.NOTHING);
+                job.set ("state", Services.InstallJob.State.UPDATE_AVAILABLE);
+                job.canceled = false;
+                transfer = 0;
+                return Source.REMOVE;
+            }
+            percent += 2;
+            job.set ("progress", "%d%%".printf (percent));
+            job.progress_updated ();
+            return Source.CONTINUE;
+        });
+    });
+
+    var list = new Gtk.ListBox () {
+        selection_mode = Gtk.SelectionMode.NONE, margin_top = 24, margin_bottom = 24,
+        margin_start = 24, margin_end = 24
+    };
+    list.add_css_class ("boxed-list");
+    list.append (row);
+    var content = new Adw.ToolbarView () { content = list };
+    content.add_top_bar (new Adw.HeaderBar ());
+    var window = fixture_window (content, 720, 180);
+    window.title = "Tools Update Fixture";
+    var loop = new MainLoop ();
+    window.close_request.connect (() => { loop.quit (); return true; });
+    window.present ();
+    if (interactive) {
+        loop.run ();
+    } else {
+        settle ();
+        var idle_subtitle = row.subtitle;
+        assert (idle_subtitle == "Update available: 3.0 · Selected by 1 game");
+        update.clicked ();
+        assert (row.title == "Latest (1.0)" && row.subtitle == "Downloading");
+        assert (!find_release_actions (row).get_mapped ());
+        var target_version = find_label (row, "Target version: 3.0");
+        var details = target_version.get_ancestor (typeof (Gtk.Popover)) as Gtk.Popover;
+        var progress = details.get_parent () as Gtk.Button;
+        assert (progress.get_mapped () && progress.child is Widgets.CircularProgressBar);
+        progress.clicked ();
+        assert (target_version.get_mapped ());
+        details.popdown ();
+        job.set ("step", Services.InstallJob.Step.EXTRACTING);
+        assert (row.subtitle == "Extracting");
+        var cancel = find_button (row, "Cancel");
+        assert (cancel.get_mapped () && !update.visible);
+        cancel.clicked ();
+        assert (row.subtitle == "Cancelling");
+        settle ();
+        assert (row.subtitle == idle_subtitle && update.get_mapped ());
+        assert (find_release_actions (row).get_mapped ());
+    }
+    if (transfer != 0)
+        Source.remove (transfer);
+    close_fixture_window (window);
+}
+
+void check_tools_views_and_latest (string root, bool fixture_only = false, bool interactive = false) {
     var launcher = new OfflineToolsLauncher (root);
     const string proton_description = "Compatibility tools by Valve for running Windows software on Linux.";
     const string dxvk_description = "Direct3D 8, 9, 10 and 11 translation to Vulkan.";
@@ -762,7 +839,7 @@ void check_tools_views_and_latest (string root) {
     var wine = new Models.Group ("Wine", "Windows compatibility layer.", "", launcher, "wine");
     var dxvk = new Models.Group ("DXVK", dxvk_description, "", launcher, "dxvk");
     var registry = new Models.Providers.ProviderRegistry ();
-    var tool = new PresentationProviderTool (proton, registry.get_by_id ("proton-ge"));
+    var tool = new PresentationProviderTool (proton, registry.get_by_id ("proton-ge"), new OfflineReleaseSource ());
     var newest = tool.release_catalog.releases[0];
     newest.variants.add (new Models.Variant ("default", "Standard", "", true,
         "https://example.test/newest.tar.gz"));
@@ -786,6 +863,15 @@ void check_tools_views_and_latest (string root) {
     metadata.tag = "1.0";
     metadata.install_mode = "latest";
     assert (metadata.save (slot));
+
+    proton.refresh_installed_state ();
+    var fixture_job = new Services.InstallJob (newest, tool, Services.InstallJob.Mode.LATEST, slot);
+    fixture_job.set ("state", Services.InstallJob.State.UPDATE_AVAILABLE);
+    launcher.used_tool_name = fixture_job.get_usage_identifier ();
+    exercise_update_row (fixture_job, interactive);
+    launcher.used_tool_name = null;
+    if (fixture_only)
+        return;
 
     var page = new Widgets.Tools.Box ();
     page.set_selected_launcher (launcher);
@@ -1038,6 +1124,15 @@ int main (string[] args) {
     }
     Adw.init ();
     Gtk.Settings.get_default ().gtk_enable_animations = false;
+    var css = Utils.ThemeManager.load_stylesheet ("style");
+    Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), css,
+        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+    if (args.length > 1 && (args[1] == "--update-preview" || args[1] == "--check-update-row")) {
+        Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64);
+        check_tools_views_and_latest (root, true, args[1] == "--update-preview");
+        remove_fixture_directory (root);
+        return 0;
+    }
     check_deferred_controller_popover_registration ();
     check_theme_palettes ();
     var launcher = new Models.Launcher ("Fixture", Models.Launcher.InstallationTypes.SYSTEM,
@@ -1046,9 +1141,6 @@ int main (string[] args) {
     var tool = new PresentationFixtureTool (group);
     group.tools = new Gee.LinkedList<Models.Tool> ();
     group.tools.add (tool);
-    var css = Utils.ThemeManager.load_stylesheet ("style");
-    Gtk.StyleContext.add_provider_for_display (Gdk.Display.get_default (), css,
-        Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
     var box = new Widgets.Tools.ReleasesBox ();
     var group_box = new Widgets.Tools.GroupBox (group);
     group_box.expand_tool (tool);
