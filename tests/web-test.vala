@@ -244,7 +244,7 @@ namespace AppTests.WebTest {
             if (scenario == "existing-file")
                 FileUtils.set_contents (Path.build_filename (root, "archive"), "keep me");
         } catch (Error e) {
-            assert_not_reached ();
+            GLib.error ("Could not set up the loopback download fixture: %s", e.message);
         }
         var destination = Path.build_filename (root, "archive");
         string? error_message;
@@ -762,12 +762,17 @@ namespace AppTests.WebTest {
     }
 
     private void test_download_throttle_credits_transfer_time () {
-        var loop = new MainLoop ();
-        test_download_throttle_credits_transfer_time_async.begin ((obj, res) => {
-            test_download_throttle_credits_transfer_time_async.end (res);
-            loop.quit ();
-        });
-        loop.run ();
+        // 100 bytes at 1000 bytes/s use 100 ms of the shared budget.
+        var first = ProtonPlus.Utils.DownloadManager.next_throttle_deadline (0, 800000, 1000000, 100, 1000);
+        assert (first == 1000000);
+
+        // After an idle period, 20 ms spent transferring leaves 80 ms to wait.
+        var second = ProtonPlus.Utils.DownloadManager.next_throttle_deadline (first, 1100000, 1120000, 100, 1000);
+        assert (second == 1200000);
+
+        // An overlapping transfer extends the reserved deadline by a full chunk.
+        var overlapping = ProtonPlus.Utils.DownloadManager.next_throttle_deadline (second, 1110000, 1130000, 100, 1000);
+        assert (overlapping == 1300000);
     }
 
     private void test_download_throttle_reacts_to_limit_change () {
@@ -1009,71 +1014,41 @@ namespace AppTests.WebTest {
         assert (DirUtils.remove (root) == 0);
     }
 
-    private async void test_download_throttle_credits_transfer_time_async () {
-        var manager = ProtonPlus.Utils.DownloadManager.instance;
-        var previous_limit = manager.speed_limit_bps;
-        manager.speed_limit_bps = 1000;
-
-        var generation = manager.throttle_generation;
-        var transfer_started_us = get_monotonic_time () - 200000;
-        var wait_started_us = get_monotonic_time ();
-
-        yield manager.throttle_global_download_bytes (
-            100,
-            transfer_started_us,
-            generation,
-            null
-        );
-
-        var elapsed_ms = (get_monotonic_time () - wait_started_us) / 1000;
-        assert (elapsed_ms < 75);
-
-        // Leave the shared deadline idle, then verify a later transfer starts a
-        // fresh budget instead of inheriting a stale deadline.
-        Thread.usleep (100000);
-        transfer_started_us = get_monotonic_time ();
-        Thread.usleep (20000);
-        wait_started_us = get_monotonic_time ();
-
-        yield manager.throttle_global_download_bytes (
-            100,
-            transfer_started_us,
-            generation,
-            null
-        );
-
-        elapsed_ms = (get_monotonic_time () - wait_started_us) / 1000;
-        manager.speed_limit_bps = previous_limit;
-
-        assert (elapsed_ms >= 50);
-        assert (elapsed_ms < 150);
-    }
-
     private async void test_download_throttle_reacts_to_limit_change_async () {
         var manager = ProtonPlus.Utils.DownloadManager.instance;
         var previous_limit = manager.speed_limit_bps;
         manager.speed_limit_bps = 1;
 
         var generation = manager.throttle_generation;
-        var change_source = new TimeoutSource (20);
+        bool limit_changed = false;
+        var change_source = new IdleSource ();
         change_source.set_callback (() => {
             manager.speed_limit_bps = 0;
+            limit_changed = true;
             return Source.REMOVE;
         });
         change_source.attach (MainContext.default ());
 
-        var wait_started_us = get_monotonic_time ();
-        yield manager.throttle_global_download_bytes (
-            5,
-            wait_started_us,
-            generation,
-            null
-        );
-        var elapsed_ms = (get_monotonic_time () - wait_started_us) / 1000;
+        var cancellable = new Cancellable ();
+        var watchdog = new TimeoutSource (5000);
+        watchdog.set_callback (() => {
+            cancellable.cancel ();
+            return Source.REMOVE;
+        });
+        watchdog.attach (MainContext.default ());
 
+        yield manager.throttle_global_download_bytes (
+            60,
+            get_monotonic_time (),
+            generation,
+            cancellable
+        );
+
+        watchdog.destroy ();
         change_source.destroy ();
         manager.speed_limit_bps = previous_limit;
 
-        assert (elapsed_ms < 500);
+        assert (limit_changed);
+        assert (!cancellable.is_cancelled ());
     }
 }

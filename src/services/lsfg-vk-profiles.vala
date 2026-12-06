@@ -133,7 +133,10 @@ namespace ProtonPlus.Services {
             if (!owns_path (expected.path))
                 throw new IOError.INVALID_ARGUMENT (_("Only ProtonPlus lsfg-vk profiles can be changed here."));
             var current = read_profile (expected.path);
-            if (current == null || current.etag == null || current.etag != expected.etag || current.name != expected.name)
+            // Local GIO etags can collide when two writes share a modification timestamp.
+            if (current == null || current.etag == null || current.etag != expected.etag || current.name != expected.name ||
+                current.multiplier != expected.multiplier || current.flow_scale_percent != expected.flow_scale_percent ||
+                current.performance_mode != expected.performance_mode || current.allow_half_precision != expected.allow_half_precision)
                 throw new IOError.WRONG_ETAG (_("This profile changed."));
             return current;
         }

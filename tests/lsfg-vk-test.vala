@@ -121,6 +121,14 @@ namespace AppTests.LsfgVkTest {
         var decoy = Path.build_filename (directory, Uuid.string_random () + ".toml");
         assert (FileUtils.symlink (profile.path, decoy) == 0);
         try {
+            // Reproduce the same modification timestamp on both profile revisions.
+            var timestamp = Posix.timespec () { tv_sec = 946684800 };
+            Posix.timespec[] times = { timestamp, timestamp };
+            assert (Posix.utimensat (Posix.AT_FDCWD, legacy, times) == 0);
+            var legacy_file = File.new_for_path (legacy);
+            var old_etag = legacy_file.query_info (FileAttribute.ETAG_VALUE, FileQueryInfoFlags.NOFOLLOW_SYMLINKS).get_etag ();
+            assert (old_etag != null);
+
             string contents;
             FileUtils.get_contents (profile.path, out contents);
             assert (contents.contains ("[global]\nallow_fp16 = false"));
@@ -134,6 +142,8 @@ namespace AppTests.LsfgVkTest {
             assert (old != null && old.flow_scale_percent == 100 && !old.performance_mode && old.allow_half_precision);
             var edited = store.edit_profile (old, 4, 70, true, false);
             assert (edited.path == old.path && edited.name == old.name);
+            assert (Posix.utimensat (Posix.AT_FDCWD, legacy, times) == 0);
+            assert (legacy_file.query_info (FileAttribute.ETAG_VALUE, FileQueryInfoFlags.NOFOLLOW_SYMLINKS).get_etag () == old_etag);
             try {
                 store.edit_profile (old, 2, 90, false, true);
                 assert_not_reached ();

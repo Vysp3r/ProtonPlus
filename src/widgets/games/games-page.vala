@@ -55,7 +55,7 @@ namespace ProtonPlus.Widgets.Games {
         public signal void header_presentation_changed (Header.Presentation? presentation);
         public signal void toast_sent (string title);
 
-        construct {
+        public Box (Services.LsfgVkSetupProbe? setup_probe = null) {
             image = new Gtk.Image ();
             status_page = new Adw.StatusPage () {
                 visible = false,
@@ -151,7 +151,7 @@ namespace ProtonPlus.Widgets.Games {
                 child = games_controller_box
             };
 
-            mass_edit_view = new MassEditView (selection_button);
+            mass_edit_view = new MassEditView (selection_button, setup_probe);
             mass_edit_view.back_requested.connect (() => pop_page ());
             list_page = new Adw.NavigationPage.with_tag (
                 games_page_clamp, _("Games"), "list"
