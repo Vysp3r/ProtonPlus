@@ -97,7 +97,7 @@ namespace AppTests.ReleaseRowPresentationTest {
         assert (current.primary_action == ReleaseRowPrimaryAction.PROGRESS);
         assert (current.busy && !current.progress_indeterminate);
         assert (current.show_cancel && current.cancel_enabled);
-        assert (current.show_menu && !current.show_delete);
+        assert (!current.show_menu && !current.show_delete);
     }
 
     private void test_extracting_and_moving () {
@@ -111,7 +111,7 @@ namespace AppTests.ReleaseRowPresentationTest {
             );
             assert (current.primary_action == ReleaseRowPrimaryAction.PROGRESS);
             assert (current.progress_indeterminate);
-            assert (current.show_cancel && current.show_menu);
+            assert (current.show_cancel && !current.show_menu);
         }
     }
 
@@ -122,7 +122,7 @@ namespace AppTests.ReleaseRowPresentationTest {
         );
         assert (current.primary_action == ReleaseRowPrimaryAction.PROGRESS);
         assert (current.progress_indeterminate);
-        assert (!current.show_cancel && current.show_menu);
+        assert (!current.show_cancel && !current.show_menu);
     }
 
     private void test_cancellation () {
@@ -131,7 +131,7 @@ namespace AppTests.ReleaseRowPresentationTest {
             InstallJob.Step.DOWNLOADING, false, false, true
         );
         assert (current.show_cancel && !current.cancel_enabled);
-        assert (current.show_menu);
+        assert (!current.show_menu);
     }
 
     private void test_failed_operations_restore_actual_state () {

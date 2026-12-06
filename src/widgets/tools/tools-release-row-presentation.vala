@@ -138,7 +138,7 @@ namespace ProtonPlus.Widgets.Tools {
 
         public bool show_menu {
             get {
-                return true;
+                return !busy;
             }
         }
 

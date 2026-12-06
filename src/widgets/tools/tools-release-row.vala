@@ -26,7 +26,7 @@ namespace ProtonPlus.Widgets.Tools {
         Gtk.Button cancel_button;
         Gtk.Button progress_button;
         Widgets.CircularProgressBar progress_bar;
-        Gtk.Label progress_status_label;
+        Gtk.Label target_version_label;
         Gtk.Label step_label;
         Gtk.Label speed_label;
         Gtk.Label time_label;
@@ -191,19 +191,8 @@ namespace ProtonPlus.Widgets.Tools {
                 -1
             );
 
-            progress_status_label = new Gtk.Label ("") {
-                valign = Gtk.Align.CENTER,
-                accessible_role = Gtk.AccessibleRole.STATUS,
-                ellipsize = Pango.EllipsizeMode.END,
-                width_chars = 12,
-                max_width_chars = 12
-            };
-            var progress_content = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
-            progress_content.append (progress_bar);
-            progress_content.append (progress_status_label);
-
             progress_button = new Gtk.Button () {
-                child = progress_content,
+                child = progress_bar,
                 valign = Gtk.Align.CENTER
             };
             progress_button.add_css_class ("flat");
@@ -213,6 +202,7 @@ namespace ProtonPlus.Widgets.Tools {
             );
             progress_button.clicked.connect (progress_button_clicked);
 
+            target_version_label = new Gtk.Label ("") { halign = Gtk.Align.START };
             step_label = new Gtk.Label ("") { halign = Gtk.Align.START };
             speed_label = new Gtk.Label (_("Speed: 0 KB/s")) {
                 halign = Gtk.Align.START
@@ -226,6 +216,7 @@ namespace ProtonPlus.Widgets.Tools {
                 margin_start = 12,
                 margin_end = 12
             };
+            info_box.append (target_version_label);
             info_box.append (step_label);
             info_box.append (speed_label);
             info_box.append (time_label);
@@ -668,6 +659,8 @@ namespace ProtonPlus.Widgets.Tools {
         public void release_row_job_state_changed () {
             if (row_disposed)
                 return;
+            if (is_busy_state (job.state))
+                update_operation_labels ();
             refresh_presentation ();
         }
 
@@ -675,24 +668,21 @@ namespace ProtonPlus.Widgets.Tools {
             if (row_disposed)
                 return;
 
-            var downloading = job.step == Services.InstallJob.Step.DOWNLOADING;
-            progress_bar.show_text = downloading;
-            speed_label.set_visible (downloading);
-            time_label.set_visible (downloading);
+            progress_bar.show_text = job.step == Services.InstallJob.Step.DOWNLOADING;
 
             update_operation_labels ();
             refresh_presentation ();
         }
 
-        void update_operation_labels () {
+        bool update_operation_labels () {
             var operation_text = operation_step_text ();
-            progress_status_label.set_label (operation_text);
-            step_label.set_label (_("Step: %s").printf (operation_text));
-            progress_button.update_property (
-                Gtk.AccessibleProperty.LABEL,
-                _("%s for %s").printf (operation_text, job.title),
-                -1
-            );
+            var step_text = _("Step: %s").printf (operation_text);
+            var step_changed = step_label.label != step_text;
+            step_label.set_label (step_text);
+            var transferring = job.step == Services.InstallJob.Step.DOWNLOADING && !job.canceled &&
+                job.download_phase == Utils.Web.DownloadPhase.DOWNLOADING;
+            speed_label.set_visible (transferring);
+            time_label.set_visible (transferring);
             progress_bar.update_property (
                 Gtk.AccessibleProperty.LABEL,
                 _("Progress for %s").printf (job.title),
@@ -700,13 +690,13 @@ namespace ProtonPlus.Widgets.Tools {
                 operation_text,
                 -1
             );
+            return step_changed;
         }
 
         public void release_row_job_canceled_changed () {
             if (row_disposed)
                 return;
-            if (job.canceled)
-                progress_status_label.set_label (_("Cancelling"));
+            update_operation_labels ();
             refresh_presentation ();
         }
 
@@ -885,6 +875,8 @@ namespace ProtonPlus.Widgets.Tools {
             progress_button.set_visible (
                 presentation.primary_action == ReleaseRowPrimaryAction.PROGRESS
             );
+            if (!progress_button.visible)
+                info_popover.popdown ();
             cancel_button.set_visible (presentation.show_cancel);
             cancel_button.set_sensitive (presentation.cancel_enabled);
             update_cancel_accessibility ();
@@ -1060,6 +1052,12 @@ namespace ProtonPlus.Widgets.Tools {
                 presentation.primary_action == ReleaseRowPrimaryAction.INSTALL ||
                 presentation.primary_action == ReleaseRowPrimaryAction.RETRY;
 
+            var target_version = update_target_version ();
+            target_version_label.set_visible (target_version != "");
+            target_version_label.set_label (target_version != "" ? _("Target version: %s").printf (target_version) : "");
+
+            if (presentation.busy)
+                details.add (operation_step_text ());
             if (job.selected_variant_name != null &&
                 (installed_entry != null || (provider != null && provider.definition.has_release_variant_sets)))
                 details.add (Utils.safe_translate ((!) job.selected_variant_name));
@@ -1069,55 +1067,34 @@ namespace ProtonPlus.Widgets.Tools {
             if (installed_entry != null && installed_entry.directory_name != installed_entry.display_title &&
                 installed_entry.directory_name != installed_entry.tag)
                 details.add (installed_entry.directory_name);
-            if (retry_action != ReleaseRowRetryAction.NONE)
-                details.add (_("Failed"));
-            if (operation_error_message != null)
-                details.add ((!) operation_error_message);
-            switch (job.state) {
-            case Services.InstallJob.State.NOT_INSTALLED:
-                if (presentation.installed)
-                    details.add (_("Installed"));
-                break;
-            case Services.InstallJob.State.UPDATE_AVAILABLE:
-                if (presentation.installed)
-                    details.add (_("Installed"));
-                if (installed_entry == null && available_version == null)
+            if (!presentation.busy) {
+                if (retry_action != ReleaseRowRetryAction.NONE)
+                    details.add (_("Failed"));
+                if (operation_error_message != null)
+                    details.add ((!) operation_error_message);
+                if (available_version != null && available_version != "")
+                    details.add (_("Update available: %s").printf (available_version));
+                else if (job.state == Services.InstallJob.State.UPDATE_AVAILABLE && installed_entry == null)
                     details.add (_("Update available"));
-                break;
-            case Services.InstallJob.State.UP_TO_DATE:
-                if (presentation.installed)
+                else if (presentation.installed)
                     details.add (_("Installed"));
-                break;
-            case Services.InstallJob.State.BUSY_INSTALLING:
-                details.add (_("Installing"));
-                details.add (operation_step_text ());
-                break;
-            case Services.InstallJob.State.BUSY_UPDATING:
-                details.add (_("Updating"));
-                details.add (operation_step_text ());
-                break;
-            case Services.InstallJob.State.BUSY_REMOVING:
-                details.add (_("Removing"));
-                break;
-            }
 
-            var platform_error = tinker_game_platform_error ();
-            if (platform_error != null)
-                details.add ((!) platform_error);
-            else if (presentation.unavailable)
-                details.add (_("Unavailable for the selected variant"));
-            if (available_version != null && available_version != "")
-                details.add (_("Update available: %s").printf (available_version));
+                var platform_error = tinker_game_platform_error ();
+                if (platform_error != null)
+                    details.add ((!) platform_error);
+                else if (presentation.unavailable)
+                    details.add (_("Unavailable for the selected variant"));
 
-            var current_usage_count = usage_count ();
-            if (presentation.in_use) {
-                details.add (ngettext (
-                    "Selected by %i game", "Selected by %i games", current_usage_count
-                ).printf (current_usage_count));
+                if (presentation.in_use) {
+                    var current_usage_count = usage_count ();
+                    details.add (ngettext (
+                        "Selected by %i game", "Selected by %i games", current_usage_count
+                    ).printf (current_usage_count));
+                }
             }
 
             var status = string.joinv (" · ", details.to_array ());
-            var date = release_display_timestamp (job);
+            var date = presentation.busy ? "" : release_display_timestamp (job);
             var subtitle = date != "" && status != "" ? "%s · %s".printf (date, status)
                 : date != "" ? date : status;
             if (presentation.primary_action == ReleaseRowPrimaryAction.INSTALL ||
@@ -1130,11 +1107,20 @@ namespace ProtonPlus.Widgets.Tools {
             set_tooltip_text (operation_error_message);
             update_property (
                 Gtk.AccessibleProperty.DESCRIPTION,
-                subtitle != ""
+                !release_details_available && !actions_button.visible ? subtitle
+                : subtitle != ""
                     ? (release_details_available ? _("%s. Open Release Details") : _("%s. Open Tool Actions")).printf (subtitle)
                     : (release_details_available ? _("Open Release Details") : _("Tool Actions")),
                 -1
             );
+        }
+
+        string update_target_version () {
+            if (job.state != Services.InstallJob.State.BUSY_UPDATING ||
+                job.step == Services.InstallJob.Step.NOTHING || job.step == Services.InstallJob.Step.CHECKING_RELEASE)
+                return "";
+            var context = job.steam_tinker_launch_context;
+            return context != null ? context.latest_date : release_version (job.release);
         }
 
         string operation_step_text () {
@@ -1194,8 +1180,8 @@ namespace ProtonPlus.Widgets.Tools {
         public void release_row_job_progress_changed () {
             if (row_disposed)
                 return;
-            if (job.step == Services.InstallJob.Step.DOWNLOADING)
-                update_operation_labels ();
+            if (job.step == Services.InstallJob.Step.DOWNLOADING && update_operation_labels () && is_busy_state (job.state))
+                refresh_status_text (current_presentation ());
 
             if (job.is_percent && job.progress != null) {
                 var percentage = double.parse (job.progress.replace ("%", ""));
@@ -1214,7 +1200,7 @@ namespace ProtonPlus.Widgets.Tools {
                 );
             }
 
-            speed_label.set_label (job.download_phase != Utils.Web.DownloadPhase.DOWNLOADING ? job.download_status : _("Speed: %s/s").printf (
+            speed_label.set_label (_("Speed: %s/s").printf (
                 format_size (
                     (int64) (job.speed_kbps * 1024)
                 )
