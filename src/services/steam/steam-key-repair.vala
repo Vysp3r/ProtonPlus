@@ -318,7 +318,7 @@ namespace ProtonPlus.Services {
                 throw new IOError.FAILED (_ ("The completed repair journal could not be removed."));
             foreach (var group in steam.groups) {
                 group.invalidate_installed_state ();
-                group.refresh_installed_state (false);
+                group.refresh_installed_state_async.begin ();
             }
             steam.publish_repaired_mappings (
                 SteamConfigurationService.read_repair_mappings (Utils.Filesystem.read_regular_text (config_path)), configuration);

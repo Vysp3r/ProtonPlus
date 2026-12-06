@@ -3,12 +3,14 @@ namespace ProtonPlus.Providers.Sources {
         public async Models.Tools.ReleasePageResult fetch_page (
             Models.Providers.ProviderDefinition definition,
             int requested_page,
-            int limit
+            int limit, Cancellable? cancellable = null
         ) {
             var response = yield Utils.Web.get_request (
                 "%s?per_page=%i&page=%i".printf (definition.endpoint, limit, requested_page),
-                Utils.Web.GetRequestType.GITHUB
+                Utils.Web.GetRequestType.GITHUB, cancellable
             );
+            if (cancellable?.is_cancelled () == true)
+                return Models.Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
             if (response.code != ReturnCode.VALID_REQUEST)
                 return Models.Tools.ReleasePageResult.failure (response.code);
 

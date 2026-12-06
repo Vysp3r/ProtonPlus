@@ -16,7 +16,7 @@ namespace AppTests.UpdateTransactionTest {
             this.code = code;
         }
 
-        public async ReleasePageResult fetch_page (ProviderDefinition definition, int requested_page, int limit) {
+        public async ReleasePageResult fetch_page (ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null) {
             if (recovered_release != null) {
                 var releases = new Gee.LinkedList<Release> ();
                 releases.add ((!) recovered_release);
@@ -34,7 +34,7 @@ namespace AppTests.UpdateTransactionTest {
             this.release = release;
         }
 
-        public async ReleasePageResult fetch_page (ProviderDefinition definition, int requested_page, int limit) {
+        public async ReleasePageResult fetch_page (ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null) {
             requests++;
             var releases = new Gee.LinkedList<Release> ();
             releases.add (release);
@@ -65,6 +65,23 @@ namespace AppTests.UpdateTransactionTest {
             assert (ProtonPlus.Utils.Filesystem.create_directory (
                 Path.build_filename (staged_install_path, "user_settings.py")));
             return yield base.promote_staged_installation (staged_install_path);
+        }
+    }
+
+    private class BackupCleanupFailureJob : InstallJob {
+        public int cleanup_attempts { get; private set; }
+        public string leftover_path { get; private set; }
+
+        public BackupCleanupFailureJob (Release release, ProviderTool runner, string directory) {
+            base (release, runner, InstallJob.Mode.LATEST, directory);
+        }
+
+        public override async bool delete_replacement_backup (string path) {
+            cleanup_attempts++;
+            leftover_path = path;
+            // Simulate a partial cleanup, after the backup has lost user settings.
+            assert (FileUtils.unlink (Path.build_filename (path, "user_settings.py")) == 0);
+            return false;
         }
     }
 
@@ -115,8 +132,13 @@ namespace AppTests.UpdateTransactionTest {
     }
 
     public void register_tests () {
+        Test.add_func ("/update-transaction/interrupted-between-renames", () => test_recovery (false, false));
+        Test.add_func ("/update-transaction/interrupted-after-promotion", () => test_recovery (true, false));
+        Test.add_func ("/update-transaction/interrupted-after-commit", () => test_recovery (true, true));
+        Test.add_func ("/update-transaction/unavailable-replacement-reports-error", () => test_recovery (false, false, false));
         Test.add_func ("/update-transaction/completion-follows-finalization", () => test_update_completion (false));
         Test.add_func ("/update-transaction/completion-follows-rollback", () => test_update_completion (true));
+        Test.add_func ("/update-transaction/failed-backup-cleanup-keeps-update", () => test_update_completion (false, true));
         Test.add_func ("/update-transaction/migrates-settings-prefix-and-cleans-backup", test_migrates_settings_prefix_and_cleans_backup);
         Test.add_func ("/update-transaction/settings-collision-replaces-archive-copy", test_settings_collision_replaces_archive_copy);
         Test.add_func ("/update-transaction/settings-copy-failure-rolls-back-runner", test_settings_copy_failure_rolls_back_runner);
@@ -137,6 +159,8 @@ namespace AppTests.UpdateTransactionTest {
         Test.add_func ("/update-transaction/renamed-latest-updates-and-removes-original-slot", test_renamed_latest_update);
         Test.add_func ("/update-transaction/renamed-latest-backup-restores-original-slot", test_renamed_latest_backup);
         Test.add_func ("/update-transaction/renamed-current-latest-persists-slot-mode", test_renamed_current_latest);
+        Test.add_func ("/update-transaction/bulk-update-shares-feed-across-installations", () => test_bulk_update_shares_feed (false));
+        Test.add_func ("/update-transaction/bulk-update-stops-after-cancellation", () => test_bulk_update_shares_feed (true));
         Test.add_func ("/update-transaction/bulk-updates-skip-incompatible-targets", test_bulk_updates_skip_incompatible_targets);
         Test.add_func ("/update-transaction/bulk-updates-relocated-collection", () => test_linked_tool_updates (false));
         Test.add_func ("/update-transaction/linked-tool-is-reported-and-preserved", () => test_linked_tool_updates (true));
@@ -165,6 +189,7 @@ namespace AppTests.UpdateTransactionTest {
             runner_directory,
             backup_directory,
             migrate_default_prefix,
+            null,
             (obj, res) => {
                 result = workflow.finalize_replaced_runner.end (res);
                 loop.quit ();
@@ -194,8 +219,8 @@ namespace AppTests.UpdateTransactionTest {
         );
     }
 
-    private ProviderTool static_runner (string root, Release release) {
-        var launcher = new Launcher ("Fixture", Launcher.InstallationTypes.SYSTEM, "", { root });
+    private ProviderTool static_runner (string root, Release release, Launcher? launcher = null) {
+        launcher = launcher ?? new Launcher ("Fixture", Launcher.InstallationTypes.SYSTEM, "", { root });
         var group = new Group ("Fixture", "", "", launcher);
         var definition = new ProviderDefinition (new ProviderConfig () {
             category = Category.PROTON,
@@ -408,30 +433,104 @@ namespace AppTests.UpdateTransactionTest {
         }
     }
 
-    private void test_update_completion (bool fail_migration) {
+    private void test_recovery (bool promoted, bool committed, bool has_backup = true) {
+        var root = create_temp_directory ();
+        var directory = Path.build_filename (root, "Fixture Runner Latest");
+        var key = Checksum.compute_for_string (ChecksumType.SHA256, Path.get_basename (directory));
+        var backup = Path.build_filename (root, ".protonplus-previous-" + key);
+        var receipt = Path.build_filename (root, ".protonplus-replacement-" + key);
+        var release_id = committed ? "v2" : "v1";
+        var release = new Release (release_id, "", "",
+            new Models.Assets.Asset ("runner.zip", "https://fixtures.invalid/recovery.zip"),
+            "", 0, release_id, release_id);
+        var runner = static_runner (root, release, new FixtureSteamLauncher (root));
+        var recorder = new RecordingSteamChange ();
+        InstallationService.instance.configure_steam_change_recorder (recorder);
+        try {
+            var metadata = new ProtonPlus.Utils.Metadata ();
+            if (has_backup) {
+                assert (ProtonPlus.Utils.Filesystem.create_directory (backup));
+                metadata.tag = "v1";
+                assert (metadata.save (backup));
+                create_file (Path.build_filename (backup, "user_settings.py"), "original");
+            }
+            if (promoted) {
+                assert (ProtonPlus.Utils.Filesystem.create_directory (directory));
+                metadata.tag = "v2";
+                assert (metadata.save (directory));
+                create_file (Path.build_filename (directory, "user_settings.py"), "promoted");
+            }
+            create_file (receipt, committed ? "committed" : "prepared");
+            var job = new InstallJob (release, runner, InstallJob.Mode.LATEST, directory);
+            // Repeat the same entry point after recovery to verify it is safe to retry.
+            for (var attempt = 0; attempt < 2; attempt++) {
+                var loop = new MainLoop ();
+                ReturnCode code = ReturnCode.INVALID_DATA;
+                job.update.begin ((obj, result) => {
+                    code = job.update.end (result);
+                    loop.quit ();
+                });
+                loop.run ();
+                assert (code == (has_backup ? ReturnCode.NOTHING_TO_UPDATE : ReturnCode.FILESYSTEM_ERROR));
+            }
+            if (has_backup) {
+                assert (ProtonPlus.Utils.Metadata.load (directory).tag == release_id);
+                assert (ProtonPlus.Utils.Filesystem.get_file_content (Path.build_filename (directory, "user_settings.py"))
+                    == (committed ? "promoted" : "original"));
+                assert_no_replacement_backup (directory);
+                assert (!FileUtils.test (receipt, FileTest.EXISTS));
+            } else {
+                assert (job.error_message != null && job.error_message.contains (directory));
+                assert (FileUtils.test (receipt, FileTest.IS_REGULAR));
+                assert (!FileUtils.test (directory, FileTest.EXISTS));
+            }
+            assert (recorder.receipts.size == (committed ? 1 : 0));
+        } finally {
+            InstallationService.reset_lifecycle_configuration_for_tests ();
+            assert (delete_directory (root));
+        }
+    }
+
+    private void test_update_completion (bool fail_migration, bool fail_cleanup = false) {
         var root = create_temp_directory ();
         var previous_cache = Globals.CACHE_PATH;
         Globals.CACHE_PATH = Path.build_filename (root, "cache");
         InstallationService.reset_lifecycle_configuration_for_tests ();
         InstallationService.instance.configure_compatibility_process_guard (
             new CompatibilityProcessGuard (new EmptyCompatibilityProcessQuery ()));
+        var recorder = new RecordingSteamChange ();
+        InstallationService.instance.configure_steam_change_recorder (recorder);
         var manager = ProtonPlus.Utils.DownloadManager.instance;
         ulong handler = 0;
         try {
             var url = "https://fixtures.invalid/completion.zip";
             var release = new Release ("v2", "", "", new Models.Assets.Asset ("runner.zip", url), "", 0, "v2", "v2");
-            var runner = static_runner (root, release);
+            var runner = static_runner (root, release, new FixtureSteamLauncher (root));
             cache_archive (Globals.CACHE_PATH, runner, release);
             var directory = Path.build_filename (root, "runner");
             assert (ProtonPlus.Utils.Filesystem.create_directory (directory));
             var metadata = new ProtonPlus.Utils.Metadata ();
             metadata.tag = "v1";
+            if (fail_cleanup) {
+                metadata.provider_id = runner.provider_id;
+                metadata.tool_id = runner.id;
+                metadata.launcher_id = runner.group.launcher.tool_target_id;
+                metadata.variant_id = "default";
+                metadata.release_id = "v1";
+                metadata.install_mode = "latest";
+                runner.group.tools = new Gee.LinkedList<Tool> ();
+                runner.group.tools.add (runner);
+                create_file (Path.build_filename (directory, "compatibilitytool.vdf"),
+                    "\"compatibilitytools\" { \"compat_tools\" { \"fixture_old\" { \"display_name\" \"Fixture Old\" } } }");
+            }
             assert (metadata.save (directory));
             create_file (Path.build_filename (directory, "old-marker"), "old");
             create_file (Path.build_filename (directory, "user_settings.py"), "user settings");
             InstallJob job = fail_migration
                 ? new SettingsCollisionJob (release, runner, directory)
                 : new InstallJob (release, runner, InstallJob.Mode.LATEST, directory);
+            if (fail_cleanup)
+                job = new BackupCleanupFailureJob (release, runner, directory);
             var completions = 0;
             handler = manager.download_finished.connect ((finished, success) => {
                 assert (finished == job);
@@ -442,7 +541,8 @@ namespace AppTests.UpdateTransactionTest {
                 assert (ProtonPlus.Utils.Filesystem.get_file_content (
                     Path.build_filename (directory, "user_settings.py")) == "user settings");
                 assert (ProtonPlus.Utils.Metadata.load (directory).tag == (success ? "v2" : "v1"));
-                assert_no_replacement_backup (job.install_location);
+                if (!fail_cleanup)
+                    assert_no_replacement_backup (job.install_location);
                 assert (FileUtils.test (Path.build_filename (directory, "old-marker"), FileTest.EXISTS) == fail_migration);
             });
             if (fail_migration)
@@ -458,6 +558,27 @@ namespace AppTests.UpdateTransactionTest {
                 Test.assert_expected_messages ();
             assert (result == (fail_migration ? ReturnCode.FILESYSTEM_ERROR : ReturnCode.RUNNER_UPDATED));
             assert (completions == 1);
+            assert (recorder.receipts.size == (fail_migration ? 0 : 1));
+            if (fail_cleanup) {
+                var failed_cleanup = (BackupCleanupFailureJob) job;
+                assert (failed_cleanup.cleanup_attempts == 1);
+                assert (job.cleanup_warning != null && job.cleanup_warning.contains (failed_cleanup.leftover_path));
+                assert (FileUtils.test (Path.build_filename (failed_cleanup.leftover_path, "old-marker"), FileTest.IS_REGULAR));
+                assert (recorder.receipts[0].kind == SteamChangeKind.COMPATIBILITY_TOOL_UPDATED_OR_REPLACED);
+                assert (recorder.receipts[0].resource_key == directory);
+                assert (ProtonPlus.Utils.Metadata.load (failed_cleanup.leftover_path).release_id == "v1");
+                // An intact receipt and manifest must not make an old backup discoverable.
+                var discovery = new SteamCompatibilityToolDiscovery (
+                    Launcher.InstallationTypes.SYSTEM, false, Path.build_filename (root, "missing-system"));
+                discovery.discover_launcher_roots (root);
+                foreach (var tool in discovery.get_snapshot ())
+                    assert (tool.internal_title != "fixture_old");
+                // With the live slot absent, the leftover alone cannot schedule an update.
+                assert (FileUtils.rename (directory, Path.build_filename (root, "cache", "fixture-live")) == 0);
+                runner.group.refresh_installed_state ();
+                assert (runner.group.installed_tool_inventory.get_installation_for_path (failed_cleanup.leftover_path) == null);
+                assert (InstallationService.instance.get_update_candidates (runner.group).is_empty);
+            }
             if (fail_migration) {
                 var failure = manager.recent_failures.first ();
                 assert (failure.is_update && failure.step == InstallJob.Step.FINALIZING);
@@ -1104,6 +1225,71 @@ namespace AppTests.UpdateTransactionTest {
         assert (job.selected_variant_name == "Renamed build");
         assert (job.selected_asset.download_url == "https://example.test/new.zip");
         assert (delete_directory (root));
+    }
+
+    private void test_bulk_update_shares_feed (bool cancel) {
+        var root = create_temp_directory ();
+        var previous_cache = Globals.CACHE_PATH;
+        Globals.CACHE_PATH = Path.build_filename (root, "cache");
+        var url = "https://fixtures.invalid/shared-feed.zip";
+        var release = new Release ("v2", "", "", new Models.Assets.Asset ("runner.zip", url), "", 0, "v2", "v2");
+        release.variants.add (new Models.Variant ("default", "Default", "", true, url));
+        var source = new StaticReleaseSource (release);
+        var definition = static_runner (root, release).definition;
+        var launcher = new Launcher ("Fixture", Launcher.InstallationTypes.SYSTEM, "", { root }, "fixture");
+        var group = new Group ("Fixture", "", "", launcher, "fixture");
+        group.tools = new Gee.LinkedList<Tool> ();
+        launcher.groups = { group };
+        var runner = new ProviderTool.with_catalog (definition, source, group, InstallLayout.template ("default", "$release_name"));
+        group.tools.add (runner);
+        try {
+            foreach (var name in new string[] { "First Latest Slot", "Second Latest Slot" }) {
+                var path = Path.build_filename (root, name);
+                assert (ProtonPlus.Utils.Filesystem.create_directory (path));
+                var metadata = new ProtonPlus.Utils.Metadata ();
+                metadata.provider_id = runner.provider_id;
+                metadata.tool_id = runner.id;
+                metadata.launcher_id = launcher.tool_target_id;
+                metadata.variant_id = "default";
+                metadata.tag = "v1";
+                metadata.install_mode = "latest";
+                assert (metadata.save (path));
+            }
+            cache_archive (Globals.CACHE_PATH, runner, release);
+            var scope = new Gee.ArrayList<Launcher> ();
+            scope.add (launcher);
+            var service = InstallationService.instance;
+            var loop = new MainLoop ();
+            var attempts = 0;
+            var token = new Cancellable ();
+            var request = new ToolUpdateRequest (token, () => {
+                if (++attempts == 2 && cancel)
+                    token.cancel ();
+            });
+            service.update_batch.begin (scope, request, (obj, result) => {
+                var batch = service.update_batch.end (result);
+                assert (batch.outcomes.size == (cancel ? 1 : 2) && batch.canceled == cancel);
+                foreach (var outcome in batch.outcomes) {
+                    assert (outcome.updated);
+                    assert (ProtonPlus.Utils.Metadata.load (outcome.path).tag == "v2");
+                }
+                assert (source.requests == 1);
+                if (cancel) {
+                    var updated_path = batch.outcomes[0].path;
+                    foreach (var name in new string[] { "First Latest Slot", "Second Latest Slot" }) {
+                        var path = Path.build_filename (root, name);
+                        if (path != updated_path)
+                            assert (ProtonPlus.Utils.Metadata.load (path).tag == "v1");
+                    }
+                }
+                loop.quit ();
+            });
+            loop.run ();
+        } finally {
+            InstallationService.reset_lifecycle_configuration_for_tests ();
+            Globals.CACHE_PATH = previous_cache;
+            assert (delete_directory (root));
+        }
     }
 
     private void test_bulk_updates_skip_incompatible_targets () {

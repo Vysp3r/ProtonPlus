@@ -9,6 +9,7 @@ namespace ProtonPlus.Utils {
         ADJUST_HORIZONTAL,
         ADJUST_VERTICAL,
         TEXT_INPUT,
+        STEAM_DECK_TEXT_INPUT,
         SWITCH_SECTION,
         SEARCH,
         FILTER
@@ -44,10 +45,12 @@ namespace ProtonPlus.Utils {
         public bool has_popover { get; set; default = false; }
         public ControllerHintControlKind control_kind { get; set; default = ControllerHintControlKind.DEFAULT; }
         public bool can_navigate_back { get; set; default = false; }
+        public bool can_close_dialog { get; set; default = false; }
         public bool can_exit { get; set; default = false; }
         public bool can_switch_section { get; set; default = false; }
         public bool can_open_search { get; set; default = false; }
         public bool can_open_filter { get; set; default = false; }
+        public bool steam_deck_keyboard_shortcut { get; set; default = false; }
     }
 
     public class ControllerFaceButtonLabelFacts : Object {
@@ -120,16 +123,15 @@ namespace ProtonPlus.Utils {
     /* Display-independent hint selection. GTK inspection and translated
      * presentation stay at the integration boundary. */
     public class ControllerHintPolicy : Object {
+        internal static bool is_steam_deck (string vendor, string product) {
+            return vendor.strip () == "Valve" &&
+                (product.strip () == "Jupiter" || product.strip () == "Galileo");
+        }
+
         public static ControllerHintKind[] get_hints (ControllerHintContext context) {
             ControllerHintKind[] hints = {};
             if (!context.controller_mode_active)
                 return hints;
-            if (context.has_dialog) {
-                if (context.control_kind == ControllerHintControlKind.EDITABLE)
-                    hints += ControllerHintKind.TEXT_INPUT;
-                return hints;
-            }
-
             switch (context.control_kind) {
             case TOGGLE:
                 hints += ControllerHintKind.TOGGLE;
@@ -144,7 +146,9 @@ namespace ProtonPlus.Utils {
                 hints += ControllerHintKind.ADJUST_VERTICAL;
                 break;
             case EDITABLE:
-                hints += ControllerHintKind.TEXT_INPUT;
+                hints += context.steam_deck_keyboard_shortcut
+                    ? ControllerHintKind.STEAM_DECK_TEXT_INPUT
+                    : ControllerHintKind.TEXT_INPUT;
                 break;
             default:
                 hints += ControllerHintKind.SELECT;
@@ -155,14 +159,16 @@ namespace ProtonPlus.Utils {
                 hints += ControllerHintKind.CLOSE;
             else if (context.can_navigate_back)
                 hints += ControllerHintKind.BACK;
-            else if (context.can_exit)
+            else if (context.has_dialog && context.can_close_dialog)
+                hints += ControllerHintKind.CLOSE;
+            else if (!context.has_dialog && context.can_exit)
                 hints += ControllerHintKind.EXIT;
 
             if (!context.has_popover && context.can_switch_section)
                 hints += ControllerHintKind.SWITCH_SECTION;
-            if (!context.has_popover && context.can_open_search)
+            if (!context.has_popover && !context.has_dialog && context.can_open_search)
                 hints += ControllerHintKind.SEARCH;
-            if (!context.has_popover && context.can_open_filter)
+            if (!context.has_popover && !context.has_dialog && context.can_open_filter)
                 hints += ControllerHintKind.FILTER;
             return hints;
         }

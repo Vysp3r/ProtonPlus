@@ -164,16 +164,5 @@ using Gtk;
             return value != "";
         }
 
-        public virtual void append_command_segments (Gee.LinkedList<string> segments) {
-            string val = this.value;
-            if (val != "") {
-                segments.add (this.environment_variable_prefix + val);
-                foreach (var child in this._children) {
-                    if (child.is_active ()) {
-                        child.append_command_segments (segments);
-                    }
-                }
-            }
-        }
     }
 }

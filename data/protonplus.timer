@@ -3,6 +3,7 @@ Description=ProtonPlus
 
 [Timer]
 OnBootSec=1min
+OnActiveSec={OnUnitActiveSec}
 OnUnitActiveSec={OnUnitActiveSec}
 Persistent=true
 

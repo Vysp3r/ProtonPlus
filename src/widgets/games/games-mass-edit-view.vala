@@ -25,6 +25,7 @@ namespace ProtonPlus.Widgets.Games {
         LaunchOptionsEditor.Box launch_options_editor { get; set; }
         Gtk.Box content_box { get; set; }
         GameListItem[] items;
+        Gee.HashMap<Models.Games.Steam, string> launch_sources = new Gee.HashMap<Models.Games.Steam, string> ();
         Services.LsfgVkSetupProbe lsfg_vk_setup_probe;
         Cancellable? lsfg_vk_probe;
         string? compatibility_tool_diagnostic;
@@ -306,6 +307,7 @@ namespace ProtonPlus.Widgets.Games {
             initial_tool_selection = compatibility_tool_row.selected;
             lutris_options.load (lutris_game);
 
+            launch_sources.clear ();
             string[] preview_labels = {};
             string[] preview_sources = {};
             var common_source = "";
@@ -315,6 +317,7 @@ namespace ProtonPlus.Widgets.Games {
                 if (steam_game == null)
                     continue;
                 var source = steam_game.launch_options ?? "";
+                launch_sources.set (steam_game, source);
                 preview_labels += steam_game.name;
                 preview_sources += source;
                 if (preview_sources.length == 1)
@@ -540,7 +543,8 @@ namespace ProtonPlus.Widgets.Games {
                 }
             }
             var invalids = new List<string> ();
-            var launch_writes = new Gee.HashMap<Models.Games.Steam, LaunchOptions.LaunchCommandWriteResult> ();
+            var launch_requests = new Gee.HashMap<Models.Games.Steam, LaunchOptions.LaunchCommandWriteRequest> ();
+            var launch_errors = new Gee.HashMap<string, string> ();
 
             if (launch_options_editor.is_dirty && launch_options_editor.visible) {
                 var context = yield resolve_launch_option_capabilities ();
@@ -554,8 +558,9 @@ namespace ProtonPlus.Widgets.Games {
                     var steam_game = item.game as Models.Games.Steam;
                     if (steam_game == null)
                         continue;
-                    var launch_write = launch_options_editor.prepare_write_for_source (
-                        steam_game.launch_options ?? "");
+                    var source = launch_sources.get (steam_game);
+                    var launch_request = launch_options_editor.prepare_request_for_source (source);
+                    var launch_write = new LaunchOptions.LaunchCommandWriter ().prepare (launch_request);
                     if (!launch_write.writing_allowed) {
                         string detail;
                         if (launch_write.writer_diagnostics.size > 0)
@@ -580,7 +585,8 @@ namespace ProtonPlus.Widgets.Games {
                         Window.present_dialog_for_controller (dialog, this);
                         return;
                     }
-                    launch_writes.set (steam_game, launch_write);
+                    if (launch_request.explicit_clear || launch_request.modified_option_ids.length > 0)
+                        launch_requests.set (steam_game, launch_request);
                 }
             }
 
@@ -613,15 +619,21 @@ namespace ProtonPlus.Widgets.Games {
                     continue;
 
                 var steam_game = item.game as Models.Games.Steam;
-                if (steam_game != null && launch_writes.has_key (steam_game)) {
-                    var launch_write = launch_writes.get (steam_game);
-                    if (launch_write == null || !launch_write.requires_persistence)
-                        continue;
+                if (steam_game != null && launch_requests.has_key (steam_game)) {
                     var steam_launcher = (Models.Launchers.Steam) steam_game.launcher;
-
-                    var success = steam_game.change_launch_options (launch_write.launch_line, steam_launcher.profile.localconfig_path);
-                    if (!success && invalids.find (item.game.name) == null)
+                    var profile = steam_launcher.profile;
+                    if (profile == null) {
                         invalids.append (item.game.name);
+                        continue;
+                    }
+                    var outcome = steam_game.apply_launch_command (launch_requests.get (steam_game), profile.localconfig_path);
+                    if (!outcome.accepted) {
+                        if (invalids.find (item.game.name) == null)
+                            invalids.append (item.game.name);
+                        if (outcome.result == Services.SteamConfigurationMutationResult.CONFLICT)
+                            launch_errors.set (item.game.name,
+                                outcome.error ?? _("The launch options changed. Reopen the editor and try again."));
+                    }
                 }
             }
 
@@ -629,7 +641,9 @@ namespace ProtonPlus.Widgets.Games {
                 var names = "";
 
                 for (var i = 0; i < invalids.length (); i++) {
-                    names += "- %s".printf (invalids.nth_data (i));
+                    var name = invalids.nth_data (i);
+                    var detail = launch_errors.get (name);
+                    names += detail == null ? "- %s".printf (name) : "- %s\n%s".printf (name, detail);
 
                     if (i != invalids.length () - 1)
                         names += "\n";

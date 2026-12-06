@@ -71,7 +71,12 @@ namespace ProtonPlus.Models {
     public class InstalledToolInventory : Object {
         private Group group;
         private Gee.ArrayList<InstalledToolEntry> entries = new Gee.ArrayList<InstalledToolEntry> ();
-        private Gee.HashSet<string> linked_directory_names = new Gee.HashSet<string> ();
+        private Gee.HashSet<string> linked_tool_paths = new Gee.HashSet<string> ();
+        private Gee.HashSet<string> collection_paths = new Gee.HashSet<string> ();
+        private uint invalidation_generation;
+        private bool scanning;
+        private signal void scan_finished ();
+        public uint scans_started { get; private set; }
 
         public bool is_stale { get; private set; default = true; }
         public uint refresh_generation { get; private set; default = 0; }
@@ -139,9 +144,8 @@ namespace ProtonPlus.Models {
         private Tools.ProviderTool? get_legacy_layout_owner (InstalledToolEntry entry) {
             if (group.tools == null)
                 return null;
-            foreach (var directory_root in group.launcher.get_managed_tool_directories (group))
-                if (entry.path == directory_root)
-                    return null;
+            if (collection_paths.contains (entry.path))
+                return null;
 
             Tools.ProviderTool? owner = null;
             foreach (var candidate in group.tools) {
@@ -304,22 +308,22 @@ namespace ProtonPlus.Models {
         }
 
         internal bool has_linked_latest_installation (Tools.ProviderTool tool) {
-            if (linked_directory_names.is_empty)
-                return false;
-            if (has_linked_latest_slot (tool, tool.title))
-                return true;
-            foreach (var title in tool.definition.legacy_titles)
-                if (has_linked_latest_slot (tool, title))
-                    return true;
-            return false;
+            return !get_linked_latest_paths (tool).is_empty;
         }
 
-        private bool has_linked_latest_slot (Tools.ProviderTool tool, string title) {
-            var latest = "%s Latest".printf (title);
-            foreach (var variant in tool.variants)
-                if (linked_directory_names.contains (tool.get_directory_name (latest, variant)))
-                    return true;
-            return false;
+        internal Gee.List<string> get_linked_latest_paths (Tools.ProviderTool tool) {
+            var names = new Gee.HashSet<string> ();
+            var titles = new Gee.ArrayList<string> ();
+            titles.add (tool.title);
+            titles.add_all_array (tool.definition.legacy_titles);
+            foreach (var title in titles)
+                foreach (var variant in tool.variants)
+                    names.add (tool.get_directory_name ("%s Latest".printf (title), variant));
+            var paths = new Gee.ArrayList<string> ();
+            foreach (var path in linked_tool_paths)
+                if (names.contains (Path.get_basename (path)))
+                    paths.add (path);
+            return paths;
         }
 
         public InstalledToolEntry? get_latest_installation (
@@ -365,56 +369,141 @@ namespace ProtonPlus.Models {
         }
 
         public void invalidate () {
-            entries.clear ();
-            linked_directory_names.clear ();
             is_stale = true;
-            clear_tool_states ();
+            invalidation_generation++;
         }
 
-        // Read-only callers can resolve legacy receipts without rewriting them.
+        private class ScanRequest : Object {
+            public string[] roots;
+            public string[] legacy_roots = {};
+            public Gee.HashSet<string> shared_roots = new Gee.HashSet<string> ();
+            public string? lutris_target;
+        }
+
+        private class ScanResult : Object {
+            public Gee.ArrayList<InstalledToolEntry> entries = new Gee.ArrayList<InstalledToolEntry> ();
+            public Gee.HashSet<string> linked = new Gee.HashSet<string> ();
+            public Gee.HashSet<string> collections = new Gee.HashSet<string> ();
+        }
+
+        private ScanRequest scan_request () {
+            var request = new ScanRequest ();
+            var directories = new Gee.ArrayList<string> ();
+            foreach (var root in group.launcher.get_managed_tool_directories (group))
+                directories.add (root);
+            request.roots = directories.to_array ();
+            var lutris = group.launcher as Launchers.Lutris;
+            if (lutris != null) {
+                request.lutris_target = lutris.tool_target_id;
+                request.legacy_roots = lutris.legacy_tool_storage_roots (group);
+                request.shared_roots.add_all (lutris.shared_tool_roots);
+            }
+            return request;
+        }
+
+        // CLI and explicit metadata migration callers own this read boundary.
         public void refresh (bool migrate_legacy_metadata = true) {
-            entries.clear ();
-            linked_directory_names.clear ();
-            discover_entries ();
-            resolve_entries (migrate_legacy_metadata);
-            is_stale = false;
-            refresh_generation++;
+            invalidation_generation++;
+            scans_started++;
+            publish (discover_entries (scan_request ()), migrate_legacy_metadata);
         }
 
-        private void discover_entries () {
-            foreach (var directory_root in group.launcher.get_managed_tool_directories (group)) {
+        public async void refresh_async () {
+            SourceFunc resume = refresh_async.callback;
+            var handler = scan_finished.connect (() => { resume (); });
+            if (!scanning)
+                scan.begin ();
+            yield;
+            disconnect (handler);
+        }
+
+        private async void scan () {
+            scanning = true;
+            do {
+                var generation = invalidation_generation;
+                var request = scan_request ();
+                var context = MainContext.ref_thread_default ();
+                ScanResult? result = null;
+                SourceFunc resume = scan.callback;
+                scans_started++;
+                new Thread<void> ("installed-tool-scan", () => {
+                    result = discover_entries (request);
+                    var dispatch = new IdleSource ();
+                    dispatch.set_callback ((owned) resume);
+                    dispatch.attach (context);
+                });
+                yield;
+                if (generation == invalidation_generation)
+                    publish ((!) result, false);
+            } while (is_stale);
+            scanning = false;
+            scan_finished ();
+        }
+
+        private void publish (ScanResult result, bool migrate_legacy_metadata) {
+            entries = result.entries;
+            linked_tool_paths = result.linked;
+            collection_paths = result.collections;
+            is_stale = false;
+            resolve_entries (migrate_legacy_metadata);
+            refresh_generation++;
+            group.installed_state_refreshed ();
+        }
+
+        // Release metadata can improve legacy matching without another scan.
+        public void reproject () {
+            if (is_stale)
+                return;
+            resolve_entries (false);
+            group.installed_state_refreshed ();
+        }
+
+        private static ScanResult discover_entries (ScanRequest request) {
+            var result = new ScanResult ();
+            var visited = new Gee.HashSet<string> ();
+            var legacy = new Gee.HashSet<string> ();
+            foreach (var root in request.legacy_roots)
+                legacy.add (Launcher.physical_tool_path (root));
+            foreach (var directory_root in request.roots) {
+                if (Utils.Filesystem.is_tool_transaction_artifact (directory_root))
+                    continue;
                 Posix.Stat root_stat;
                 if (Posix.lstat (directory_root, out root_stat) != 0 ||
                     (!Posix.S_ISDIR (root_stat.st_mode) && !FileUtils.test (directory_root, FileTest.IS_DIR)))
                     continue;
+                var physical = Launcher.physical_tool_path (directory_root);
+                if (!visited.add (physical))
+                    continue;
 
                 try {
                     var directory = File.new_for_path (directory_root);
-                    // A launcher can relocate its collection with a symlink.
-                    // Only real child directories count as installations there.
+                    result.collections.add (directory_root);
                     if (Posix.S_ISDIR (root_stat.st_mode))
-                        add_entry (directory_root);
+                        add_entry (directory_root, Launcher.physical_tool_path (Path.get_dirname (directory_root)),
+                            request, legacy, result);
 
-                    FileEnumerator? enumerator = directory.enumerate_children (
-                        "standard::*", FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null
+                    var enumerator = directory.enumerate_children (
+                        "standard::name,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null
                     );
-                    if (enumerator == null)
-                        continue;
-
                     FileInfo? file_info;
                     while ((file_info = enumerator.next_file ()) != null) {
+                        if (Utils.Filesystem.is_tool_transaction_artifact (file_info.get_name ()))
+                            continue;
+                        var path = Path.build_filename (directory_root, file_info.get_name ());
                         if (file_info.get_file_type () == FileType.DIRECTORY)
-                            add_entry (Path.build_filename (directory_root, file_info.get_name ()));
+                            add_entry (path, physical, request, legacy, result);
                         else if (file_info.get_file_type () == FileType.SYMBOLIC_LINK)
-                            linked_directory_names.add (file_info.get_name ());
+                            result.linked.add (path);
                     }
                 } catch (Error e) {
                     warning (e.message);
                 }
             }
+            return result;
         }
 
-        private void add_entry (string path) {
+        private static void add_entry (string path, string parent, ScanRequest request,
+            Gee.Set<string> legacy, ScanResult result) {
             var compatibilitytoolvdf_path = Path.build_filename (path, "compatibilitytool.vdf");
             var has_compatibilitytool_vdf = FileUtils.test (compatibilitytoolvdf_path, FileTest.IS_REGULAR);
 
@@ -431,11 +520,10 @@ namespace ProtonPlus.Models {
             }
 
             var metadata = Utils.Metadata.load (path);
-            var lutris = group.launcher as Launchers.Lutris;
-            if (lutris != null && !lutris.owns_tool_storage_entry (
-                group, Launcher.physical_tool_path (Path.get_dirname (path)), metadata.launcher_id))
+            if (request.lutris_target != null && !Launchers.Lutris.matches_tool_storage_entry (
+                (!) request.lutris_target, metadata.launcher_id, request.shared_roots.contains (parent), legacy.contains (parent)))
                 return;
-            entries.add (new InstalledToolEntry (
+            result.entries.add (new InstalledToolEntry (
                 path, directory_name, internal_title, display_title,
                 metadata.runner_endpoint, metadata.runner_title, metadata.tag,
                 metadata.provider_id, metadata.tool_id, metadata.launcher_id,
@@ -669,7 +757,7 @@ namespace ProtonPlus.Models {
                     identifier = usage_identifier_for (entry);
                 }
                 if (identifier != null &&
-                    group.launcher.get_compatibility_tool_usage_count ((!) identifier) > 0)
+                    group.launcher.get_installed_tool_usage_count ((!) identifier, entry.path) > 0)
                     return true;
             }
             return false;
@@ -681,7 +769,7 @@ namespace ProtonPlus.Models {
                 usage_identifier,
                 (tool is Tools.ProviderTool)
                     ? provider_has_used_release ((Tools.ProviderTool) tool)
-                    : group.launcher.get_compatibility_tool_usage_count (usage_identifier) > 0
+                    : group.launcher.get_installed_tool_usage_count (usage_identifier, entry.path) > 0
             );
         }
     }

@@ -13,6 +13,68 @@ namespace ProtonPlus.Services {
         }
     }
 
+    public class ToolUpdateOutcome : Object {
+        public Models.Tool tool { get; private set; }
+        public string path { get; private set; }
+        public ReturnCode code { get; private set; }
+        public string? error { get; private set; }
+        public bool updated { get { return code == ReturnCode.RUNNER_UPDATED; } }
+        public bool skipped { get {
+            return code == ReturnCode.NOTHING_TO_UPDATE || code == ReturnCode.INCOMPATIBLE_VARIANT ||
+                code == ReturnCode.SYMLINKED_TOOL_DIRECTORY;
+        } }
+
+        internal ToolUpdateOutcome (Models.Tool tool, string path, ReturnCode code, string? error = null) {
+            this.tool = tool;
+            this.path = path;
+            this.code = code;
+            this.error = error;
+        }
+    }
+
+    public class ToolUpdateBatch : Object {
+        public Gee.List<ToolUpdateOutcome> outcomes { get; private set; }
+        public bool canceled { get; private set; }
+        internal ToolUpdateBatch (Gee.List<ToolUpdateOutcome> outcomes, bool canceled) {
+            this.outcomes = outcomes.read_only_view;
+            this.canceled = canceled;
+        }
+
+        public string summary () {
+            var updated = 0;
+            var skipped = 0;
+            var failed = 0;
+            string? first_problem = null;
+            foreach (var outcome in outcomes) {
+                if (outcome.updated)
+                    updated++;
+                else if (outcome.skipped)
+                    skipped++;
+                else
+                    failed++;
+                if (!outcome.updated && outcome.code != ReturnCode.NOTHING_TO_UPDATE && first_problem == null)
+                    first_problem = "%s — %s".printf (outcome.tool.title, outcome.error ?? get_return_code_message (outcome.code));
+            }
+            if (canceled)
+                return _("Update canceled after %d updates, %d skips and %d failures.").printf (updated, skipped, failed);
+            if (first_problem != null)
+                return _("%d updated, %d skipped, %d failed. %s").printf (updated, skipped, failed, first_problem);
+            return updated > 0 ? _("%d updated, %d skipped.").printf (updated, skipped) : _("Nothing to update");
+        }
+    }
+
+    public delegate void ToolUpdateStarted (Models.Tool tool);
+
+    public class ToolUpdateRequest : Object {
+        internal Cancellable? cancellable;
+        internal ToolUpdateStarted? started;
+
+        public ToolUpdateRequest (Cancellable? cancellable = null, owned ToolUpdateStarted? started = null) {
+            this.cancellable = cancellable;
+            this.started = (owned) started;
+        }
+    }
+
     /// Application-level coordinator for install, update, and removal jobs.
     /// Workflow selection and observable lifecycle ownership stay here; the
     /// detailed filesystem transactions live in dedicated workflows.
@@ -46,9 +108,24 @@ namespace ProtonPlus.Services {
         }
 
         internal static string operation_target (string path) {
+            var parent = Posix.realpath (Path.get_dirname (path));
+            var leaf = Path.get_basename (path);
+            if (parent != null && leaf != "." && leaf != "..")
+                return Path.build_filename (parent, leaf);
+
+            // A deferred launcher directory can be missing beneath a symlink.
+            // Keep its in-memory key stable when the directory is created.
             var canonical = Filename.canonicalize (path, null);
-            var parent = Path.get_dirname (canonical);
-            return Path.build_filename (Posix.realpath (parent) ?? parent, Path.get_basename (canonical));
+            var ancestor = Path.get_dirname (canonical);
+            var suffix = Path.get_basename (canonical);
+            while (ancestor != "/") {
+                parent = Posix.realpath (ancestor);
+                if (parent != null)
+                    return Path.build_filename (parent, suffix);
+                suffix = Path.build_filename (Path.get_basename (ancestor), suffix);
+                ancestor = Path.get_dirname (ancestor);
+            }
+            return Path.build_filename (ancestor, suffix);
         }
 
         [CCode (cname = "flock", cheader_filename = "sys/file.h")]
@@ -57,7 +134,9 @@ namespace ProtonPlus.Services {
         private const int LOCK_SHARED = 1;
         private const int LOCK_EXCLUSIVE = 2;
         private const int LOCK_NONBLOCKING = 4;
-        private Gee.HashMap<InstallJob, int> steam_tool_locks = new Gee.HashMap<InstallJob, int> ();
+        private Gee.HashMap<string, int> destination_locks = new Gee.HashMap<string, int> ();
+        private Gee.HashMap<InstallJob, Gee.HashMap<string, int>> steam_tool_locks =
+            new Gee.HashMap<InstallJob, Gee.HashMap<string, int>> ();
 
         // Lock the directory inode so launchers sharing the same physical
         // target also share the guard, even in separate ProtonPlus processes.
@@ -90,57 +169,108 @@ namespace ProtonPlus.Services {
             }
         }
 
-        private bool reserve_operation (InstallJob job) {
-            var key = operation_target (job.install_location);
-            if (active_operations.has_key (key) || Utils.DownloadManager.instance.has_active_installation_at (job.install_location))
+        private bool guard_steam_root (InstallJob job, string root) {
+            var physical_root = Models.Launcher.physical_tool_path (root);
+            var locks = steam_tool_locks.get (job);
+            if (locks != null && locks.has_key (physical_root))
+                return true;
+            if (!FileUtils.test (root, FileTest.IS_DIR))
+                return true;
+            var fd = lock_steam_tool_root (root, false);
+            if (fd < 0)
                 return false;
-            var group = job.tool.group;
-            var steam_owned = group.launcher.tool_target_family_id == Models.Launchers.Steam.FAMILY_ID;
-            var root = steam_owned ? group.launcher.get_primary_managed_tool_directory (group) :
-                Path.get_dirname (job.install_location);
-            if (steam_owned ||
-                group.launcher.shared_steam_targets.has_key (Models.Launcher.physical_tool_path (root))) {
-                if (FileUtils.test (root, FileTest.IS_DIR)) {
-                    var fd = lock_steam_tool_root (root, false);
-                    if (fd < 0)
-                        return false;
-                    steam_tool_locks.set (job, fd);
-                }
+            if (locks == null) {
+                locks = new Gee.HashMap<string, int> ();
+                steam_tool_locks.set (job, locks);
             }
-            active_operations.set (key, job);
+            locks.set (physical_root, fd);
             return true;
         }
 
-        private void release_operation (InstallJob job, string key) {
-            assert (active_operations.get (key) == job);
-            int fd;
-            if (steam_tool_locks.unset (job, out fd))
-                Posix.close (fd);
+        private ReturnCode reserve_target (InstallJob job, string path, bool allow_missing_parent = false) {
+            var key = operation_target (path);
+            var owner = active_operations.get (key);
+            if (owner != null && owner != job)
+                return ReturnCode.OPERATION_IN_PROGRESS;
+            if (owner == null && Utils.DownloadManager.instance.has_active_installation_at (path))
+                return ReturnCode.OPERATION_IN_PROGRESS;
+
+            var parent = Path.get_dirname (key);
+            var group = job.tool.group;
+            var steam_owned = group.launcher.tool_target_family_id == Models.Launchers.Steam.FAMILY_ID;
+            if ((steam_owned && !guard_steam_root (job, group.launcher.get_primary_managed_tool_directory (group))) ||
+                ((steam_owned || group.launcher.shared_steam_targets.has_key (parent)) &&
+                 !guard_steam_root (job, parent)))
+                return ReturnCode.OPERATION_IN_PROGRESS;
+
+            if (!destination_locks.has_key (key)) {
+                // Keep the lock beside the destination so renames, rollback and
+                // removal cannot replace its inode. Never unlink lock files.
+                var name = Checksum.compute_for_string (ChecksumType.SHA256, Path.get_basename (key));
+                var lock_path = Path.build_filename (parent, ".protonplus-lock-" + name);
+                var fd = Posix.open (lock_path, Posix.O_RDWR | Posix.O_CREAT | Posix.O_NOFOLLOW |
+                    Posix.O_CLOEXEC | Posix.O_NONBLOCK, 0600);
+                if (fd < 0) {
+                    if (Posix.errno != Posix.ENOENT) {
+                        job.error_message = group.launcher.get_install_target_error (Path.get_dirname (path)) ??
+                            _("Could not lock the installation directory at %s.").printf (parent);
+                        return ReturnCode.FILESYSTEM_ERROR;
+                    }
+                    if (!allow_missing_parent)
+                        return ReturnCode.RUNNER_NOT_INSTALLED;
+                } else {
+                    Posix.Stat info;
+                    if (Posix.fstat (fd, out info) != 0 || !Posix.S_ISREG (info.st_mode)) {
+                        Posix.close (fd);
+                        return ReturnCode.FILESYSTEM_ERROR;
+                    }
+                    if (flock (fd, LOCK_EXCLUSIVE | LOCK_NONBLOCKING) != 0) {
+                        var code = Posix.errno == Posix.EWOULDBLOCK
+                            ? ReturnCode.OPERATION_IN_PROGRESS : ReturnCode.FILESYSTEM_ERROR;
+                        Posix.close (fd);
+                        return code;
+                    }
+                    destination_locks.set (key, fd);
+                }
+            }
+            active_operations.set (key, job);
+            return ReturnCode.RUNNER_INSTALLED;
+        }
+
+        private ReturnCode reserve_operation (InstallJob job) {
+            if (active_operations.values.contains (job))
+                return ReturnCode.OPERATION_IN_PROGRESS;
+            var code = reserve_target (job, job.install_location, true);
+            if (code != ReturnCode.RUNNER_INSTALLED)
+                release_operation (job);
+            return code;
+        }
+
+        private void release_operation (InstallJob job) {
+            Gee.HashMap<string, int>? steam_locks;
+            if (steam_tool_locks.unset (job, out steam_locks))
+                foreach (var fd in ((!) steam_locks).values)
+                    Posix.close (fd);
             var keys = new Gee.ArrayList<string> ();
             foreach (var entry in active_operations.entries)
                 if (entry.value == job)
                     keys.add (entry.key);
-            foreach (var owned_key in keys)
-                active_operations.unset (owned_key);
+            foreach (var key in keys) {
+                int fd;
+                if (destination_locks.unset (key, out fd))
+                    Posix.close (fd);
+                active_operations.unset (key);
+            }
         }
 
-        private bool reserve_resolved_target (InstallJob job) {
-            var key = operation_target (job.install_location);
-            var owner = active_operations.get (key);
-            if (owner != null)
-                return owner == job;
-            if (Utils.DownloadManager.instance.has_active_installation_at (job.install_location))
-                return false;
-            // Variant resolution may refine the destination. Retain both keys
-            // until the outer operation, including rollback, has completed.
-            active_operations.set (key, job);
-            return true;
+        internal ReturnCode reserve_update_target (InstallJob job) {
+            return reserve_target (job, job.install_location);
         }
 
         public async ReturnCode install (InstallJob job, bool replace_existing) {
-            if (!reserve_operation (job))
-                return ReturnCode.OPERATION_IN_PROGRESS;
-            var key = operation_target (job.install_location);
+            var reservation = reserve_operation (job);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
             job.begin_operation ();
             try {
                 var code = yield start_install (job, replace_existing);
@@ -154,7 +284,7 @@ namespace ProtonPlus.Services {
                 return code;
             } finally {
                 job.finish_operation ();
-                release_operation (job, key);
+                release_operation (job);
             }
         }
 
@@ -268,8 +398,9 @@ namespace ProtonPlus.Services {
         }
 
         public async ReturnCode remove (InstallJob job, bool notify_removal, LutrisRemovalReview? review = null) {
-            if (!reserve_operation (job))
-                return ReturnCode.OPERATION_IN_PROGRESS;
+            var reservation = reserve_operation (job);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
             var key = operation_target (job.install_location);
             job.begin_operation ();
             if (review != null)
@@ -277,7 +408,19 @@ namespace ProtonPlus.Services {
             job.state = InstallJob.State.BUSY_REMOVING;
             try {
                 var workflow = select_workflow (job);
-                var had_durable_state = has_removable_state (job);
+                var target = job.steam_tinker_launch_context != null
+                    ? yield ensure_destination_reservation (job) : reserve_target (job, job.install_location);
+                var has_target = target == ReturnCode.RUNNER_INSTALLED;
+                if (!has_target && target != ReturnCode.RUNNER_NOT_INSTALLED)
+                    return target;
+                if (!has_target && job.mode == InstallJob.Mode.TINKER_GAME)
+                    return ReturnCode.INVALID_CONFIGURATION;
+                if (has_target && workflow is StandardArchiveWorkflow) {
+                    var recovery = yield recover_archive_replacement (job);
+                    if (recovery != ReturnCode.RUNNER_INSTALLED)
+                        return recovery;
+                }
+                var had_durable_state = has_target && has_removable_state (job);
                 var operation_context = process_operation_context (
                     job, CompatibilityProcessOperationKind.REMOVAL, had_durable_state
                 );
@@ -289,7 +432,7 @@ namespace ProtonPlus.Services {
                 }
                 if (job.canceled)
                     return ReturnCode.EXTRACTION_FAILED;
-                var code = yield workflow.remove (job);
+                var code = has_target ? yield workflow.remove (job) : ReturnCode.RUNNER_REMOVED;
                 job.tool.group.invalidate_installed_state ();
                 if (code == ReturnCode.RUNNER_REMOVED) {
                     workflow.finalize_removal_success (job);
@@ -303,41 +446,49 @@ namespace ProtonPlus.Services {
             } finally {
                 confirmed_removals.unset (job);
                 job.finish_operation ();
-                release_operation (job, key);
+                release_operation (job);
             }
         }
 
         public async ReturnCode update (InstallJob job) {
-            if (!reserve_operation (job))
-                return ReturnCode.OPERATION_IN_PROGRESS;
-            var key = operation_target (job.install_location);
+            var reservation = reserve_operation (job);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
             update_operations.add (job);
             job.begin_operation ();
             job.state = InstallJob.State.BUSY_UPDATING;
             try {
-                var code = yield select_workflow (job).update (job, this);
+                var workflow = select_workflow (job);
+                var code = ReturnCode.RUNNER_INSTALLED;
+                if (workflow is StandardArchiveWorkflow)
+                    code = yield recover_archive_replacement (job);
+                if (code == ReturnCode.RUNNER_INSTALLED)
+                    code = yield workflow.update (job, this);
                 complete_download (job, code, DownloadOperation.UPDATE);
                 return code;
             } finally {
                 job.finish_operation ();
                 update_operations.remove (job);
-                release_operation (job, key);
+                release_operation (job);
             }
         }
 
         // Bulk updates retain this service-level entry point while the
         // standard workflow owns legacy recovery and replacement mechanics.
         public async ReturnCode update_specific_runner (Models.Tools.ProviderTool runner) {
-            runner.group.refresh_installed_state ();
+            yield runner.group.refresh_installed_state_async ();
             var updated = false;
             var inventory = runner.group.installed_tool_inventory;
             var skipped_linked_tool = inventory.has_linked_latest_installation (runner);
             bool restore_backup;
             var entries = get_provider_update_entries (runner, out restore_backup);
+            var lookup_batch = new Models.ReleaseCatalog.LatestLookupBatch ();
             foreach (var entry in entries) {
                 var directory = restore_backup ? latest_directory_for_backup (entry) : entry.path;
                 var job = create_provider_update_job (runner, directory, inventory.get_latest_variant (entry, runner));
+                job.release_lookup_batch = lookup_batch;
                 var code = yield run_provider_update (runner, job, restore_backup);
+                job.release_lookup_batch = null;
                 if (restore_backup && code != ReturnCode.RUNNER_UPDATED && code != ReturnCode.NOTHING_TO_UPDATE)
                     return code;
                 if (code == ReturnCode.RUNNER_UPDATED)
@@ -390,18 +541,28 @@ namespace ProtonPlus.Services {
         private async ReturnCode run_provider_update (
             Models.Tools.ProviderTool runner, InstallJob job, bool restore_backup = false
         ) {
-            if (!reserve_operation (job))
-                return ReturnCode.OPERATION_IN_PROGRESS;
-            var key = operation_target (job.install_location);
+            var reservation = reserve_operation (job);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
             update_operations.add (job);
             job.begin_operation ();
             job.state = InstallJob.State.BUSY_UPDATING;
             try {
-                if (restore_backup) {
+                var recovery = yield recover_archive_replacement (job);
+                if (recovery != ReturnCode.RUNNER_INSTALLED)
+                    return recovery;
+                if (restore_backup && !FileUtils.test (job.install_location, FileTest.EXISTS)) {
                     var code = yield validate_install_destination (job);
                     if (code != ReturnCode.RUNNER_INSTALLED)
                         return code;
-                    if (!yield preserves_target_ownership (job, "%s Backup".printf (job.install_location)))
+                    code = reserve_update_target (job);
+                    if (code != ReturnCode.RUNNER_INSTALLED)
+                        return code;
+                    var backup = "%s Backup".printf (job.install_location);
+                    code = reserve_target (job, backup);
+                    if (code != ReturnCode.RUNNER_INSTALLED)
+                        return code;
+                    if (!yield preserves_target_ownership (job, backup))
                         return ReturnCode.UNSUPPORTED_OPERATION;
                     code = yield standard_archive_workflow.restore_legacy_latest_backup (runner, job.install_location);
                     if (code != ReturnCode.RUNNER_INSTALLED) {
@@ -416,7 +577,7 @@ namespace ProtonPlus.Services {
             } finally {
                 job.finish_operation ();
                 update_operations.remove (job);
-                release_operation (job, key);
+                release_operation (job);
             }
         }
 
@@ -430,9 +591,9 @@ namespace ProtonPlus.Services {
                 return yield start_install (job, true);
             }
             // Standalone coordinator callers still need a complete reservation.
-            if (!reserve_operation (job))
-                return ReturnCode.OPERATION_IN_PROGRESS;
-            var key = operation_target (job.install_location);
+            var reservation = reserve_operation (job);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
             job.begin_operation ();
             try {
                 var code = yield start_install (job, true);
@@ -440,7 +601,7 @@ namespace ProtonPlus.Services {
                 return code;
             } finally {
                 job.finish_operation ();
-                release_operation (job, key);
+                release_operation (job);
             }
         }
 
@@ -523,28 +684,105 @@ namespace ProtonPlus.Services {
         }
 
         public async ReturnCode check_for_updates (List<Models.Launcher> launchers) {
-            var updated = 0;
-            var skipped_linked_tool = false;
-            var processed_tool_targets = new Gee.HashSet<string> ();
+            var scope = new Gee.ArrayList<Models.Launcher> ();
+            foreach (var launcher in launchers)
+                scope.add (launcher);
+            var batch = yield update_batch (scope);
+            var updated = false;
+            var linked = false;
+            foreach (var outcome in batch.outcomes) {
+                if (!outcome.updated && !outcome.skipped)
+                    return outcome.code;
+                updated |= outcome.updated;
+                linked |= outcome.code == ReturnCode.SYMLINKED_TOOL_DIRECTORY;
+            }
+            return linked ? ReturnCode.SYMLINKED_TOOL_DIRECTORY :
+                updated ? ReturnCode.RUNNERS_UPDATED : ReturnCode.NOTHING_TO_UPDATE;
+        }
+
+        private class BatchTarget : Object {
+            public Models.Tool tool;
+            public string path;
+            public InstallJob? job;
+            public bool restore_backup;
+
+            public BatchTarget (Models.Tool tool, string path, InstallJob? job = null, bool restore_backup = false) {
+                this.tool = tool;
+                this.path = path;
+                this.job = job;
+                this.restore_backup = restore_backup;
+            }
+        }
+
+        public async ToolUpdateBatch update_batch (Gee.Iterable<Models.Launcher> launchers, ToolUpdateRequest? request = null) {
+            var cancellable = request?.cancellable;
+            var outcomes = new Gee.ArrayList<ToolUpdateOutcome> ();
+            var targets = new Gee.ArrayList<BatchTarget> ();
             foreach (var launcher in launchers) {
                 foreach (var group in launcher.groups) {
-                    group.refresh_installed_state ();
-                    foreach (var tool in get_update_candidates (group)) {
-                        if (!processed_tool_targets.add (tool.id))
-                            continue;
-                        var code = yield update_installed_tool (tool);
-                        if (code == ReturnCode.RUNNER_UPDATED)
-                            updated++;
-                        else if (code == ReturnCode.SYMLINKED_TOOL_DIRECTORY)
-                            skipped_linked_tool = true;
-                        else if (code != ReturnCode.NOTHING_TO_UPDATE && code != ReturnCode.INCOMPATIBLE_VARIANT)
-                            return code;
-                    }
+                    if (cancellable?.is_cancelled () == true)
+                        return new ToolUpdateBatch (outcomes, true);
+                    yield group.refresh_installed_state_async ();
+                    plan_update_targets (group, targets);
                 }
             }
-            if (skipped_linked_tool)
-                return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
-            return updated > 0 ? ReturnCode.RUNNERS_UPDATED : ReturnCode.NOTHING_TO_UPDATE;
+
+            var processed = new Gee.HashSet<string> ();
+            var lookup_batch = new Models.ReleaseCatalog.LatestLookupBatch ();
+            foreach (var target in targets) {
+                if (cancellable?.is_cancelled () == true)
+                    return new ToolUpdateBatch (outcomes, true);
+                if (!processed.add (operation_target (target.path)))
+                    continue;
+                var job = target.job;
+                if (job == null) {
+                    outcomes.add (new ToolUpdateOutcome (target.tool, target.path, ReturnCode.SYMLINKED_TOOL_DIRECTORY));
+                    continue;
+                }
+                if (request != null && request.started != null)
+                    request.started (target.tool);
+                if (cancellable?.is_cancelled () == true)
+                    return new ToolUpdateBatch (outcomes, true);
+                var cancel_source = new CancellableSource (cancellable);
+                cancel_source.set_callback (() => {
+                    job.canceled = true;
+                    return Source.REMOVE;
+                });
+                cancel_source.attach (MainContext.ref_thread_default ());
+                job.release_lookup_batch = lookup_batch;
+                ReturnCode code;
+                var runner = target.tool as Models.Tools.ProviderTool;
+                if (runner == null)
+                    code = yield update (job);
+                else
+                    code = yield run_provider_update (runner, job, target.restore_backup);
+                job.release_lookup_batch = null;
+                cancel_source.destroy ();
+                outcomes.add (new ToolUpdateOutcome (target.tool, job.install_location, code, job.error_message));
+                if (job.canceled || cancellable?.is_cancelled () == true)
+                    return new ToolUpdateBatch (outcomes, true);
+            }
+            return new ToolUpdateBatch (outcomes, false);
+        }
+
+        private void plan_update_targets (Models.Group group, Gee.List<BatchTarget> targets) {
+            var inventory = group.installed_tool_inventory;
+            foreach (var tool in get_update_candidates (group)) {
+                var runner = tool as Models.Tools.ProviderTool;
+                if (runner == null) {
+                    var job = create_tinker_game_update_job (tool);
+                    targets.add (new BatchTarget (tool, job.install_location, job));
+                    continue;
+                }
+                foreach (var path in inventory.get_linked_latest_paths (runner))
+                    targets.add (new BatchTarget (tool, path));
+                bool restore_backup;
+                foreach (var entry in get_provider_update_entries (runner, out restore_backup)) {
+                    var path = restore_backup ? latest_directory_for_backup (entry) : entry.path;
+                    var job = create_provider_update_job (runner, path, inventory.get_latest_variant (entry, runner));
+                    targets.add (new BatchTarget (tool, path, job, restore_backup));
+                }
+            }
         }
 
         // Shared by GUI and CLI bulk updates; inventory is refreshed by the caller.
@@ -592,11 +830,14 @@ namespace ProtonPlus.Services {
 
         // The caller supplies a fresh inventory. This path only inspects
         // candidates and never reserves an operation or restores a backup.
-        public async ReturnCode find_available_updates (Models.Tool tool, out Gee.List<AvailableToolUpdate> updates) {
+        public async ReturnCode find_available_updates_for_request (Models.Tool tool,
+            Models.ReleaseCatalog.LatestLookupRequest? request, out Gee.List<AvailableToolUpdate> updates) {
             var available = new Gee.ArrayList<AvailableToolUpdate> ();
             updates = available;
             if (tool is Models.Tools.TinkerGame) {
                 var job = create_tinker_game_update_job (tool);
+                job.release_lookup_cancellable = request?.cancellable;
+                job.release_lookup_batch = request?.batch;
                 var code = yield tinker_game_workflow.check_available_update (job, false);
                 if (code == ReturnCode.UPDATE_AVAILABLE)
                     available.add (new AvailableToolUpdate (Utils.Metadata.load (job.install_location).tag, job));
@@ -613,7 +854,7 @@ namespace ProtonPlus.Services {
             var catalog = runner.release_catalog;
             if (catalog == null)
                 return ReturnCode.INVALID_CONFIGURATION;
-            var lookup = yield catalog.fetch_latest_eligible_release ();
+            var lookup = yield catalog.fetch_latest_for_update (request);
             if (!lookup.succeeded)
                 return lookup.code;
             if (!lookup.has_release)
@@ -654,22 +895,96 @@ namespace ProtonPlus.Services {
             return runner.group.installed_tool_inventory.is_latest_installation (entry, runner, true);
         }
 
+        private async ReturnCode recover_archive_replacement (InstallJob job) {
+            var path = job.install_location;
+            var receipt = StandardArchiveWorkflow.replacement_receipt (path);
+            Posix.Stat info;
+            if (Posix.lstat (receipt, out info) != 0 && Posix.errno == Posix.ENOENT)
+                return ReturnCode.RUNNER_INSTALLED;
+            var reservation = reserve_target (job, path);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
+            var validation = yield validate_install_destination (job);
+            if (validation != ReturnCode.RUNNER_INSTALLED)
+                return validation;
+            var backup = StandardArchiveWorkflow.replacement_backup (path);
+            if (!yield preserves_target_ownership (job, backup))
+                return ReturnCode.UNSUPPORTED_OPERATION;
+            var guard = yield check_final_process_state (job, CompatibilityProcessOperationKind.REPLACEMENT, true);
+            if (guard != ReturnCode.RUNNER_INSTALLED)
+                return guard;
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
+            var result = yield standard_archive_workflow.recover_replacement (job);
+            job.tool.group.invalidate_installed_state ();
+            return result;
+        }
+
         private async ReturnCode start_install (InstallJob job, bool replace_existing) {
+            if (!update_operations.contains (job))
+                job.state = InstallJob.State.BUSY_INSTALLING;
             job.step = InstallJob.Step.PREPARING;
             bool missing_explicit_selection;
             var compatibility = resolve_provider_install_variant (job, out missing_explicit_selection);
             if (compatibility != ReturnCode.RUNNER_INSTALLED)
                 return compatibility;
-            if (!reserve_resolved_target (job))
-                return ReturnCode.OPERATION_IN_PROGRESS;
+            var reservation = reserve_target (job, job.install_location, true);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
             var workflow = select_workflow (job);
             var destination_code = yield validate_install_destination (job);
             if (destination_code != ReturnCode.RUNNER_INSTALLED)
                 return destination_code;
+            if (workflow is StandardArchiveWorkflow) {
+                var recovery = yield recover_archive_replacement (job);
+                if (recovery != ReturnCode.RUNNER_INSTALLED)
+                    return recovery;
+            }
             var validation = workflow.validate_install (job, replace_existing);
             if (validation != ReturnCode.RUNNER_INSTALLED)
                 return validation;
-            return yield execute_install (job, workflow, replace_existing);
+            reservation = yield ensure_destination_reservation (job);
+            if (reservation != ReturnCode.RUNNER_INSTALLED)
+                return reservation;
+            var code = yield execute_install (job, workflow, replace_existing);
+            if (code == ReturnCode.RUNNER_INSTALLED && job.replacement_backup_path != null &&
+                !update_operations.contains (job)) {
+                var migrate_prefix = Globals.SETTINGS != null && Globals.SETTINGS.get_boolean ("migrate-default-prefix");
+                code = yield standard_archive_workflow.finalize_replaced_runner (
+                    job.install_location, (!) job.replacement_backup_path, migrate_prefix, job);
+                if (code == ReturnCode.RUNNER_UPDATED)
+                    return ReturnCode.RUNNER_INSTALLED;
+            }
+            return code;
+        }
+
+        private async ReturnCode ensure_destination_reservation (InstallJob job) {
+            var path = job.install_location;
+            var code = reserve_target (job, path);
+            if (code == ReturnCode.RUNNER_NOT_INSTALLED) {
+                if (!yield Utils.Filesystem.create_directory_async (Path.get_dirname (path)))
+                    return ReturnCode.FILESYSTEM_ERROR;
+                if (job.canceled || job.install_location != path)
+                    return ReturnCode.EXTRACTION_FAILED;
+                code = reserve_target (job, path);
+                if (code == ReturnCode.RUNNER_NOT_INSTALLED)
+                    return ReturnCode.FILESYSTEM_ERROR;
+            }
+            if (code != ReturnCode.RUNNER_INSTALLED)
+                return code;
+
+            // The destination parent may have been created after the
+            // provisional reservation, including for an earlier variant path.
+            var pending = new Gee.ArrayList<string> ();
+            foreach (var entry in active_operations.entries)
+                if (entry.value == job && !destination_locks.has_key (entry.key))
+                    pending.add (entry.key);
+            foreach (var key in pending) {
+                code = reserve_target (job, key, true);
+                if (code != ReturnCode.RUNNER_INSTALLED)
+                    return code;
+            }
+            return ReturnCode.RUNNER_INSTALLED;
         }
 
         // Provider archives are the only jobs whose assets originate from a
@@ -734,9 +1049,6 @@ namespace ProtonPlus.Services {
             }
             if (job.canceled)
                 return ReturnCode.EXTRACTION_FAILED;
-            var updating = update_operations.contains (job);
-            if (!updating)
-                job.state = InstallJob.State.BUSY_INSTALLING;
             Utils.DownloadManager.instance.add_download (job);
 
             var code = ReturnCode.FILESYSTEM_ERROR;
@@ -752,7 +1064,7 @@ namespace ProtonPlus.Services {
                 if (cache_operation != null)
                     cache_operation.release ();
             }
-            yield Utils.PartialDownloadCache.prune (Globals.CACHE_PATH);
+            yield Utils.CacheManager.prune (Globals.CACHE_PATH, true);
             // Keep the active entry through the outer operation's finalization.
             return code;
         }

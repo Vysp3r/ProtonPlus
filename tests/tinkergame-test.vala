@@ -21,7 +21,7 @@ namespace AppTests.TinkerGameTest {
         public bool fail = false;
         public int requests = 0;
         public async Models.Tools.ReleasePageResult fetch_page (
-            Models.Providers.ProviderDefinition definition, int page, int limit
+            Models.Providers.ProviderDefinition definition, int page, int limit, Cancellable? cancellable = null
         ) {
             requests++;
             if (fail)

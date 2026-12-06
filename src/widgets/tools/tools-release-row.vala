@@ -56,6 +56,7 @@ namespace ProtonPlus.Widgets.Tools {
         bool show_tool_title;
         bool show_inline_update;
         bool update_checked;
+        bool update_status_unknown;
         string? checked_update_version;
         string? operation_error_message = null;
 
@@ -810,7 +811,15 @@ namespace ProtonPlus.Widgets.Tools {
 
         internal void set_checked_update (Models.Release? release) {
             update_checked = true;
+            update_status_unknown = false;
             checked_update_version = release != null ? release_version (release) : null;
+            refresh_presentation ();
+        }
+
+        internal void set_update_status_unknown () {
+            update_status_unknown = true;
+            update_checked = true;
+            checked_update_version = null;
             refresh_presentation ();
         }
 
@@ -859,8 +868,8 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         int usage_count () {
-            return job.tool.group.launcher.get_compatibility_tool_usage_count (
-                job.get_usage_identifier ()
+            return job.tool.group.launcher.get_installed_tool_usage_count (
+                job.get_usage_identifier (), job.install_location
             );
         }
 
@@ -1078,6 +1087,8 @@ namespace ProtonPlus.Widgets.Tools {
                     details.add (_("Update available"));
                 else if (presentation.installed)
                     details.add (_("Installed"));
+                if (update_status_unknown)
+                    details.add (_("Update status unknown"));
 
                 var platform_error = tinker_game_platform_error ();
                 if (platform_error != null)

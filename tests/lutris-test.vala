@@ -966,6 +966,52 @@ namespace AppTests.LutrisTest {
         return code;
     }
 
+    private async void steam_runner_usage () throws Error {
+        var native = new Fixture ();
+        var flatpak = new Fixture (true);
+        try {
+            var steam = new Launchers.Steam (Launcher.InstallationTypes.SYSTEM);
+            steam.directory = Path.build_filename (native.home, "Steam");
+            steam.installed = false;
+            var launchers = new Gee.LinkedList<Launcher> ();
+            launchers.add (steam);
+            launchers.add (new Launchers.Lutris (Launcher.InstallationTypes.SYSTEM, native.service));
+            launchers.add (new Launchers.Lutris (Launcher.InstallationTypes.FLATPAK, flatpak.service));
+            assert (initialize (launchers));
+            var runner = Path.build_filename (steam.get_primary_managed_tool_directory (steam.groups[0]), "fixture-proton");
+            var executable = Path.build_filename (runner, "files", "bin", "wine");
+            assert (DirUtils.create_with_parents (Path.get_dirname (executable), 0700) == 0);
+            FileUtils.set_contents (executable, "fixture");
+            var alias = Path.build_filename (flatpak.home, "runner-alias");
+            assert (FileUtils.symlink (runner, alias) == 0);
+            native.backend.proton_path = executable;
+            flatpak.backend.proton_path = Path.build_filename (alias, "files", "bin", "wine");
+            native.add (7, "Native Lutris game", "wine", "one");
+            native.add (8, "Uninstalled game", "wine", "one", 0);
+            flatpak.add (7, "Flatpak Lutris game", "wine", "one");
+            FileUtils.set_contents (native.profile, "wine: {version: proton-test}\n");
+            FileUtils.set_contents (flatpak.profile, "wine: {version: proton-test}\n");
+            steam.update_game_compatibility_tool_mapping (42, "fixture-proton");
+            steam.games.append (new Games.Steam.non_steam (42, "Steam game", "", "fixture-proton", steam));
+
+            assert (yield steam.refresh_lutris_tool_usage ());
+            assert (steam.get_installed_tool_usage_count ("fixture-proton", runner) == 3);
+            assert (steam.get_installed_tool_usage_count ("fixture-proton", runner + "-other") == 1);
+            var lutris_games = steam.get_lutris_tool_usage_games (runner);
+            assert (lutris_games != null && lutris_games.size == 2);
+            assert (lutris_games.contains ("Flatpak Lutris game · Lutris Flatpak"));
+            assert (lutris_games.contains ("Native Lutris game · Lutris System"));
+
+            FileUtils.set_contents (native.profile, "wine: {version: wine-test}\n");
+            assert (yield steam.refresh_lutris_tool_usage ());
+            assert (steam.get_installed_tool_usage_count ("fixture-proton", runner) == 2);
+            assert (steam.get_compatibility_tool_usage_count ("fixture-proton") == 1);
+        } finally {
+            flatpak.close ();
+            native.close ();
+        }
+    }
+
     private void dependency_removal () throws Error {
         var fixture = new Fixture (true);
         InstallationService.instance.configure_compatibility_process_guard (new CompatibilityProcessGuard (new EmptyProcessBackend ()));
@@ -1415,6 +1461,18 @@ def get_wine_path_for_version(version):
             } catch (Error error) {
                 GLib.error ("%s", error.message);
             }
+        });
+        Test.add_func ("/lutris/steam-runner-usage", () => {
+            var loop = new MainLoop ();
+            steam_runner_usage.begin ((source, result) => {
+                try {
+                    steam_runner_usage.end (result);
+                } catch (Error error) {
+                    GLib.error ("%s", error.message);
+                }
+                loop.quit ();
+            });
+            loop.run ();
         });
         Test.add_func ("/lutris/effective-selection", () => {
             try {

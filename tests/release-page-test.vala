@@ -22,7 +22,7 @@ namespace AppTests.ReleasePageTest {
         public async ReleasePageResult fetch_page (
             ProviderDefinition definition,
             int requested_page,
-            int limit
+            int limit, Cancellable? cancellable = null
         ) {
             requested_pages.add (requested_page);
             if (requested_page == deferred_page) {
@@ -49,7 +49,7 @@ namespace AppTests.ReleasePageTest {
         public async ReleasePageResult fetch_page (
             ProviderDefinition definition,
             int requested_page,
-            int limit
+            int limit, Cancellable? cancellable = null
         ) {
             requested_pages.add (requested_page);
             return new GitHubReleaseSource ().parse_response (
@@ -71,7 +71,7 @@ namespace AppTests.ReleasePageTest {
             response_codes.set (page, code);
         }
 
-        protected override async Utils.Web.Response request_page (string endpoint, int page, int limit) {
+        protected override async Utils.Web.Response request_page (string endpoint, int page, int limit, Cancellable? cancellable = null) {
             requested_pages.add (page);
             var response = new Utils.Web.Response ();
             response.code = response_codes.has_key (page)
@@ -95,6 +95,7 @@ namespace AppTests.ReleasePageTest {
         Test.add_func ("/release-catalog/valid-cache-skips-network", test_valid_cache_skips_network);
         Test.add_func ("/release-catalog/sarek-variant-sets-cache", test_sarek_variant_sets_cache);
         Test.add_func ("/release-catalog/missing-and-malformed-cache-fetches", test_missing_and_malformed_cache_fetches);
+        Test.add_func ("/release-catalog/invalid-cached-cursor-fetches", test_invalid_cached_cursor_fetches);
         Test.add_func ("/release-catalog/stale-filtered-release-refreshes", test_stale_filtered_release_refreshes);
         Test.add_func ("/release-catalog/stale-variants-refresh", test_stale_variants_refresh);
         Test.add_func ("/release-catalog/stale-compatibility-refreshes", test_stale_compatibility_refreshes);
@@ -514,6 +515,36 @@ namespace AppTests.ReleasePageTest {
         var malformed_result = load (catalog ("malformed-tool", definition (), malformed_source), false);
         assert (malformed_result.releases.size == 1);
         assert (malformed_result.succeeded && malformed_source.requested_pages.size == 1);
+    }
+
+    private void test_invalid_cached_cursor_fetches () {
+        string[] cursors = {
+            "\"page\":-1,\"has_more\":true",
+            "\"page\":1,\"has_more\":true",
+            "\"page\":4294967300,\"has_more\":true",
+            "\"page\":\"4\",\"has_more\":true",
+            "\"page\":4,\"has_more\":\"true\""
+        };
+        for (var index = 0; index < cursors.length; index++) {
+            var id = "invalid-cached-cursor-%d".printf (index);
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (cached_release ("cached", "1").to_json ());
+            var json = "{\"last_updated\":\"%s\",%s,\"releases\":[%s]}".printf (
+                new DateTime.now_local ().format_iso8601 (), cursors[index], Json.to_string (node, false)
+            );
+            assert (Utils.Filesystem.modify_file (Path.build_filename (cache_path (), id + ".json"), json));
+
+            var source = new FixtureReleaseSource ();
+            var releases = new LinkedList<Release> ();
+            releases.add (cached_release ("fresh", "2"));
+            source.set_page (1, new ReleasePage (releases, 2, false));
+            var value = catalog (id, definition (), source);
+            var result = load (value, false);
+
+            assert (result.succeeded && result.releases[0].title == "fresh");
+            assert (source.requested_pages.size == 1 && source.requested_pages[0] == 1);
+            assert (value.page == 2 && !value.has_more);
+        }
     }
 
     private void test_stale_filtered_release_refreshes () {

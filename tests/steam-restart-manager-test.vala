@@ -21,7 +21,10 @@ namespace AppTests.SteamRestartManagerTest {
         assert (new SteamRestartStateStore (path).load ().records.size == 2);
         var current = first.get_pending_configuration_intent (target, stale.receipt.resource_key);
         assert (current != null && current.desired == "proton-c");
-        assert (first.clear_applied_configuration (target, stale.receipt.resource_key));
+        foreach (var record in first.get_pending_changes_for_target (target)) {
+            if (record.receipt.configuration_intent == current)
+                assert (first.clear_verified_configuration (record));
+        }
         assert (second.record (tool_receipt (target, SteamChangeKind.COMPATIBILITY_TOOL_INSTALLED, "another-tool")) == SteamRestartRecordResult.ADDED);
         var loaded = new SteamRestartStateStore (path).load ();
         assert (loaded.records.size == 2);

@@ -251,11 +251,28 @@ namespace ProtonPlus.Models.Games {
             var outcome = ((!) configuration).change_game_launch_options (this, launch_options, localconfig_path);
             if (!outcome.accepted)
                 return false;
+            publish_launch_options (launch_options);
+            return true;
+        }
+
+        public Services.SteamConfigurationMutation apply_launch_command (
+            LaunchOptions.LaunchCommandWriteRequest request, string localconfig_path
+        ) {
+            var configuration = Services.SteamConfigurationService.instance;
+            if (configuration == null)
+                return new Services.SteamConfigurationMutation (Services.SteamConfigurationMutationResult.FAILED);
+            string effective;
+            var outcome = configuration.apply_launch_command (this, request, localconfig_path, out effective);
+            if (outcome.accepted)
+                publish_launch_options (effective);
+            return outcome;
+        }
+
+        private void publish_launch_options (string launch_options) {
             this.launch_options = launch_options;
             var configured_launcher = launcher as Launchers.Steam;
             if (configured_launcher.profile != null && configured_launcher.profile.launch_options_hashtable != null)
                 configured_launcher.profile.launch_options_hashtable.set (appid, launch_options);
-            return true;
         }
 
         public class AwacyGame {

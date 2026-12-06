@@ -46,8 +46,7 @@ namespace ProtonPlus.Widgets.Tools {
                 return result;
             }
             if (failed) {
-                result.show_error_banner = kind != InlineReleaseRequestKind.INITIAL &&
-                    has_content;
+                result.show_error_banner = has_content;
                 result.view = result.show_error_banner
                     ? filtered_empty
                         ? InlineReleaseView.EMPTY

@@ -32,6 +32,7 @@ namespace ProtonPlus.Widgets.Introduction {
             };
             Globals.SETTINGS.bind ("check-updates-on-boot", check_updates_on_boot_row, "active", SettingsBindFlags.DEFAULT);
             updates_group.add (check_updates_on_boot_row);
+            updates_group.add (new Preferences.UpdateScheduleStatusRow ());
 
             var check_updates_on_launch_row = new Adw.SwitchRow () {
                 title = _("Update tools when ProtonPlus starts"),

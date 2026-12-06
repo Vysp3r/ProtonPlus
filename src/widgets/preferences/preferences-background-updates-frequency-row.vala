@@ -1,4 +1,40 @@
 namespace ProtonPlus.Widgets.Preferences {
+    public class UpdateScheduleStatusRow : Adw.ActionRow {
+        Gtk.Button retry;
+
+        public Utils.UpdateScheduleState schedule_state {
+            set {
+                switch (value) {
+                    case Utils.UpdateScheduleState.APPLYING:
+                        subtitle = _("Applying automatic update settings…");
+                        break;
+                    case Utils.UpdateScheduleState.ACTIVE:
+                        subtitle = _("The automatic update timer is active.");
+                        break;
+                    case Utils.UpdateScheduleState.FAILED:
+                        subtitle = _("Couldn’t apply the automatic update settings.");
+                        break;
+                    default:
+                        subtitle = "";
+                        break;
+                }
+                visible = value != Utils.UpdateScheduleState.DISABLED;
+                retry.visible = value == Utils.UpdateScheduleState.FAILED;
+                activatable_widget = retry.visible ? retry : null;
+            }
+        }
+
+        public UpdateScheduleStatusRow () {
+            title = _("Automatic Update Status");
+            retry = new Gtk.Button.with_label (_("Retry")) { valign = Gtk.Align.CENTER };
+            retry.clicked.connect (Utils.System.systemd_handler);
+            add_suffix (retry);
+            Utils.System.get_update_schedule_status ().bind_property (
+                "state", this, "schedule-state", BindingFlags.SYNC_CREATE
+            );
+        }
+    }
+
     public class BackgroundUpdatesFrequencyRow : Adw.ComboRow {
         class Frequency : Object {
             public string title { get; private set; }

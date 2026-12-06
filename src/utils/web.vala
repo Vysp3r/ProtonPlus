@@ -2,9 +2,10 @@ namespace ProtonPlus.Utils {
     public class Web {
         const int PROXY_MODE_SYSTEM = 0;
         const int PROXY_MODE_MANUAL = 1;
-        public enum DownloadPhase { DOWNLOADING, WAITING, RECONNECTING }
+        public enum DownloadPhase { DOWNLOADING, WAITING, RECONNECTING, WAITING_FOR_CONNECTION }
         public delegate void recovery_callback (DownloadPhase phase, int attempt, int delay_seconds);
         public delegate void before_body_read_callback (int64 offset) throws Error;
+        public delegate bool NetworkAvailability ();
 
         public class DownloadPolicy : Object {
             public int max_attempts { get; set; default = 32; }
@@ -12,6 +13,7 @@ namespace ProtonPlus.Utils {
             public int backoff_cap_seconds { get; set; default = 30; }
             // A per-download fault injection seam for the recovery fixtures.
             public before_body_read_callback? before_body_read;
+            public NetworkAvailability? network_available;
         }
 
         private static Soup.Session? download_session;
@@ -108,18 +110,30 @@ namespace ProtonPlus.Utils {
             applied_proxy_url = proxy_url;
         }
 
-        static bool is_valid_proxy_url (string proxy_url) {
-            var supported_schemes = new string[] { "http://", "https://", "socks://", "socks4://", "socks5://" };
-
+        internal static bool is_valid_proxy_url (string proxy_url) {
             if (proxy_url.length == 0)
                 return false;
-
-            foreach (var scheme in supported_schemes) {
-                if (proxy_url.has_prefix (scheme) && proxy_url.length > scheme.length)
-                    return true;
+            for (var i = 0; i < proxy_url.length; i++) {
+                if (proxy_url[i] <= ' ' || proxy_url[i] == 0x7f || proxy_url[i] == '\\')
+                    return false;
             }
-
-            return false;
+            try {
+                var uri = Uri.parse (proxy_url, UriFlags.NONE);
+                var scheme = uri.get_scheme ();
+                var host = uri.get_host ();
+                var path = uri.get_path ();
+                if (host == null || host == "")
+                    return false;
+                for (var i = 0; i < host.length; i++) {
+                    if (host[i] <= ' ' || host[i] == 0x7f)
+                        return false;
+                }
+                return scheme in new string[] { "http", "https", "socks", "socks4", "socks5" } &&
+                    uri.get_port () != 0 && (path == "" || path == "/") &&
+                    uri.get_query () == null && uri.get_fragment () == null;
+            } catch (Error error) {
+                return false;
+            }
         }
 
         public static async Response get_request (
@@ -268,26 +282,47 @@ namespace ProtonPlus.Utils {
             return (int) int64.min (int.MAX, int64.max (0, remaining));
         }
 
-        private static async void wait_for_download_retry (int delay_seconds, Cancellable? cancellable, recovery_callback? recovery, int attempt) throws Error {
-            var deadline = get_monotonic_time () + 1000000L * delay_seconds;
-            int previous_remaining = delay_seconds;
+        private static async void wait_for_download_retry (int delay_seconds, int retry_after,
+            Cancellable cancellable, recovery_callback? recovery, int attempt, DownloadPolicy policy) throws Error {
+            var monitor = NetworkMonitor.get_default ();
+            var now = get_monotonic_time ();
+            var deadline = now + 1000000L * delay_seconds;
+            var server_deadline = now + 1000000L * retry_after;
+            var was_offline = !(policy.network_available != null
+                ? policy.network_available () : monitor.get_network_available ());
+            int previous_remaining = was_offline ? 0 : delay_seconds;
+            if (recovery != null)
+                recovery (was_offline ? DownloadPhase.WAITING_FOR_CONNECTION : DownloadPhase.WAITING,
+                    attempt, previous_remaining);
             var source = new TimeoutSource (100);
             source.set_callback (() => {
-                int remaining = (int) int64.max (0, (deadline - get_monotonic_time () + 999999) / 1000000);
-                if (remaining != previous_remaining && remaining > 0 && recovery != null) {
-                    previous_remaining = remaining;
-                    recovery (DownloadPhase.WAITING, attempt, remaining);
+                if (!cancellable.is_cancelled ()) {
+                    var offline = !(policy.network_available != null
+                        ? policy.network_available () : monitor.get_network_available ());
+                    if (offline) {
+                        if (!was_offline && recovery != null)
+                            recovery (DownloadPhase.WAITING_FOR_CONNECTION, attempt, 0);
+                        was_offline = true;
+                        return Source.CONTINUE;
+                    }
+                    if (was_offline)
+                        deadline = server_deadline;
+                    int remaining = (int) int64.max (0, (deadline - get_monotonic_time () + 999999) / 1000000);
+                    if (remaining > 0) {
+                        if ((was_offline || remaining != previous_remaining) && recovery != null)
+                            recovery (DownloadPhase.WAITING, attempt, remaining);
+                        was_offline = false;
+                        previous_remaining = remaining;
+                        return Source.CONTINUE;
+                    }
                 }
-                if ((cancellable == null || !cancellable.is_cancelled ()) && get_monotonic_time () < deadline)
-                    return Source.CONTINUE;
                 wait_for_download_retry.callback ();
                 return Source.REMOVE;
             });
             source.attach (MainContext.get_thread_default ());
             yield;
             source.destroy ();
-            if (cancellable != null)
-                cancellable.set_error_if_cancelled ();
+            cancellable.set_error_if_cancelled ();
         }
 
         private static string get_download_error_message (Error error) {
@@ -568,9 +603,8 @@ namespace ProtonPlus.Utils {
                             get_monotonic_time () + delay * 1000000L < deadline) {
                             if (progress_callback != null)
                                 progress_callback (state.total > 0, state.total > 0 ? (int64) (100.0 * state.offset / state.total) : state.offset, 0, null);
-                            if (recovery != null)
-                                recovery (DownloadPhase.WAITING, attempt + 1, delay);
-                            yield wait_for_download_retry (delay, transfer_cancel, recovery, attempt + 1);
+                            yield wait_for_download_retry (delay, state.retry_after, transfer_cancel,
+                                recovery, attempt + 1, limits);
                             continue;
                         }
                         warning (e.message);

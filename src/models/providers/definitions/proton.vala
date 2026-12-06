@@ -64,7 +64,7 @@ namespace ProtonPlus.Models.Providers {
                     source_type = SourceType.GITHUB,
                     provider_id = "proton-ge-rtsp",
                     title = "Proton-RTSP",
-                    description = N_ ("Custom Proton build based on Proton Experimental with additional patches for VRChat RTSP and media playback."),
+                    description = N_ ("Custom Proton build based on Proton Experimental with additional patches for VRChat RTSP and media playback. For Steam, open steam://unlockh264/ once after installation to enable video playback."),
                     endpoint = "https://api.github.com/repos/SpookySkeletons/proton-rtsp/releases",
                     repository_url = "https://github.com/SpookySkeletons/proton-rtsp",
                     sort_priority = 8,

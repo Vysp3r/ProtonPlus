@@ -37,7 +37,6 @@ test_sources = files(
     'launch-command-test.vala',
     'launch-command-parser-test.vala',
     'launch-command-composer-test.vala',
-    'launch-command-editor-projection-test.vala',
     'launch-command-writer-test.vala',
     'launch-option-capability-resolver-test.vala',
     'provider-definition-test.vala',

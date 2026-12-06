@@ -58,6 +58,10 @@ namespace ProtonPlus.Services {
             return state_store.load ();
         }
 
+        internal SteamRestartManager create_unobserved_manager (SteamSessionService sessions) {
+            return new SteamRestartManager (sessions, new SteamRestartStateStore (state_store.path));
+        }
+
         internal void with_configuration_lock (SteamKeyRepairOperation operation) throws Error {
             if (!begin_state_transaction (false))
                 throw new IOError.BUSY (_ ("Steam restart state could not be locked or read."));
@@ -107,10 +111,16 @@ namespace ProtonPlus.Services {
         /* Configuration callers use this narrow lookup to coalesce against
          * accepted desired state before making an on-disk no-op decision. */
         public SteamConfigurationIntent? get_pending_configuration_intent (SteamRestartTarget target, string resource_key) {
+            var record = get_pending_configuration_record (target, resource_key);
+            return record == null ? null : record.receipt.configuration_intent;
+        }
+
+        internal SteamRestartPendingRecord? get_pending_configuration_record (SteamRestartTarget target, string resource_key) {
             refresh_pending_state ();
             foreach (var record in pending.values) {
-                if (record.receipt.target.id == target.id && record.receipt.resource_key == resource_key)
-                    return record.receipt.configuration_intent;
+                if (record.receipt.target.id == target.id && record.receipt.resource_key == resource_key &&
+                    record.receipt.configuration_intent != null)
+                    return record;
             }
             return null;
         }
@@ -541,27 +551,6 @@ namespace ProtonPlus.Services {
                 || outcome.result == SteamConfigurationMutationResult.PERSISTENCE_FAILED)
                 message ("Automatic Steam configuration reconciliation failed: %s", outcome.error ?? "Unknown error");
             return outcome;
-        }
-
-        // Called only after an explicit configuration edit has been applied
-        // with Steam confirmed stopped. Other resources retain their receipts.
-        public bool clear_applied_configuration (SteamRestartTarget target, string resource_key) {
-            if (!begin_state_transaction ())
-                return false;
-            try {
-                return clear_applied_configuration_locked (target, resource_key);
-            } finally {
-                end_state_transaction ();
-            }
-        }
-
-        private bool clear_applied_configuration_locked (SteamRestartTarget target, string resource_key) {
-            var records = new Gee.ArrayList<SteamRestartPendingRecord> ();
-            foreach (var record in get_pending_changes_for_target (target)) {
-                if (record.receipt.resource_key == resource_key && record.receipt.configuration_intent != null)
-                    records.add (record);
-            }
-            return clear_records (records);
         }
 
         /* Configuration records require on-disk verification by the service;

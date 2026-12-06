@@ -118,7 +118,7 @@ for Flatpak. With no arguments, either command opens the graphical app.
 ```text
 protonplus version
 protonplus help
-protonplus list [launcher_id]
+protonplus list [--json] [launcher_id]
 protonplus search [--json] [query]
 protonplus outdated [--json] [launcher_id]
 protonplus sync [launcher_id]
@@ -136,6 +136,11 @@ category. Older installations without a recorded tag show `—` in the Version
 column. The list covers releases that ProtonPlus can match to a provider.
 `list`, `help`, `version`, `search`, and `outdated` are read-only.
 
+`--help` (`-h`) and `--version` (`-V`) are aliases. Use a command's `--help`
+option, such as `install --help`, to see its usage. Redirected output uses plain
+text without live progress redraws. Set `NO_COLOR=1` to disable color in a
+terminal.
+
 - `search` finds available runners for detected launchers. It matches words
   case-insensitively across the package ID, name, and description. Omit the
   query to list the catalog.
@@ -149,12 +154,16 @@ column. The list covers releases that ProtonPlus can match to a provider.
 - `cleanup` clears cached release metadata, downloaded archives, and partial
   downloads. It waits for cache operations and leaves installed tools intact.
 
-`search --json` and `outdated --json` emit an object with `schema_version` (1)
-and a `packages` array. Each package has `id` (`<launcher_id>/<runner_id>`),
-`launcher_id`, `runner_id`, `tool_target_id`, and `name`. Search adds `category`
-and `description`. Update results add `installed_version`, `latest_version`,
-and `variant_id`. An unknown installed version or variant is `null`. A runner
-with several outdated variants can have several rows with the same package ID.
+`list --json` emits an object with `schema_version` (1) and a `launchers` array.
+Each launcher has `launcher_id`, `tool_target_id`, and `name`.
+`list --json <launcher_id>`, `search --json`, and `outdated --json` use the same
+schema version and emit a `packages` array. Each package has `id`
+(`<launcher_id>/<runner_id>`), `launcher_id`, `runner_id`, `tool_target_id`, and
+`name`. Installed packages add `category` and `installed_version`. Search adds
+`category` and `description`. Update results add `installed_version`,
+`latest_version`, and `variant_id`. An unknown installed version or variant is
+`null`. Multiple installed releases or outdated variants of the same runner
+can share a package ID.
 
 ```sh
 protonplus list

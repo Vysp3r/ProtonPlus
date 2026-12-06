@@ -2,6 +2,43 @@ using ProtonPlus;
 
 delegate bool WidgetPredicate (Gtk.Widget widget);
 
+class EmptyAwacySource : Object, Models.Games.AwacyGameSource {
+    public async Gee.HashMap<uint, Models.Games.Steam.AwacyGame?>? load (Cancellable? cancellable) {
+        return new Gee.HashMap<uint, Models.Games.Steam.AwacyGame?> ();
+    }
+}
+
+const string FIRST_PROFILE = "76561197960265729";
+const string SECOND_PROFILE = "76561197960265730";
+
+Models.Launchers.Steam steam_fixture (string root, Models.Launcher.InstallationTypes kind) throws Error {
+    var launcher = new Models.Launchers.Steam (kind, new Models.Games.AwacyGameCatalog (new EmptyAwacySource ()));
+    launcher.directory = root;
+    assert (DirUtils.create_with_parents (Path.build_filename (root, "config"), 0700) == 0);
+    FileUtils.set_contents (Path.build_filename (root, "config", "config.vdf"),
+        "\"InstallConfigStore\" { \"Software\" { \"Valve\" { \"Steam\" {} } } }");
+    FileUtils.set_contents (Path.build_filename (root, "config", "libraryfolders.vdf"), "\"libraryfolders\" {}");
+    FileUtils.set_contents (Path.build_filename (root, "config", "loginusers.vdf"),
+        "\"users\" { \"%s\" { \"PersonaName\" \"First\" } \"%s\" { \"PersonaName\" \"Second\" } }"
+            .printf (FIRST_PROFILE, SECOND_PROFILE));
+    foreach (var account in new string[] { "1", "2" }) {
+        var config = Path.build_filename (root, "userdata", account, "config");
+        assert (DirUtils.create_with_parents (config, 0700) == 0);
+        FileUtils.set_contents (Path.build_filename (config, "localconfig.vdf"),
+            "\"UserLocalConfigStore\" { \"Software\" { \"Valve\" { \"Steam\" { \"apps\" {} } } } }");
+    }
+    return launcher;
+}
+
+void load_profiles (Models.Launchers.Steam launcher) {
+    var loop = new MainLoop ();
+    launcher.load_profile_library.begin ((obj, result) => {
+        assert (launcher.load_profile_library.end (result));
+        loop.quit ();
+    });
+    loop.run ();
+}
+
 void settle () {
     var loop = new MainLoop ();
     Timeout.add (200, () => { loop.quit (); return Source.REMOVE; });
@@ -58,8 +95,15 @@ int check_preferences (string root) throws Error {
     FileUtils.set_contents (cached_file, "cached data");
 
     var launchers = new Gee.LinkedList<Models.Launcher> ();
-    launchers.add (new Models.Launchers.Steam (Models.Launcher.InstallationTypes.SYSTEM));
-    launchers.add (new Models.Launchers.Steam (Models.Launcher.InstallationTypes.FLATPAK));
+    var native_steam = steam_fixture (Path.build_filename (root, "native"), Models.Launcher.InstallationTypes.SYSTEM);
+    var flatpak_steam = steam_fixture (Path.build_filename (root, "flatpak"), Models.Launcher.InstallationTypes.FLATPAK);
+    launchers.add (native_steam);
+    launchers.add (flatpak_steam);
+    assert (Globals.SETTINGS.set_string ("steam-selected-profile-id", SECOND_PROFILE));
+    load_profiles (native_steam);
+    load_profiles (flatpak_steam);
+    assert (native_steam.profile.steam_id == SECOND_PROFILE);
+    assert (flatpak_steam.profile.steam_id == SECOND_PROFILE);
 
     var window = new Adw.Window () {
         default_width = 420,
@@ -93,13 +137,51 @@ int check_preferences (string root) throws Error {
 
     dialog.visible_page_name = "steam";
     settle ();
-    assert (find_widget (dialog, (widget) => widget is Adw.PreferencesGroup &&
-        ((Adw.PreferencesGroup) widget).title == "Steam (System)") != null);
-    assert (find_widget (dialog, (widget) => widget is Adw.PreferencesGroup &&
-        ((Adw.PreferencesGroup) widget).title == "Steam (Flatpak)") != null);
+    var native_group = find_widget (dialog, (widget) => widget is Adw.PreferencesGroup &&
+        ((Adw.PreferencesGroup) widget).title == "Steam (System)");
+    var flatpak_group = find_widget (dialog, (widget) => widget is Adw.PreferencesGroup &&
+        ((Adw.PreferencesGroup) widget).title == "Steam (Flatpak)");
+    assert (native_group != null && flatpak_group != null);
+    var native_profile = find_widget (native_group, (widget) => widget is Widgets.Preferences.SteamProfileRow)
+        as Adw.ComboRow;
+    var flatpak_profile = find_widget (flatpak_group, (widget) => widget is Widgets.Preferences.SteamProfileRow)
+        as Adw.ComboRow;
+    assert (native_profile != null && flatpak_profile != null);
+    assert (native_profile.selected == 1 && flatpak_profile.selected == 1);
+    native_profile.selected = 0;
+    flatpak_profile.selected = 0;
+    flatpak_profile.selected = 1;
+    load_profiles (native_steam);
+    load_profiles (flatpak_steam);
+    assert (native_steam.profile.steam_id == FIRST_PROFILE);
+    assert (flatpak_steam.profile.steam_id == SECOND_PROFILE);
+    assert (Globals.SETTINGS.get_string ("steam-selected-profile-id") == SECOND_PROFILE);
 
     dialog.visible_page_name = "advanced";
     settle ();
+    var proxy_mode = find_widget (dialog, (widget) => widget is Widgets.Preferences.ProxyModeRow) as Adw.ComboRow;
+    var proxy_url = find_widget (dialog, (widget) => widget is Adw.EntryRow &&
+        ((Adw.EntryRow) widget).title == "Proxy URL") as Adw.EntryRow;
+    assert (proxy_mode != null && proxy_url != null && !proxy_url.sensitive);
+    proxy_mode.selected = 1;
+    assert (proxy_url.sensitive);
+    proxy_url.text = " https://127.0.0.1:7890 ";
+    assert (Globals.SETTINGS.get_string ("proxy-url") == "");
+    proxy_url.apply ();
+    assert (Globals.SETTINGS.get_string ("proxy-url") == "https://127.0.0.1:7890");
+    foreach (var invalid in new string[] { "http:///missing-host", "http://bad%20host:7890" }) {
+        proxy_url.text = invalid;
+        proxy_url.apply ();
+        assert (proxy_url.has_css_class ("error"));
+        assert (Globals.SETTINGS.get_string ("proxy-url") == "https://127.0.0.1:7890");
+    }
+    proxy_url.text = "socks5://[::1]:1080";
+    proxy_url.apply ();
+    assert (!proxy_url.has_css_class ("error"));
+    assert (Globals.SETTINGS.get_string ("proxy-url") == "socks5://[::1]:1080");
+    proxy_mode.selected = 0;
+    assert (!proxy_url.sensitive);
+
     var cache_row = find_widget (dialog, (widget) => widget is Widgets.Preferences.DeleteCacheRow)
         as Widgets.Preferences.DeleteCacheRow;
     assert (cache_row != null);

@@ -2,7 +2,6 @@ sources += files(
     'launch-command-builder.vala',
     'launch-command-composer.vala',
     'launch-command-edit-state.vala',
-    'launch-command-editor-projection.vala',
     'launch-command-parser.vala',
     'launch-command-plan.vala',
     'launch-command-selection-source.vala',

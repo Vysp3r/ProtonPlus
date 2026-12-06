@@ -45,7 +45,6 @@ int main (string[] args) {
     AppTests.LaunchCommandTest.register_tests ();
     AppTests.LaunchCommandParserTest.register_tests ();
     AppTests.LaunchCommandComposerTest.register_tests ();
-    AppTests.LaunchCommandEditorProjectionTest.register_tests ();
     AppTests.LaunchCommandWriterTest.register_tests ();
     AppTests.LaunchOptionCapabilityResolverTest.register_tests ();
     AppTests.ProviderDefinitionTest.register_tests ();

@@ -6,8 +6,10 @@ namespace ProtonPlus.Widgets.Preferences {
         Adw.NavigationPage? active_subpage;
         StringBuilder system_information = new StringBuilder ();
         Adw.EntryRow? proxy_url_row;
+        Adw.ActionRow? proxy_url_error;
         Adw.SpinRow? download_speed_limit_row;
         ulong proxy_mode_changed_handler = 0;
+        ulong proxy_url_writable_handler = 0;
         ulong download_speed_limit_changed_handler = 0;
         bool syncing_download_speed_limit = false;
 
@@ -96,6 +98,7 @@ namespace ProtonPlus.Widgets.Preferences {
             };
             Globals.SETTINGS.bind ("check-updates-on-boot", check_updates_on_boot_row, "active", SettingsBindFlags.DEFAULT);
             updates_group.add (check_updates_on_boot_row);
+            updates_group.add (new UpdateScheduleStatusRow ());
 
             var check_updates_on_launch_row = new Adw.SwitchRow () {
                 title = _("When ProtonPlus Starts"),
@@ -178,41 +181,49 @@ namespace ProtonPlus.Widgets.Preferences {
                     subtitle = _("The compatibility tool games will use by default")
                 };
 
-                compatibility_tool_row.set_sensitive (compatibility_tools.size > 0);
-                if (compatibility_tools.size == 0)
+                if (compatibility_tools.size == 0) {
                     compatibility_tool_row.subtitle = _("No compatibility tools are available for this Steam installation");
-                compatibility_tool_row.set_selected (Gtk.INVALID_LIST_POSITION);
-                for (var i = 0; i < (int) compatibility_tools.size; i++) {
-                    if (compatibility_tools[i].internal_title == steam_launcher.default_compatibility_tool) {
-                        compatibility_tool_row.set_selected ((uint) i);
-                        break;
-                    }
+                    compatibility_tool_row.sensitive = false;
+                } else {
+                    steam_launcher.bind_property ("default-compatibility-tool-changing", compatibility_tool_row,
+                        "sensitive", BindingFlags.SYNC_CREATE | BindingFlags.INVERT_BOOLEAN);
                 }
+                steam_launcher.bind_property ("default-compatibility-tool", compatibility_tool_row, "selected",
+                    BindingFlags.SYNC_CREATE, (binding, source, ref target) => {
+                        target.set_uint (find_tool_position (compatibility_tools, source.get_string ()));
+                        return true;
+                    });
 
-                bool restoring_tool_selection = false;
-                uint accepted_tool_selection = compatibility_tool_row.get_selected ();
                 compatibility_tool_row.notify["selected-item"].connect (() => {
-                    if (restoring_tool_selection)
+                    if (steam_launcher.default_compatibility_tool_changing)
                         return;
                     var selected_tool = compatibility_tool_row.get_selected_item () as ProtonPlus.Models.CompatibilityTool;
                     if (selected_tool == null ||
                         selected_tool.internal_title == steam_launcher.default_compatibility_tool)
                         return;
-                    if (steam_launcher.change_default_compatibility_tool (selected_tool.internal_title)) {
-                        accepted_tool_selection = compatibility_tool_row.get_selected ();
-                        return;
-                    }
-                    restoring_tool_selection = true;
-                    compatibility_tool_row.set_selected (accepted_tool_selection);
-                    restoring_tool_selection = false;
-                    var dialog = new Adw.AlertDialog (
-                        _("Couldn’t change the default compatibility tool"),
-                        _("The previous selection has been restored. Check that Steam’s configuration is writable, then try again.")
-                    );
-                    dialog.add_response ("close", _("Close"));
-                    dialog.set_default_response ("close");
-                    dialog.set_close_response ("close");
-                    Window.present_dialog_for_controller (dialog, this);
+                    var application = GLib.Application.get_default ();
+                    application?.hold ();
+                    steam_launcher.change_default_compatibility_tool_async.begin (selected_tool.internal_title, (obj, res) => {
+                        var outcome = steam_launcher.change_default_compatibility_tool_async.end (res);
+                        application?.release ();
+                        if (!get_mapped ())
+                            return;
+                        compatibility_tool_row.set_selected (
+                            find_tool_position (compatibility_tools, steam_launcher.default_compatibility_tool)
+                        );
+                        if (outcome.result == Services.SteamConfigurationMutationResult.STAGED) {
+                            add_toast (new Adw.Toast (_("Restart Steam to apply the default compatibility tool")));
+                        } else if (!outcome.accepted) {
+                            var dialog = new Adw.AlertDialog (
+                                _("Couldn’t change the default compatibility tool"),
+                                outcome.error ?? _("Steam’s configuration could not be updated.")
+                            );
+                            dialog.add_response ("close", _("Close"));
+                            dialog.set_default_response ("close");
+                            dialog.set_close_response ("close");
+                            Window.present_dialog_for_controller (dialog, this);
+                        }
+                    });
                 });
                 steam_group.add (compatibility_tool_row);
 
@@ -225,7 +236,8 @@ namespace ProtonPlus.Widgets.Preferences {
                     var profile_row = new SteamProfileRow (profiles_model) {
                         title = _("Steam Profile"),
                     };
-                    profile_row.set_sensitive (steam_launcher.profiles.length () > 1);
+                    profile_row.set_sensitive (steam_launcher.profiles.length () > 1 &&
+                        Globals.SETTINGS.is_writable ("steam-selected-profile-ids"));
 
                     var shortcut_row = new SteamShortcutRow (steam_launcher.profile);
 
@@ -236,13 +248,25 @@ namespace ProtonPlus.Widgets.Preferences {
                         }
                     }
 
+                    var accepted_profile_selection = profile_row.get_selected ();
                     profile_row.notify["selected-item"].connect (() => {
                         var selected_profile = profile_row.get_selected_item () as ProtonPlus.Models.SteamProfile;
-                        if (selected_profile != null) {
-                            Globals.SETTINGS.set_string ("steam-selected-profile-id", selected_profile.steam_id);
-                            shortcut_row.load (selected_profile);
-                            steam_launcher.switch_profile.begin (selected_profile);
+                        if (selected_profile == null || selected_profile == steam_launcher.profile)
+                            return;
+                        if (!steam_launcher.save_profile_id (Globals.SETTINGS, selected_profile.steam_id)) {
+                            profile_row.set_selected (accepted_profile_selection);
+                            var dialog = new Adw.AlertDialog (
+                                _("Couldn’t save the Steam profile"),
+                                _("The previous profile is still selected.")
+                            );
+                            dialog.add_response ("close", _("Close"));
+                            dialog.set_close_response ("close");
+                            Window.present_dialog_for_controller (dialog, profile_row);
+                            return;
                         }
+                        accepted_profile_selection = profile_row.get_selected ();
+                        shortcut_row.load (selected_profile);
+                        steam_launcher.switch_profile.begin (selected_profile);
                     });
                     steam_group.add (profile_row);
                     steam_group.add (shortcut_row);
@@ -296,13 +320,24 @@ namespace ProtonPlus.Widgets.Preferences {
 
             proxy_url_row = new Adw.EntryRow () {
                 title = _("Proxy URL"),
+                show_apply_button = true,
             };
             Utils.TextInputMetadataPolicy.apply ((!) proxy_url_row, Utils.TextInputFieldKind.URL);
             proxy_url_row.set_tooltip_text (_("Example: http://127.0.0.1:7890 or socks5://127.0.0.1:1080"));
-            proxy_url_row.set_sensitive (Globals.SETTINGS.get_enum ("proxy-mode") == 1);
-            Globals.SETTINGS.bind ("proxy-url", proxy_url_row, "text", SettingsBindFlags.DEFAULT);
-            proxy_mode_changed_handler = Globals.SETTINGS.changed["proxy-mode"].connect (update_proxy_url_sensitivity);
+            Globals.SETTINGS.bind ("proxy-url", proxy_url_row, "text",
+                SettingsBindFlags.GET | SettingsBindFlags.NO_SENSITIVITY);
             network_group.add (proxy_url_row);
+            proxy_url_error = new Adw.ActionRow () {
+                use_markup = false,
+                visible = false,
+            };
+            proxy_url_error.add_css_class ("error");
+            network_group.add (proxy_url_error);
+            proxy_url_row.apply.connect (apply_proxy_url);
+            proxy_url_row.notify["text"].connect (clear_proxy_url_error);
+            proxy_mode_changed_handler = Globals.SETTINGS.changed["proxy-mode"].connect (update_proxy_url_sensitivity);
+            proxy_url_writable_handler = Globals.SETTINGS.writable_changed["proxy-url"].connect (update_proxy_url_sensitivity);
+            update_proxy_url_sensitivity ();
 
             var mirror_row = new Adw.EntryRow () {
                 title = _("GitHub Download Mirror"),
@@ -471,6 +506,14 @@ namespace ProtonPlus.Widgets.Preferences {
             populate_detected_launchers.begin (detected_launchers_group, copy_row);
         }
 
+        private static uint find_tool_position (Gee.List<Models.CompatibilityTool> tools, string? id) {
+            for (var index = 0; index < tools.size; index++) {
+                if (tools[index].internal_title == id)
+                    return (uint) index;
+            }
+            return Gtk.INVALID_LIST_POSITION;
+        }
+
         private async void populate_detected_launchers (Adw.PreferencesGroup group, Adw.ActionRow copy_row) {
             foreach (var launcher in yield Models.Launcher.detect_candidates_async ()) {
                 group.add (create_status_row (
@@ -532,8 +575,44 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         void update_proxy_url_sensitivity () {
-            if (proxy_url_row != null)
-                proxy_url_row.set_sensitive (Globals.SETTINGS.get_enum ("proxy-mode") == 1);
+            if (proxy_url_row == null)
+                return;
+            var manual = Globals.SETTINGS.get_enum ("proxy-mode") == 1;
+            proxy_url_row.sensitive = manual && Globals.SETTINGS.is_writable ("proxy-url");
+            var configured = Globals.SETTINGS.get_string ("proxy-url").strip ();
+            set_proxy_url_error (manual && !Utils.Web.is_valid_proxy_url (configured)
+                ? _("Enter and apply a valid proxy URL to use the manual proxy.") : null);
+        }
+
+        void apply_proxy_url () {
+            if (proxy_url_row == null || !proxy_url_row.sensitive)
+                return;
+            var url = proxy_url_row.text.strip ();
+            if (!Utils.Web.is_valid_proxy_url (url)) {
+                set_proxy_url_error (_("Enter an HTTP, HTTPS, or SOCKS proxy URL with a host and optional port."));
+                return;
+            }
+            if (!Globals.SETTINGS.set_string ("proxy-url", url)) {
+                set_proxy_url_error (_("Couldn’t save the proxy URL."));
+                return;
+            }
+            proxy_url_row.text = url;
+            set_proxy_url_error (null);
+        }
+
+        void clear_proxy_url_error () {
+            set_proxy_url_error (null);
+        }
+
+        void set_proxy_url_error (string? message) {
+            if (proxy_url_row == null || proxy_url_error == null)
+                return;
+            proxy_url_error.title = message ?? "";
+            proxy_url_error.visible = message != null;
+            if (message == null)
+                proxy_url_row.remove_css_class ("error");
+            else
+                proxy_url_row.add_css_class ("error");
         }
 
         void update_download_speed_limit_row () {
@@ -554,6 +633,10 @@ namespace ProtonPlus.Widgets.Preferences {
                 Globals.SETTINGS.disconnect (proxy_mode_changed_handler);
                 proxy_mode_changed_handler = 0;
             }
+            if (proxy_url_writable_handler != 0 && Globals.SETTINGS != null) {
+                Globals.SETTINGS.disconnect (proxy_url_writable_handler);
+                proxy_url_writable_handler = 0;
+            }
 
             if (download_speed_limit_changed_handler != 0 && Globals.SETTINGS != null) {
                 Globals.SETTINGS.disconnect (download_speed_limit_changed_handler);
@@ -561,6 +644,7 @@ namespace ProtonPlus.Widgets.Preferences {
             }
 
             proxy_url_row = null;
+            proxy_url_error = null;
             download_speed_limit_row = null;
             base.dispose ();
         }

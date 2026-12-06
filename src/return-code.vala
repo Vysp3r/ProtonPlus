@@ -30,11 +30,17 @@ namespace ProtonPlus {
         SYMLINKED_TOOL_DIRECTORY,
         UPDATE_AVAILABLE,
         LUTRIS_RUNNER_REQUIRED,
-        LIBRARY_INSPECTION_FAILED
+        LIBRARY_INSPECTION_FAILED,
+        RELEASE_LOOKUP_CANCELLED,
+        RELEASE_LOOKUP_TIMED_OUT
     }
 
     public string get_return_code_message (ReturnCode code) {
         switch (code) {
+        case ReturnCode.RELEASE_LOOKUP_CANCELLED:
+            return _("The release lookup was canceled.");
+        case ReturnCode.RELEASE_LOOKUP_TIMED_OUT:
+            return _("The release lookup timed out.");
         case ReturnCode.REQUEST_FAILED:
             return _ ("The request could not be completed.");
         case ReturnCode.INVALID_DATA:

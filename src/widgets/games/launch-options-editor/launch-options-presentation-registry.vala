@@ -6,14 +6,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
     public class LaunchOptionPresentation : Object {
         public LaunchOptionMetadata metadata { get; construct; }
         public ILaunchOption? option { get; set; }
-        public bool movable { get; construct; }
-        public bool currently_visible { get; set; default = false; }
-        public LaunchOptionEligibility? eligibility { get; set; }
         public Gee.ArrayList<Gtk.Widget> widgets { get; private set; }
         public Gee.ArrayList<ILaunchCommandSelectionSource> selection_sources { get; private set; }
 
-        public LaunchOptionPresentation (LaunchOptionMetadata metadata, ILaunchOption? option, bool movable) {
-            Object (metadata: metadata, option: option, movable: movable);
+        public LaunchOptionPresentation (LaunchOptionMetadata metadata, ILaunchOption? option) {
+            Object (metadata: metadata, option: option);
             widgets = new Gee.ArrayList<Gtk.Widget> ();
             selection_sources = new Gee.ArrayList<ILaunchCommandSelectionSource> ();
         }
@@ -87,8 +84,8 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             return string.joinv (" ", details.to_array ());
         }
 
-        public void register (string id, Gtk.Widget? widget, ILaunchOption? option, bool movable = true) {
-            var presentation = ensure_presentation (id, option, movable);
+        public void register (string id, Gtk.Widget? widget, ILaunchOption? option) {
+            var presentation = ensure_presentation (id, option);
             if (widget != null)
                 presentation.add_widget (widget);
             var source = LaunchCommandSelectionAdapterFactory.create (id, widget, option);
@@ -98,18 +95,18 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
 
         /* Some rows are alternate views of an existing option. Register their
          * visibility/active state without creating a second state adapter. */
-        public void register_display_only (string id, Gtk.Widget? widget, ILaunchOption? option, bool movable = true) {
-            var presentation = ensure_presentation (id, option, movable);
+        public void register_display_only (string id, Gtk.Widget? widget, ILaunchOption? option) {
+            var presentation = ensure_presentation (id, option);
             if (widget != null)
                 presentation.add_widget (widget);
         }
 
-        LaunchOptionPresentation ensure_presentation (string id, ILaunchOption? option, bool movable) {
+        LaunchOptionPresentation ensure_presentation (string id, ILaunchOption? option) {
             var presentation = by_id.get (id);
             if (presentation == null) {
                 var metadata = catalog.lookup (id);
                 assert (metadata != null);
-                presentation = new LaunchOptionPresentation (metadata, option, movable);
+                presentation = new LaunchOptionPresentation (metadata, option);
                 by_id.set (id, presentation);
             } else if (option != null) {
                 presentation.option = option;
@@ -167,75 +164,5 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             }
             return presentations;
         }
-
-        public bool has_visible_in_category (LaunchOptionCategory category) {
-            foreach (var presentation in by_id.values) {
-                if (presentation.metadata.category == category && presentation.currently_visible)
-                    return true;
-            }
-            return false;
-        }
-
-        public bool has_registered_in_category (LaunchOptionCategory category) {
-            foreach (var presentation in by_id.values) {
-                if (presentation.metadata.category == category)
-                    return true;
-            }
-            return false;
-        }
-
-        public bool has_presentable_in_category (LaunchOptionCategory category) {
-            foreach (var presentation in by_id.values) {
-                if (presentation.metadata.category != category)
-                    continue;
-                var eligibility = presentation.eligibility;
-                if (eligibility == null || eligibility.show_when_inactive
-                    || (presentation.is_active () && eligibility.keep_visible_when_active))
-                    return true;
-            }
-            return false;
-        }
-
-        public bool has_visible_in_subsection (LaunchOptionCategory category, string subsection) {
-            foreach (var presentation in by_id.values) {
-                if (presentation.metadata.category == category
-                    && presentation.metadata.subsection == subsection
-                    && presentation.currently_visible)
-                    return true;
-            }
-            return false;
-        }
-
-        public void apply_filter (LaunchOptionView view, string query,
-                                  LaunchOptionCapabilityResolver? resolver = null,
-                                  LaunchCommandCapabilityContext? context = null,
-                                  Gee.Map<string, string>? diagnostics = null) {
-            var searching = query.strip () != "";
-            foreach (var presentation in get_ordered ()) {
-                var active = presentation.is_active ();
-                var visible = catalog.should_display (presentation.metadata, view, query, active);
-                if (resolver != null) {
-                    var eligibility = resolver.evaluate (presentation.metadata, context, active);
-                    presentation.eligibility = eligibility;
-                    var eligible_for_view = active ? eligibility.keep_visible_when_active
-                        : eligibility.show_when_inactive;
-                    visible = eligible_for_view && visible;
-                } else {
-                    presentation.eligibility = null;
-                }
-                presentation.currently_visible = visible;
-
-                foreach (var widget in presentation.widgets)
-                    widget.visible = visible;
-                foreach (var widget in presentation.widgets)
-                    widget.sensitive = presentation.eligibility == null
-                        || presentation.eligibility.may_modify
-                        || (active && presentation.eligibility.keep_visible_when_active);
-                var diagnostic = diagnostics != null ? diagnostics.get (presentation.metadata.id) : null;
-                presentation.apply_metadata (diagnostic ?? describe (presentation.metadata,
-                    presentation.eligibility, "", searching));
-            }
-        }
-
     }
 }

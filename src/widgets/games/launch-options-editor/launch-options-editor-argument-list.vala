@@ -230,13 +230,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 changed ();
         }
 
-        public void append_command_segments (Gee.LinkedList<string> segments) {
-            foreach (var row in rows) {
-                if (row.text != "")
-                    segments.add (row.text);
-            }
-        }
-
         public bool is_active () {
             return rows.any_match ((row) => row.text != "");
         }

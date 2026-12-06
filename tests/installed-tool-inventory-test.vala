@@ -5,9 +5,17 @@ namespace AppTests.InstalledToolInventoryTest {
 
     private class InventoryLauncher : Launcher {
         public string used_identifier { get; set; default = ""; }
+        public string[] extra_roots = {};
 
         public InventoryLauncher (string root) {
             base ("Fixture launcher", InstallationTypes.SYSTEM, "", { root }, "fixture");
+        }
+
+        public override List<string> get_managed_tool_directories (Group group) {
+            var roots = base.get_managed_tool_directories (group);
+            foreach (var root in extra_roots)
+                roots.append (root);
+            return roots;
         }
 
         public override int get_compatibility_tool_usage_count (string identifier) {
@@ -25,6 +33,7 @@ namespace AppTests.InstalledToolInventoryTest {
     }
 
     public void register_tests () {
+        Test.add_func ("/installed-tool-inventory/async-generation-coalescing-and-aliases", test_async_refresh);
         Test.add_func ("/installed-tool-inventory/stable-identity-wins-and-constrains-launcher", test_stable_identity);
         Test.add_func ("/installed-tool-inventory/unambiguous-legacy-endpoint-migrates", test_legacy_endpoint_migration);
         Test.add_func ("/installed-tool-inventory/legacy-endpoint-alias-migrates", test_legacy_endpoint_alias_migration);
@@ -740,11 +749,88 @@ namespace AppTests.InstalledToolInventoryTest {
         assert (delete_directory (path));
         value.invalidate_installed_state ();
         assert (value.installed_tool_inventory.is_stale);
-        assert (value.get_installed_tool_snapshot ().size == 0);
-        assert (!tool.is_installed ());
+        assert (value.get_installed_tool_snapshot ().size > 0);
+        assert (tool.is_installed ());
         value.refresh_installed_state ();
         assert (!tool.is_installed ());
 
+        assert (delete_directory (root));
+    }
+
+    private int64 thread_time_usec () {
+        Posix.timespec time;
+        assert (Posix.clock_gettime (Posix.CLOCK_THREAD_CPUTIME_ID, out time) == 0);
+        return (int64) time.tv_sec * 1000000 + time.tv_nsec / 1000;
+    }
+
+    private void test_async_refresh () {
+        var root = temporary_directory ();
+        var collection = Path.build_filename (root, "tools");
+        var alias = Path.build_filename (root, "alias");
+        assert (ProtonPlus.Utils.Filesystem.create_directory (collection));
+        assert (Posix.symlink (collection, alias) == 0);
+        var launcher = new InventoryLauncher (collection);
+        launcher.extra_roots = { alias };
+        var value = group (launcher);
+        var tool = add_tool (value, definition ("async", "Async Tool"));
+        var legacy = Path.build_filename (collection, "Async Tool Latest");
+        assert (ProtonPlus.Utils.Filesystem.create_directory (legacy));
+        var metadata = new ProtonPlus.Utils.Metadata ();
+        metadata.runner_endpoint = tool.definition.endpoint;
+        metadata.runner_title = tool.title;
+        assert (metadata.save (legacy));
+        for (var index = 0; index < 350; index++) {
+            var path = Path.build_filename (collection, "Runner-%03d".printf (index));
+            assert (ProtonPlus.Utils.Filesystem.create_directory (path));
+            assert (metadata.save (path));
+            ProtonPlus.Utils.Filesystem.create_file (Path.build_filename (path, "compatibilitytool.vdf"),
+                "\"compat_tools\" { \"runner\" { \"display_name\" \"Fixture Runner\" } }");
+        }
+
+        var before = thread_time_usec ();
+        value.refresh_installed_state (false);
+        var sync_time = thread_time_usec () - before;
+        assert (value.get_installed_tool_snapshot ().size == 352);
+        assert (tool.is_installed ());
+        var inventory = value.installed_tool_inventory;
+        var generation = inventory.refresh_generation;
+        var started = inventory.scans_started;
+        var main_thread = Thread.self<void*> ();
+        var published = 0;
+        var handler = value.installed_state_refreshed.connect (() => {
+            assert (Thread.self<void*> () == main_thread);
+            published++;
+        });
+        var loop = new MainLoop ();
+        var completed = 0;
+        before = thread_time_usec ();
+        for (var request = 0; request < 4; request++) {
+            value.refresh_installed_state_async.begin ((obj, result) => {
+                value.refresh_installed_state_async.end (result);
+                if (++completed == 4)
+                    loop.quit ();
+            });
+        }
+        assert (inventory.scans_started == started + 1);
+        var newcomer = Path.build_filename (collection, "Just Installed");
+        assert (ProtonPlus.Utils.Filesystem.create_directory (newcomer));
+        value.invalidate_installed_state ();
+        assert (inventory.is_stale);
+        assert (value.get_installed_tool_snapshot ().size == 352);
+        loop.run ();
+        var async_time = thread_time_usec () - before;
+        assert (completed == 4 && published == 1);
+        assert (inventory.scans_started == started + 2);
+        assert (inventory.refresh_generation == generation + 1);
+        assert (!inventory.is_stale);
+        assert (value.get_installed_tool_snapshot ().size == 353);
+        assert (inventory.get_installation_for_path (newcomer) != null);
+        assert (ProtonPlus.Utils.Metadata.load (legacy).provider_id == "");
+        value.disconnect (handler);
+        value.refresh_installed_state ();
+        assert (ProtonPlus.Utils.Metadata.load (legacy).provider_id == tool.provider_id);
+        Test.message ("351 tools, 4 overlapping requests and one invalidation: %lld us synchronous main-thread CPU; %lld us asynchronous main-thread CPU; 2 scans, 1 publication",
+            sync_time, async_time);
         assert (delete_directory (root));
     }
 

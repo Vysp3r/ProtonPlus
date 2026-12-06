@@ -6,7 +6,7 @@ namespace ProtonPlus.Providers.Sources {
         public abstract async Models.Tools.ReleasePageResult fetch_page (
             Models.Providers.ProviderDefinition definition,
             int requested_page,
-            int limit
+            int limit, Cancellable? cancellable = null
         );
     }
 }

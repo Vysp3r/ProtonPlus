@@ -52,22 +52,33 @@ namespace ProtonPlus.Models.Launchers {
             var result = new List<string> ();
             var seen = new Gee.HashSet<string> ();
             var primary = get_primary_managed_tool_directory (group);
-            foreach (var root in new string[] { primary, directory + group.directory,
-                configuration.previous_data + group.directory }) {
-                if (seen.add (Posix.realpath (root) ?? Filename.canonicalize (root)))
+            var roots = legacy_tool_storage_roots (group);
+            result.append (primary);
+            seen.add (Filename.canonicalize (primary));
+            foreach (var root in roots) {
+                if (seen.add (Filename.canonicalize (root)))
                     result.append (root);
             }
             return result;
         }
 
+        internal string[] legacy_tool_storage_roots (Group group) {
+            return { directory + group.directory, configuration.previous_data + group.directory };
+        }
+
         internal bool owns_tool_storage_entry (Group group, string root, string owner) {
-            if (owner != "")
-                return owner == tool_target_id;
-            // A redirected root shared with another launcher can contain
-            // unmanaged builds. Only infer legacy ownership in old Lutris roots.
-            return !shared_tool_roots.contains (root) ||
-                root == physical_tool_path (directory + group.directory) ||
-                root == physical_tool_path (configuration.previous_data + group.directory);
+            var shared = shared_tool_roots.contains (root);
+            var legacy = false;
+            if (owner == "" && shared) {
+                foreach (var path in legacy_tool_storage_roots (group))
+                    legacy |= root == physical_tool_path (path);
+            }
+            return matches_tool_storage_entry (tool_target_id, owner, shared, legacy);
+        }
+
+        internal static bool matches_tool_storage_entry (string target, string owner, bool shared, bool legacy) {
+            // Only infer legacy ownership in old Lutris roots when a collection is shared.
+            return owner != "" ? owner == target : !shared || legacy;
         }
 
         internal async string? validate_tool_destination (Group group) {

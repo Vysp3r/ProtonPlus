@@ -28,11 +28,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
             return group;
         }
 
-        public void selection_change () {
-            foreach (var child in this._children)
-                child.clear ();
-        }
-
         public override void clear () {
             foreach (var child in this._children) {
                 child.clear ();
@@ -42,13 +37,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
         public override void parse_tokens (string[] tokens, bool[] consumed) {
             foreach (var child in this._children)
                 child.parse_tokens (tokens, consumed);
-        }
-
-        public override void append_command_segments (Gee.LinkedList<string> segments) {
-            foreach (var child in this._children) {
-                if (child.is_active ())
-                    child.append_command_segments (segments);
-            }
         }
     }
 }

@@ -308,6 +308,31 @@ fi
         require (commands[2].has_suffix (" com.vysp3r.ProtonPlus-update-po"), commands[2]);
     }
 
+    void setup_appimage_helpers (Fixture fixture, string helper) throws Error {
+        fixture.copy ("packaging/appimage/build-inputs.sh");
+        var inputs = fixture.path ("packaging/appimage/build-inputs.sh");
+        var pattern = new Regex ("(?m)^APPIMAGE_DEBLOATED_SHA256=[a-f0-9]{64}$");
+        var contents = pattern.replace_literal (read_text (inputs), -1, 0,
+            "APPIMAGE_DEBLOATED_SHA256=" + Checksum.compute_for_string (ChecksumType.SHA256, helper));
+        write_text (inputs, contents);
+        var payload = fixture.path ("optional-helper");
+        write_text (payload, helper);
+        fixture.launcher.setenv ("PROTONPLUS_TEST_HELPER", payload, true);
+        fixture.executable (Path.build_filename (fixture.bin, "curl"), """#!/bin/sh
+set -eu
+while [ "$1" != --output ]; do shift; done
+case "$3" in
+    https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/????????????????????????????????????????/useful-tools/get-debloated-pkgs.sh) ;;
+    *) exit 1 ;;
+esac
+if [ "${SCENARIO:-}" = checksum-failure ]; then
+    printf '#!/bin/sh\nprintf "unchecked helper ran" > unchecked\n' > "$2"
+else
+    cp "$PROTONPLUS_TEST_HELPER" "$2"
+fi
+""");
+    }
+
     void appimage_dependencies (Fixture fixture) throws Error {
         fixture.copy ("packaging/appimage/get-dependencies.sh");
         fixture.executable (Path.build_filename (fixture.bin, "pacman"), """#!/bin/sh
@@ -317,29 +342,40 @@ case "$1" in
     *) exit 1 ;;
 esac
 """);
-        fixture.launcher.setenv ("PATH", fixture.bin, true);
-        fixture.launcher.unsetenv ("PROTONPLUS_APPIMAGE_HELPER_URL");
-        var script = fixture.path ("packaging/appimage/get-dependencies.sh");
-        var packages = Path.build_filename (fixture.root, "packages");
-
-        fixture.run ({ "/bin/sh", script, "--try-debloated" }).expect_status (0);
-        expect_text (read_text (packages), "stock\n");
-
-        fixture.executable (Path.build_filename (fixture.bin, "get-debloated-pkgs"), """#!/bin/sh
+        setup_appimage_helpers (fixture, """#!/bin/sh
 test "$*" = "--add-common --prefer-nano" || exit 1
 printf 'debloated\n' > packages
 """);
+        fixture.launcher.setenv ("PATH", fixture.bin + ":/usr/bin:/bin", true);
+        fixture.launcher.setenv ("SCENARIO", "", true);
+        var script = fixture.path ("packaging/appimage/get-dependencies.sh");
+        var packages = Path.build_filename (fixture.root, "packages");
+
         fixture.run ({ "/bin/sh", script, "--stock-only" }).expect_status (0);
         expect_text (read_text (packages), "stock\n");
         fixture.run ({ "/bin/sh", script }).expect_status (0);
         expect_text (read_text (packages), "stock\n");
         fixture.run ({ "/bin/sh", script, "--try-debloated" }).expect_status (0);
         expect_text (read_text (packages), "debloated\n");
+        fixture.launcher.setenv ("SCENARIO", "checksum-failure", true);
+        var result = fixture.run ({ "/bin/sh", script, "--try-debloated" });
+        result.expect_status (75);
+        require (result.errors.contains ("Checksum verification failed"), result.errors);
+        expect_text (read_text (packages), "stock\n");
+        require (!FileUtils.test (Path.build_filename (fixture.root, "unchecked"), FileTest.EXISTS),
+            "The optional helper executed after a checksum mismatch");
     }
 
     void appimage_fallback (Fixture fixture) throws Error {
         fixture.copy ("packaging/appimage/get-dependencies.sh");
         fixture.copy ("packaging/appimage/build-container.sh");
+        setup_appimage_helpers (fixture, """#!/bin/sh
+case "$SCENARIO" in
+    before-changes) exit 1 ;;
+    after-changes) printf 'damaged\n' > packages; exit 1 ;;
+    *) printf 'debloated\n' > packages ;;
+esac
+""");
         fixture.executable (Path.build_filename (fixture.bin, "pacman"), """#!/bin/sh
 case "$1" in
     -Syu) test "$SCENARIO" != install-failure || exit 75
@@ -348,24 +384,28 @@ case "$1" in
     *) exit 1 ;;
 esac
 """);
-        fixture.executable (Path.build_filename (fixture.bin, "get-debloated-pkgs"), """#!/bin/sh
-case "$SCENARIO" in
-    before-changes) exit 1 ;;
-    after-changes) printf 'damaged\n' > packages; exit 1 ;;
-    *) printf 'debloated\n' > packages ;;
-esac
-""");
         fixture.executable (Path.build_filename (fixture.bin, "docker"), """#!/bin/sh
 set -eu
 case "$1" in
-    pull) exit 0 ;;
-    image) printf 'fixture-image\n'; exit 0 ;;
+    pull)
+        test "$2" = --platform
+        case "$ARCH:$3" in x86_64:linux/amd64|aarch64:linux/arm64) ;; *) exit 1 ;; esac
+        case "$4" in ghcr.io/pkgforge-dev/archlinux@sha256:*) ;; *) exit 1 ;; esac
+        printf '%s\n' "$4" > pinned-builder
+        exit 0 ;;
+    image)
+        test "$5" = "$(cat pinned-builder)"
+        printf 'fixture-image\n'
+        exit 0 ;;
     run) ;;
     *) exit 1 ;;
 esac
 test "$2" = --rm
 while [ "$1" != fixture-image ]; do shift; done
 mode=$5
+test "$6" = "$(cat pinned-builder)"
+case "$7" in sha256:*) ;; *) exit 1 ;; esac
+test "$8" = fixture-image
 printf '%s\n' "$mode" >> attempts
 mkdir "container-${mode#--}"
 cd "container-${mode#--}"
@@ -373,21 +413,25 @@ sh ../get-dependencies.sh "$mode"
 test "$SCENARIO" != build-failure || exit 1
 cat packages >> ../bundled
 """);
-        fixture.executable (Path.build_filename (fixture.bin, "uname"), "#!/bin/sh\nprintf 'x86_64\\n'\n");
+        fixture.executable (Path.build_filename (fixture.bin, "uname"), """#!/bin/sh
+printf '%s\n' "$ARCH"
+""");
         fixture.launcher.setenv ("VERSION", "1.2.3", true);
-        fixture.launcher.setenv ("ARCH", "x86_64", true);
-        fixture.launcher.unsetenv ("PROTONPLUS_APPIMAGE_HELPER_URL");
+        fixture.launcher.setenv ("PATH", fixture.bin + ":/usr/bin:/bin", true);
         var script = fixture.path ("packaging/appimage/build-container.sh");
         foreach (var scenario in new string[] {
-            "before-changes", "after-changes", "success", "install-failure", "inventory-failure", "build-failure"
+            "before-changes", "after-changes", "checksum-failure", "success", "install-failure", "inventory-failure", "build-failure"
         }) {
             var workdir = fixture.path (scenario);
             write_text (Path.build_filename (workdir, "ProtonPlus-1.2.3-source.tar.gz"), "source");
-            File.new_for_path (fixture.path ("packaging/appimage/get-dependencies.sh")).copy (
-                File.new_for_path (Path.build_filename (workdir, "get-dependencies.sh")), FileCopyFlags.NONE);
+            foreach (var name in new string[] { "get-dependencies.sh", "build-inputs.sh" }) {
+                File.new_for_path (fixture.path (Path.build_filename ("packaging/appimage", name))).copy (
+                    File.new_for_path (Path.build_filename (workdir, name)), FileCopyFlags.NONE);
+            }
             fixture.launcher.setenv ("SCENARIO", scenario, true);
+            fixture.launcher.setenv ("ARCH", scenario == "success" ? "aarch64" : "x86_64", true);
             var result = fixture.run ({ "sh", script, "--try-debloated" }, workdir);
-            var fallback = scenario == "before-changes" || scenario == "after-changes";
+            var fallback = scenario == "before-changes" || scenario == "after-changes" || scenario == "checksum-failure";
             var success = fallback || scenario == "success";
             result.expect_status (success ? 0 : 1);
             expect_text (read_text (Path.build_filename (workdir, "attempts")),
@@ -400,6 +444,8 @@ cat packages >> ../bundled
             if (scenario == "after-changes")
                 expect_text (read_text (Path.build_filename (workdir, "container-try-debloated", "packages")),
                     "damaged\n");
+            require (!FileUtils.test (Path.build_filename (workdir, "container-try-debloated", "unchecked"), FileTest.EXISTS),
+                "The optional helper executed after a checksum mismatch");
         }
     }
 

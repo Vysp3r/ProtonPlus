@@ -66,19 +66,5 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
         }
 
         public override void parse_tokens (string[] tokens, bool[] consumed) {}
-
-        public override void append_command_segments (Gee.LinkedList<string> segments) {
-            if (!this.is_active ())
-                return;
-
-            segments.add ("scopebuddy");
-
-            foreach (var child in this._children) {
-                if (child.is_active ()) {
-                    child.append_command_segments (segments);
-                }
-            }
-            segments.add ("--");
-        }
     }
 }

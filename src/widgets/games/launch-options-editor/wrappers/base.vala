@@ -42,7 +42,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
             this.add_child (tile);
             parsed_controls.set (id, tile);
             if (presentation_registry != null)
-                presentation_registry.register (id, tile, tile, false);
+                presentation_registry.register (id, tile, tile);
 
             return tile;
         }
@@ -126,7 +126,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
 
         protected void register_option (string id, Gtk.Widget widget, ILaunchOption? option = null) {
             if (presentation_registry != null)
-                presentation_registry.register (id, widget, option, false);
+                presentation_registry.register (id, widget, option);
         }
 
         internal void load_from_parse_result (LaunchCommandParseResult parsed, string[] tokens, bool[] consumed) {
@@ -168,7 +168,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Wrappers {
 
         public abstract void parse_tokens (string[] tokens, bool[] consumed);
         public abstract void clear ();
-        public abstract void append_command_segments (Gee.LinkedList<string> segments);
 
         public bool is_active () {
             return this.active;

@@ -85,22 +85,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             }
         }
 
-        public void append_command_segments (Gee.LinkedList<string> segments) {
-            if (!this.toggle.get_active ()) {
-                return;
-            }
-
-            foreach (var token in this.tokens) {
-                segments.add (token);
-            }
-
-            foreach (var child in this._children) {
-                if (child.is_active ()) {
-                    child.append_command_segments (segments);
-                }
-            }
-        }
-
         public void clear () {
             this.toggle.set_active (false);
             foreach (var child in this._children) {

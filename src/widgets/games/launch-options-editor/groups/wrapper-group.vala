@@ -13,21 +13,17 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
         bool refreshing_controls;
         bool gamescope_available;
         bool scopebuddy_available;
-        string backend_title;
-        string backend_description;
 
         public WrapperGroup (LaunchOptionsList launch_option_handlers, LaunchOptionPresentationRegistry? presentation_registry = null) {
-            base (launch_option_handlers, false, presentation_registry, false);
+            base (launch_option_handlers, false, presentation_registry);
             refreshing_controls = true;
             gamescope_available = Globals.DEV_MODE || Globals.GAMESCOPE_INSTALLED;
             scopebuddy_available = Globals.DEV_MODE || Globals.SCOPEBUDDY_INSTALLED;
 
-            backend_title = _("Launch backend");
-            backend_description = _("Choose System default, Gamescope, or ScopeBuddy for display and launch options.");
-            this.title = backend_title;
-            this.description = backend_description;
+            this.title = _("Launch backend");
+            this.description = _("Choose System default, Gamescope, or ScopeBuddy for display and launch options.");
             if (presentation_registry != null)
-                presentation_registry.register ("launch-backend", this, null, false);
+                presentation_registry.register ("launch-backend", this, null);
 
             none = new Wrappers.None (launch_option_handlers, presentation_registry);
             gamescope = new Wrappers.Gamescope (launch_option_handlers, presentation_registry);
@@ -146,24 +142,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
             this.changed ();
         }
 
-        public void insert_before_backend_options (Gtk.Widget widget) {
-            this.remove (stack);
-            this.add (widget);
-            this.add (stack);
-        }
-
-        public static bool should_show_backend_chrome (
-            bool gamescope_available,
-            bool scopebuddy_available,
-            bool active_non_default_backend
-        ) {
-            return gamescope_available || scopebuddy_available || active_non_default_backend;
-        }
-
-        public static bool should_show_backend_group (bool display_visible, bool show_chrome) {
-            return display_visible && show_chrome;
-        }
-
         public bool has_active_non_default_backend () {
             return gamescope.active || scopebuddy.active;
         }
@@ -192,17 +170,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
             none.active = selected == "none";
             stack.set_visible_child_name (selected);
             refreshing_controls = false;
-        }
-
-        public void set_presentation_visible (bool visible) {
-            var show_chrome = should_show_backend_chrome (
-                gamescope_available,
-                scopebuddy_available,
-                has_active_non_default_backend ()
-            );
-            this.title = show_chrome ? backend_title : "";
-            this.description = show_chrome ? backend_description : "";
-            this.visible = should_show_backend_group (visible, show_chrome);
         }
     }
 }

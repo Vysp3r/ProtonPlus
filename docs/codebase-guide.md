@@ -20,9 +20,10 @@ for shared Steam service construction, observation, and shutdown:
 - With no command argument or with `--dev`, `Widgets.Application` creates the
   GUI process, initializes global settings and host capabilities, composes the
   Steam session/configuration/restart services, and creates the main window.
-- With a command argument, `CLI.Handler` runs under a `GLib.MainLoop`. Commands
-  that can mutate tools also compose the Steam lifecycle services so CLI and
-  GUI operations produce the same restart receipts.
+- With a command argument, `CLI.Handler` handles help, version, and usage errors
+  before probing the host. Other CLI commands run under a `GLib.MainLoop`.
+  Commands that can mutate tools also compose the Steam lifecycle services so
+  CLI and GUI operations produce the same restart receipts.
 
 The broad dependency direction is:
 
@@ -289,9 +290,11 @@ archive with an atomic operation that preserves any existing entry. If
 extraction of a cached copy fails, eviction checks that the cache still holds
 the inode that supplied the copy.
 
-Cleanup takes an exclusive cache lock off the GTK thread after installs and
-around standalone downloads. It preserves active transfers, expires partials
-after **7 days**, and keeps at most **32 entries and 2 GiB** of recent partials.
+Cleanup runs off the GTK thread and takes an exclusive cache lock when no
+cache operations are active. After installs and around standalone downloads,
+it expires partials after **7 days** and keeps up to **32 entries and 2 GiB**
+of recent partials. Install cleanup also keeps up to **32 completed archives
+and 8 GiB**, favoring recently used archives.
 
 Clear Cache waits for active operations and removes partials and completed
 archives. Steam restart state lives outside the cache.
@@ -344,7 +347,7 @@ The Steam launch-options editor delegates command processing to
 `src/widgets/games/launch-options-editor/`.
 
 ```text
-raw source -> shell tokenizer -> LaunchCommandParser -> editor projection
+raw source -> shell tokenizer -> LaunchCommandParser -> editor controls
      + current selection sources + edit state
                  -> LaunchCommandWriter
                  -> exact preview and Apply command
@@ -458,7 +461,7 @@ old data.
 | Change launcher detection/layout | `src/models/launchers/` | Launcher initialization, target identity, CLI IDs, install layouts, Flatpak manifest. |
 | Change archive installation | `src/services/installation/standard-archive-workflow.vala` | `InstallationService`, process guard, metadata, inventory, installer/update transaction tests. |
 | Change Steam configuration | `src/services/steam/steam-configuration-service.vala` | VDF helpers, manager/store, session evidence, orchestrator, effective-state overlays. |
-| Change launch options | `src/launch-options/` for command behavior, `src/widgets/games/launch-options-editor/` for GTK controls | Read [`launch-options.md`](launch-options.md), then check parser/composer/writer/projection tests and both single-game and mass-edit Apply paths. |
+| Change launch options | `src/launch-options/` for command behavior, `src/widgets/games/launch-options-editor/` for GTK controls | Read [`launch-options.md`](launch-options.md), then check parser/composer/writer tests and both single-game and mass-edit Apply paths. |
 | Change tool variants | Variant models and provider definitions | Catalog asset selection, saved selection, Tools UI projection, install/update guard. |
 | Change GTK behavior | Relevant `src/widgets/` subtree | Model/service boundary, async lifetime, controller access, translations, manual checks. |
 | Add a setting | GSettings schema and preferences widgets | Defaults, bindings, migrations when semantics change, schema validation. |

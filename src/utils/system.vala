@@ -24,6 +24,12 @@ namespace ProtonPlus.Utils {
         public abstract async CommandResult run (string arguments);
     }
 
+    public enum UpdateScheduleState { DISABLED, APPLYING, ACTIVE, FAILED }
+
+    public class UpdateScheduleStatus : Object {
+        public UpdateScheduleState state { get; internal set; }
+    }
+
     private class HostSystemctlBackend : Object, SystemctlBackend {
         public async CommandResult run (string arguments) {
             return yield System.run_command ("systemctl --user " + arguments);
@@ -37,6 +43,7 @@ namespace ProtonPlus.Utils {
         private string service_template;
         private string timer_template;
         private string exec_start;
+        private bool retrying;
 
         public SystemdTimerManager (
             SystemctlBackend backend,
@@ -53,6 +60,12 @@ namespace ProtonPlus.Utils {
         }
 
         public async bool reconcile (bool check_on_boot, bool background_updates, int frequency) {
+            var success = yield apply_schedule (check_on_boot, background_updates, frequency);
+            retrying = !success;
+            return success;
+        }
+
+        private async bool apply_schedule (bool check_on_boot, bool background_updates, int frequency) {
             if (!check_on_boot && !background_updates)
                 return yield reconcile_disabled ();
 
@@ -60,7 +73,8 @@ namespace ProtonPlus.Utils {
             if (!write_unit_files (check_on_boot, background_updates, frequency, out files_changed))
                 return false;
 
-            if (files_changed && !(yield run_action ("daemon-reload")))
+            var reload = files_changed || retrying;
+            if (reload && !(yield run_action ("daemon-reload")))
                 return false;
 
             var enabled = (yield backend.run ("is-enabled --quiet " + TIMER_UNIT)).exit_status == 0;
@@ -77,7 +91,7 @@ namespace ProtonPlus.Utils {
                     return true;
             }
 
-            if (files_changed)
+            if (reload)
                 return yield run_action ("restart " + TIMER_UNIT);
 
             return true;
@@ -95,7 +109,7 @@ namespace ProtonPlus.Utils {
             if (!remove_unit_files (out files_removed))
                 return false;
 
-            if (files_removed || enabled || active)
+            if (files_removed || enabled || active || retrying)
                 return yield run_action ("daemon-reload");
 
             return true;
@@ -132,7 +146,9 @@ namespace ProtonPlus.Utils {
             var service_content = service_template.replace ("{ExecStart}", exec_start);
             var timer_content = timer_template;
             if (!check_on_boot)
-                timer_content = timer_content.replace ("OnBootSec=1min", "");
+                timer_content = timer_content.replace ("OnBootSec=1min\n", "");
+            if (check_on_boot || !background_updates)
+                timer_content = timer_content.replace ("OnActiveSec={OnUnitActiveSec}\n", "");
             if (background_updates)
                 timer_content = timer_content.replace ("{OnUnitActiveSec}", on_unit_active_sec);
             else
@@ -207,6 +223,13 @@ namespace ProtonPlus.Utils {
         static bool systemd_update_running = false;
         static bool systemd_update_pending = false;
         static SystemdTimerManager? systemd_timer_manager = null;
+        private static UpdateScheduleStatus? schedule_status;
+
+        public static UpdateScheduleStatus get_update_schedule_status () {
+            if (schedule_status == null)
+                schedule_status = new UpdateScheduleStatus ();
+            return (!) schedule_status;
+        }
 
         [CCode (cname = "ProtonPlusCpuFeatureProbe", cheader_filename = "utils/cpu-probe.h", has_type_id = false)]
         private struct CpuFeatureProbe {
@@ -280,8 +303,13 @@ printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
 """;
 
         public static CommandResult query_flatpak_application_processes () {
-            return run_command_sync_result ("sh -c " + Shell.quote (FLATPAK_LAUNCHER_PROCESS_PROBE) +
-                " launcher-process-check instance,application,pid,child-pid,runtime");
+            try {
+                var argv = get_command_argv ("sh -c " + Shell.quote (FLATPAK_LAUNCHER_PROCESS_PROBE) +
+                    " launcher-process-check instance,application,pid,child-pid,runtime");
+                return new CommandResult (query_process (argv, "Unable to inspect Flatpak processes.", 2500), "", 0);
+            } catch (Error error) {
+                return new CommandResult ("", error.message, -1);
+            }
         }
 
         internal static bool is_flatpak_launcher_closed (string app_id, string failure_message) throws Error {
@@ -295,14 +323,14 @@ printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
             return query_process (command, failure_message).strip () == "closed";
         }
 
-        internal static string query_process (string[] argv, string failure_message) throws Error {
+        internal static string query_process (string[] argv, string failure_message, uint timeout_ms = 12000) throws Error {
             var process = new Subprocess.newv (argv, SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_SILENCE);
             string? output = null;
             Error? failure = null;
             var cancellable = new Cancellable ();
             var context = new MainContext ();
             var loop = new MainLoop (context);
-            var timeout = new TimeoutSource.seconds (12);
+            var timeout = new TimeoutSource (timeout_ms);
             timeout.set_callback (() => {
                 cancellable.cancel ();
                 process.force_exit ();
@@ -684,23 +712,37 @@ printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
                 return;
 
             systemd_update_running = true;
-            update_systemd_files.begin ();
+            get_update_schedule_status ().state = UpdateScheduleState.APPLYING;
+            var application = Application.get_default ();
+            application?.hold ();
+            update_systemd_files.begin ((obj, res) => {
+                update_systemd_files.end (res);
+                application?.release ();
+            });
         }
 
         private static async void update_systemd_files () {
+            bool success = false;
+            bool enabled = false;
             do {
                 systemd_update_pending = false;
+                var on_boot = Globals.SETTINGS.get_boolean ("check-updates-on-boot");
+                var background = Globals.SETTINGS.get_boolean ("background-updates");
+                enabled = on_boot || background;
+                success = false;
                 var manager = get_systemd_timer_manager ();
                 if (manager != null) {
-                    yield ((!) manager).reconcile (
-                        Globals.SETTINGS.get_boolean ("check-updates-on-boot"),
-                        Globals.SETTINGS.get_boolean ("background-updates"),
+                    success = yield ((!) manager).reconcile (
+                        on_boot,
+                        background,
                         Globals.SETTINGS.get_enum ("background-updates-frequency")
                     );
                 }
             } while (systemd_update_pending);
 
             systemd_update_running = false;
+            get_update_schedule_status ().state = !success ? UpdateScheduleState.FAILED :
+                enabled ? UpdateScheduleState.ACTIVE : UpdateScheduleState.DISABLED;
         }
 
         private static SystemdTimerManager? get_systemd_timer_manager () {

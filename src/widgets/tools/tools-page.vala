@@ -5,7 +5,7 @@ namespace ProtonPlus.Widgets.Tools {
         USED
     }
 
-    public class Box : Gtk.Box, Utils.ControllerNavigationHost,
+    public class Box : Gtk.Box, Utils.ControllerNavigationHost, Utils.ControllerScrollHost,
         Utils.ControllerPageShortcuts, Utils.ControllerDirectionalFocus {
         Models.Launcher? current_launcher { get; set; }
         Services.InstallJob? current_job;
@@ -98,6 +98,10 @@ namespace ProtonPlus.Widgets.Tools {
                 show_games_dialog (job);
             });
             releases_box.reset_filter_requested.connect (switch_to_browse);
+            releases_box.installed_view_requested.connect (() => {
+                current_filter = Filter.INSTALLED;
+                installed_button.grab_focus ();
+            });
 
             migrate_box = new MigrateBox ();
             migrate_box.finished.connect (() => {
@@ -445,6 +449,10 @@ namespace ProtonPlus.Widgets.Tools {
             return navigation_view.get_visible_page ().get_child ();
         }
 
+        public Gtk.ScrolledWindow? get_controller_scroll_target () {
+            return navigation_view.get_visible_page () == groups_page ? scrolled : null;
+        }
+
         public Object? get_controller_initial_focus () {
             if (get_visible_page_tag () == "groups")
                 return first_section_target () ?? active_view_button ();
@@ -676,28 +684,10 @@ namespace ProtonPlus.Widgets.Tools {
             refresh_button.sensitive = false;
             toast_sent (_ ("Updating installed tools"));
 
-            var launchers = new List<Models.Launcher> ();
-            launchers.append (launcher);
-            var code = yield Services.InstallationService.instance.check_for_updates (launchers);
-
-            switch (code) {
-                case ReturnCode.RUNNERS_IN_USE:
-                    toast_sent (_ ("Can't update while a game is running"));
-                    break;
-                case ReturnCode.NOTHING_TO_UPDATE:
-                    toast_sent (_ ("Nothing to update"));
-                    break;
-                case ReturnCode.SYMLINKED_TOOL_DIRECTORY:
-                    toast_sent (get_return_code_message (code));
-                    break;
-                case ReturnCode.RUNNERS_UPDATED:
-                case ReturnCode.RUNNER_UPDATED:
-                    toast_sent (_ ("Eligible installed tools are up to date"));
-                    break;
-                default:
-                    toast_sent (_ ("Couldn't update installed tools (Reason: %s)").printf (get_return_code_message (code)));
-                    break;
-            }
+            var launchers = new Gee.ArrayList<Models.Launcher> ();
+            launchers.add (launcher);
+            var batch = yield Services.InstallationService.instance.update_batch (launchers);
+            toast_sent (Markup.escape_text (batch.summary ()));
 
             updating_tools = false;
             refresh_button.sensitive = true;

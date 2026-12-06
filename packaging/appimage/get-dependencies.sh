@@ -26,20 +26,20 @@ if [ "$mode" = --stock-only ]; then
     exit 0
 fi
 
-if [ -n "${PROTONPLUS_APPIMAGE_HELPER_URL:-}" ]; then
-    if ! curl --fail --location --retry 3 --output /usr/local/bin/get-debloated-pkgs \
-        "$PROTONPLUS_APPIMAGE_HELPER_URL" ||
-        ! chmod +x /usr/local/bin/get-debloated-pkgs; then
-        echo "Could not prepare the optional AppImage dependency helper." >&2
-        exit 75
-    fi
+script_dir=${0%/*}
+[ "$script_dir" != "$0" ] || script_dir=.
+. "$script_dir/build-inputs.sh"
+
+helper_dir=$(mktemp -d) || exit 75
+trap 'rm -rf "$helper_dir"' EXIT
+helper="$helper_dir/get-debloated-pkgs"
+if ! download_appimage_helper get-debloated-pkgs "$APPIMAGE_DEBLOATED_SHA256" "$helper"; then
+    echo "Could not prepare the optional AppImage dependency helper." >&2
+    exit 75
 fi
 
-if command -v get-debloated-pkgs >/dev/null 2>&1; then
-    echo "Installing optional debloated packages..."
-    if get-debloated-pkgs --add-common --prefer-nano; then
-        exit 0
-    fi
+echo "Installing optional debloated packages..."
+if ! "$helper" --add-common --prefer-nano; then
     echo "Optional AppImage dependencies failed. Discard this build environment." >&2
     exit 75
 fi

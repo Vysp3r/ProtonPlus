@@ -3,8 +3,9 @@ namespace ProtonPlus.Widgets {
         Gtk.Revealer revealer;
         Gtk.Box essential_box;
         Gtk.Box secondary_box;
+        Gtk.FlowBox? dialog_hints;
 
-        public ControllerHintBar () {
+        public ControllerHintBar (bool in_dialog = false) {
             Object (
                 orientation: Gtk.Orientation.VERTICAL,
                 hexpand: true,
@@ -18,6 +19,21 @@ namespace ProtonPlus.Widgets {
                 can_target = false,
                 focusable = false
             };
+            append (revealer);
+
+            if (in_dialog) {
+                dialog_hints = new Gtk.FlowBox () {
+                    column_spacing = 12,
+                    row_spacing = 6,
+                    min_children_per_line = 1,
+                    selection_mode = Gtk.SelectionMode.NONE,
+                    can_target = false,
+                    focusable = false,
+                };
+                dialog_hints.add_css_class ("controller-hint-bar");
+                revealer.set_child (dialog_hints);
+                return;
+            }
 
             essential_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
             essential_box.set_halign (Gtk.Align.CENTER);
@@ -43,13 +59,28 @@ namespace ProtonPlus.Widgets {
             narrow.unapply.connect (() => secondary_box.set_visible (true));
             responsive.add_breakpoint (narrow);
             revealer.set_child (responsive);
-            append (revealer);
         }
 
         public void update_state (Utils.ControllerPresentationState state) {
+            unowned Utils.ControllerHintKind[] hints = state.get_hints ();
+            revealer.set_reveal_child (state.controller_mode_active && hints.length > 0);
+            if (dialog_hints != null) {
+                Gtk.Widget? child;
+                while ((child = dialog_hints.get_first_child ()) != null)
+                    dialog_hints.remove (child);
+                foreach (var hint in hints) {
+                    var row = new Gtk.FlowBoxChild () {
+                        child = create_hint (hint, state),
+                        can_target = false,
+                        focusable = false,
+                    };
+                    dialog_hints.append (row);
+                }
+                return;
+            }
+
             clear_box (essential_box);
             clear_box (secondary_box);
-            unowned Utils.ControllerHintKind[] hints = state.get_hints ();
 
             int essential_count = 0;
             foreach (var hint in hints) {
@@ -69,8 +100,6 @@ namespace ProtonPlus.Widgets {
                     secondary_box.append (row);
                 }
             }
-
-            revealer.set_reveal_child (state.controller_mode_active && hints.length > 0);
         }
 
         bool is_essential (Utils.ControllerHintKind hint) {
@@ -82,6 +111,7 @@ namespace ProtonPlus.Widgets {
             case EXIT:
             case CLOSE:
             case TEXT_INPUT:
+            case STEAM_DECK_TEXT_INPUT:
                 return true;
             default:
                 return false;
@@ -133,12 +163,17 @@ namespace ProtonPlus.Widgets {
             case TEXT_INPUT:
                 capsule_text = "⌨";
                 capsule_accessible = _("Keyboard");
+                action = _("On-screen or physical keyboard");
+                return create_hint_row (capsule_text, capsule_accessible, action, true);
+            case STEAM_DECK_TEXT_INPUT:
+                capsule_text = _("Steam + X");
+                capsule_accessible = capsule_text;
                 action = _("Enter text");
                 return create_hint_row (capsule_text, capsule_accessible, action);
             case SWITCH_SECTION:
                 capsule_text = _("Shoulders");
                 capsule_accessible = _("Shoulder buttons");
-                action = _("Switch section or page");
+                action = dialog_hints != null ? _("Switch page") : _("Switch section or page");
                 return create_hint_row (capsule_text, capsule_accessible, action);
             case SEARCH:
                 physical = state.face_labels.west;
@@ -157,7 +192,7 @@ namespace ProtonPlus.Widgets {
         }
 
         Gtk.Widget create_hint_row (string capsule_text, string capsule_accessible,
-            string action) {
+            string action, bool wrap = false) {
             var capsule = new Gtk.Label (capsule_text);
             capsule.add_css_class ("controller-hint-button");
             capsule.set_tooltip_text (capsule_accessible);
@@ -165,7 +200,8 @@ namespace ProtonPlus.Widgets {
 
             var action_label = new Gtk.Label (action);
             action_label.add_css_class ("controller-hint-action");
-            action_label.set_wrap (false);
+            action_label.set_wrap_mode (Pango.WrapMode.WORD_CHAR);
+            action_label.set_wrap (dialog_hints != null || wrap);
 
             var row = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
             row.set_can_target (false);

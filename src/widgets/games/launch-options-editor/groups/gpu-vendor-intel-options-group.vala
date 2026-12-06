@@ -5,7 +5,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
         LaunchOptionTile intel_xess_upgrade_tile { get; set; }
 
         public GpuVendorIntelOptionsGroup (LaunchOptionsList launch_option_handlers, LaunchOptionPresentationRegistry? presentation_registry = null) {
-            base (launch_option_handlers, true, presentation_registry, false);
+            base (launch_option_handlers, true, presentation_registry);
 
             intel_xess_upgrade_tile = create_tile ("intel-xess");
 

@@ -135,9 +135,16 @@ namespace ProtonPlus.Models {
         }
 
         public bool remains_available (CompatibilityTool tool) {
+            return remains_available_for_app (tool, get_library_appid (tool));
+        }
+
+        internal uint get_library_appid (CompatibilityTool tool) {
+            return steam_appid_by_internal_title.get (tool.internal_title);
+        }
+
+        internal static bool remains_available_for_app (CompatibilityTool tool, uint steam_appid) {
             if (!tool.is_available || tool.inspection_path.strip () == "")
                 return false;
-            var steam_appid = steam_appid_by_internal_title.get (tool.internal_title);
             if (steam_appid != 0)
                 return steam_library_tool_is_usable (tool, steam_appid);
             var current = ProtonPlus.Utils.VDF.CompatibilityToolLoader.try_from_paths (
@@ -256,7 +263,9 @@ namespace ProtonPlus.Models {
                         continue;
                     var path = Path.build_filename (root, info.get_name ());
                     var resolved = Posix.realpath (path);
-                    if (resolved != null && is_directory_without_following (resolved))
+                    if (resolved != null && is_directory_without_following (resolved) &&
+                        !Utils.Filesystem.is_tool_transaction_artifact (path) &&
+                        !Utils.Filesystem.is_tool_transaction_artifact (resolved))
                         claims.add_all (ProtonPlus.Utils.VDF.CompatibilityToolLoader.read_claims (path, resolved, true));
                 }
             } catch (Error e) {
@@ -271,6 +280,9 @@ namespace ProtonPlus.Models {
             int precedence,
             CompatibilityToolRuntimeKind runtime_kind = CompatibilityToolRuntimeKind.UNKNOWN
         ) {
+            if (Utils.Filesystem.is_tool_transaction_artifact (path) ||
+                Utils.Filesystem.is_tool_transaction_artifact (inspection_path))
+                return;
             if (collect_claims) {
                 claims.add_all (ProtonPlus.Utils.VDF.CompatibilityToolLoader.read_claims (path, inspection_path, externally_managed));
                 return;
@@ -318,7 +330,7 @@ namespace ProtonPlus.Models {
             steam_appid_by_internal_title.unset (internal_title);
         }
 
-        private bool steam_library_tool_is_usable (CompatibilityTool tool, uint appid) {
+        private static bool steam_library_tool_is_usable (CompatibilityTool tool, uint appid) {
             string expected_internal_title;
             CompatibilityToolRuntimeKind expected_runtime_kind;
             if (!try_get_steam_library_tool_identity (

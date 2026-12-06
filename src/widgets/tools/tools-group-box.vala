@@ -24,13 +24,19 @@ namespace ProtonPlus.Widgets.Tools {
         bool changing_expansion = false;
         uint visibility_change_generation = 0;
         uint installed_update_generation = 0;
+        Cancellable? installed_update_request;
+        uint installed_lookup_inventory_generation;
+        Models.ReleaseCatalog.LatestLookupBatch? installed_lookup_batch;
+        NetworkMonitor network_monitor = NetworkMonitor.get_default ();
+        ulong network_changed_handler;
+        bool network_available;
 
         private Filter _filter = Filter.ALL;
         public Filter filter {
             get { return _filter; }
             set {
                 visibility_change_generation++;
-                installed_update_generation++;
+                cancel_installed_update_check ();
                 _filter = value;
                 if (value == Filter.INSTALLED)
                     refresh_installed_rows ();
@@ -46,10 +52,6 @@ namespace ProtonPlus.Widgets.Tools {
             Object (orientation: Gtk.Orientation.VERTICAL, spacing: 6);
             this.controller_up_target = controller_up_target;
             this.group = group;
-
-            // Build this once before Gtk begins repeatedly invoking the filter
-            // and comparator callbacks below.
-            group.refresh_installed_state ();
 
             var title_label = new Gtk.Label (group.title) {
                 xalign = 0,
@@ -108,8 +110,14 @@ namespace ProtonPlus.Widgets.Tools {
             };
             stack.add_named (installed_list, "installed");
             stack.add_named (status_page, "empty");
-            map.connect (check_installed_updates);
-            unmap.connect (() => installed_update_generation++);
+            map.connect (() => {
+                installed_lookup_batch = null;
+                network_available = network_monitor.get_network_available ();
+                network_changed_handler = network_monitor.network_changed.connect (on_network_changed);
+                check_installed_updates ();
+                refresh_lutris_usage ();
+            });
+            unmap.connect (stop_installed_update_checks);
 
             foreach (var tool in group.tools) {
                 var row = create_tool_card (tool);
@@ -124,6 +132,7 @@ namespace ProtonPlus.Widgets.Tools {
 
             update_status_page ();
             update_visibility ();
+            group.refresh_installed_state_async.begin ();
         }
 
         static void connect_expansion (GroupBox box, Adw.ExpanderRow row, Models.Tool tool) {
@@ -138,7 +147,15 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         void refresh_installed_state () {
-            group.refresh_installed_state ();
+            group.refresh_installed_state_async.begin ();
+            if (get_mapped ())
+                refresh_lutris_usage ();
+        }
+
+        void refresh_lutris_usage () {
+            var steam = group.launcher as Models.Launchers.Steam;
+            if (steam != null && group.id == "proton")
+                steam.refresh_lutris_tool_usage.begin ();
         }
 
         void activate_empty_action () {
@@ -160,6 +177,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         public override void dispose () {
+            stop_installed_update_checks ();
             detach_release_section ();
             if (invalidated_handler != 0) {
                 group.disconnect (invalidated_handler);
@@ -386,21 +404,67 @@ namespace ProtonPlus.Widgets.Tools {
             check_installed_updates ();
         }
 
-        void check_installed_updates () {
-            var generation = ++installed_update_generation;
-            if (filter != Filter.INSTALLED || !get_mapped () || installed_list.get_first_child () == null)
-                return;
-            var service = Services.InstallationService.instance;
-            foreach (var tool in service.get_update_candidates (group))
-                check_tool_updates.begin (service, tool, generation);
+        void cancel_installed_update_check () {
+            installed_update_generation++;
+            installed_update_request?.cancel ();
+            installed_update_request = null;
         }
 
-        async void check_tool_updates (Services.InstallationService service, Models.Tool tool, uint generation) {
-            Gee.List<Services.AvailableToolUpdate> updates;
-            var code = yield service.find_available_updates (tool, out updates);
-            if (generation != installed_update_generation ||
-                (code != ReturnCode.UPDATE_AVAILABLE && code != ReturnCode.NOTHING_TO_UPDATE))
+        void stop_installed_update_checks () {
+            if (network_changed_handler != 0) {
+                network_monitor.disconnect (network_changed_handler);
+                network_changed_handler = 0;
+            }
+            cancel_installed_update_check ();
+        }
+
+        void on_network_changed (bool available) {
+            if (network_available == available)
                 return;
+            network_available = available;
+            if (filter != Filter.INSTALLED)
+                return;
+            installed_lookup_batch = null;
+            check_installed_updates ();
+        }
+
+        void check_installed_updates () {
+            var previous = installed_update_request;
+            if (filter != Filter.INSTALLED || !get_mapped () || installed_list.get_first_child () == null) {
+                cancel_installed_update_check ();
+                return;
+            }
+            if (!network_available) {
+                cancel_installed_update_check ();
+                foreach (var tool in Services.InstallationService.instance.get_update_candidates (group))
+                    show_unknown_update_status (tool);
+                return;
+            }
+            var generation = ++installed_update_generation;
+            var request = new Cancellable ();
+            installed_update_request = request;
+            var inventory_generation = group.installed_tool_inventory.refresh_generation;
+            if (installed_lookup_batch == null || installed_lookup_inventory_generation != inventory_generation) {
+                installed_lookup_batch = new Models.ReleaseCatalog.LatestLookupBatch ();
+                installed_lookup_inventory_generation = inventory_generation;
+            }
+            var service = Services.InstallationService.instance;
+            foreach (var tool in service.get_update_candidates (group))
+                check_tool_updates.begin (service, tool, generation, request, (!) installed_lookup_batch);
+            previous?.cancel ();
+        }
+
+        async void check_tool_updates (Services.InstallationService service, Models.Tool tool, uint generation,
+            Cancellable request, Models.ReleaseCatalog.LatestLookupBatch batch) {
+            Gee.List<Services.AvailableToolUpdate> updates;
+            var code = yield service.find_available_updates_for_request (tool,
+                new Models.ReleaseCatalog.LatestLookupRequest (request, batch), out updates);
+            if (generation != installed_update_generation)
+                return;
+            if (code != ReturnCode.UPDATE_AVAILABLE && code != ReturnCode.NOTHING_TO_UPDATE) {
+                show_unknown_update_status (tool);
+                return;
+            }
             var releases_by_path = new Gee.HashMap<string, Models.Release> ();
             foreach (var update in updates)
                 releases_by_path.set (update.install_location, update.release);
@@ -408,6 +472,15 @@ namespace ProtonPlus.Widgets.Tools {
                 var job = child.get_data<Services.InstallJob> ("job");
                 if (job.tool == tool)
                     ((ReleaseRow) child).set_checked_update (releases_by_path.get (job.install_location));
+            }
+        }
+
+        void show_unknown_update_status (Models.Tool tool) {
+            for (var child = installed_list.get_first_child (); child != null; child = child.get_next_sibling ()) {
+                var job = child.get_data<Services.InstallJob> ("job");
+                if (job.tool == tool && (job.mode == Services.InstallJob.Mode.LATEST ||
+                                        job.mode == Services.InstallJob.Mode.TINKER_GAME))
+                    ((ReleaseRow) child).set_update_status_unknown ();
             }
         }
 

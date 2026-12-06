@@ -149,7 +149,7 @@ namespace AppTests.InstallerTransactionTest {
         public Release? preview;
 
         public async Models.Tools.ReleasePageResult fetch_page (
-            ProviderDefinition definition, int requested_page, int limit
+            ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
         ) {
             var releases = new Gee.LinkedList<Release> ();
             var preview_page = preview != null && requested_page == 1;
@@ -410,11 +410,14 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/installer-transaction/standard-removal-finalizes-common-lifecycle", test_standard_removal_finalizes_common_lifecycle);
         Test.add_func ("/installer-transaction/standard-finalization-uses-launcher-capabilities", test_standard_finalization_uses_launcher_capabilities);
         Test.add_func ("/installer-transaction/operation-identity-prevents-duplicates", test_operation_identity_prevents_duplicates);
+        Test.add_func ("/installer-transaction/cross-process-destination-reservation", test_cross_process_destination_reservation);
+        Test.add_func ("/installer-transaction/subprocess/contend-for-destination", contend_for_destination_subprocess);
         Test.add_func ("/installer-transaction/nested-archive-requirement-extracts-nested-archive", test_nested_archive_requirement_extracts_nested_archive);
         Test.add_func ("/installer-transaction/nightly-flat-archives", test_nightly_flat_archives);
         Test.add_func ("/installer-transaction/invalid-download-is-not-cached", test_invalid_download_is_not_cached);
         Test.add_func ("/installer-transaction/extraction-failure-evicts-cached-archive", test_extraction_failure_evicts_cached_archive);
         Test.add_func ("/installer-transaction/competing-cache-publishers", test_competing_cache_publishers);
+        Test.add_func ("/installer-transaction/archive-cache-byte-limit", test_archive_cache_byte_limit);
         Test.add_func ("/installer-transaction/stale-cache-eviction-preserves-repair", test_stale_cache_eviction);
         Test.add_func ("/installer-transaction/update-downloads-new-release-at-reused-url", test_update_at_reused_url);
         Test.add_func ("/installer-transaction/subprocess/publish-archive", publish_archive_subprocess);
@@ -1163,6 +1166,73 @@ namespace AppTests.InstallerTransactionTest {
         assert (delete_directory (root));
     }
 
+    private void contend_for_destination_subprocess () {
+        var root = Environment.get_variable ("PROTONPLUS_TEST_RESERVATION_ROOT");
+        assert (root != null);
+        InstallationService.instance.configure_compatibility_process_guard (
+            new CompatibilityProcessGuard (new EmptyCompatibilityProcessQuery ()));
+        var alias = Path.build_filename (root, "alias");
+        var source = new FixtureLatestSource ();
+        var tool = runner (Path.build_filename (root, "tools"), ArchiveInstallRequirement.STANDARD, null, source);
+        source.release = provider_fixture_release (tool, "v2", "reservation-v2");
+        var path = Path.build_filename (alias, "Fixture Runner-aarch64");
+        var job = new FixtureJob (tool, path, Path.build_filename (root, "runner.zip"),
+            false, false, InstallJob.Mode.LATEST);
+        assert (install (job) == ReturnCode.OPERATION_IN_PROGRESS);
+        assert (install (job, true) == ReturnCode.OPERATION_IN_PROGRESS);
+        assert (remove (job) == ReturnCode.OPERATION_IN_PROGRESS);
+        var loop = new MainLoop ();
+        job.update.begin ((obj, result) => {
+            assert (job.update.end (result) == ReturnCode.OPERATION_IN_PROGRESS);
+            loop.quit ();
+        });
+        loop.run ();
+
+        var initial = new FixtureJob (tool, Path.build_filename (alias, "Fixture Runner"), "unused.zip");
+        assert (remove (initial) == ReturnCode.OPERATION_IN_PROGRESS);
+        var independent = new FixtureJob (tool, Path.build_filename (alias, "Independent Runner"), "unused.zip");
+        assert (remove (independent) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (independent.install_location, FileTest.EXISTS));
+    }
+
+    private void test_cross_process_destination_reservation () {
+        string root, cache, tools, location;
+        prepare (out root, out cache, out tools, out location);
+        var tool = runner (tools);
+        assert (Posix.symlink (tools, Path.build_filename (root, "alias")) == 0);
+        assert (DirUtils.create (Path.build_filename (tools, "Independent Runner"), 0700) == 0);
+        var archive = fixture_archive (root);
+        var asset = new Models.Assets.Asset ("runner.zip", "https://fixtures.invalid/runner.zip");
+        var release = new Release ("Fixture Runner", "", "", asset, "");
+        release.variants.add (new Models.Variant ("aarch64", "aarch64", "", false, asset.download_url,
+            VariantCompatibility.for_aarch64_level (Aarch64Level.V8_1), asset));
+        var previous_capabilities = Globals.CPU_CAPABILITIES;
+        Globals.CPU_CAPABILITIES = new CpuCapabilities (
+            CpuArchitecture.AARCH64, X86_64Level.UNKNOWN, Aarch64Level.V8_1
+        );
+        var job = new FixtureJob.for_release (tool, release, archive);
+        assert (job.install_location == location);
+
+        var manager = ProtonPlus.Utils.DownloadManager.instance;
+        var subprocess_ran = false;
+        var handler = manager.download_finished.connect ((finished, success) => {
+            assert (finished == job && success);
+            assert (job.install_location == location + "-aarch64");
+            Test.trap_subprocess ("/installer-transaction/subprocess/contend-for-destination", 10000000,
+                TestSubprocessFlags.DEFAULT);
+            Test.trap_assert_passed ();
+            subprocess_ran = true;
+        });
+        Environment.set_variable ("PROTONPLUS_TEST_RESERVATION_ROOT", root, true);
+        assert (install (job) == ReturnCode.RUNNER_INSTALLED);
+        Environment.unset_variable ("PROTONPLUS_TEST_RESERVATION_ROOT");
+        manager.disconnect (handler);
+        assert (subprocess_ran && FileUtils.test (job.install_location, FileTest.IS_DIR));
+        assert (remove (job) == ReturnCode.RUNNER_REMOVED);
+        Globals.CPU_CAPABILITIES = previous_capabilities;
+        assert (delete_directory (root));
+    }
+
     private void publish_archive_subprocess () {
         var root = Environment.get_variable ("PROTONPLUS_TEST_ARCHIVE_ROOT");
         assert (root != null);
@@ -1232,6 +1302,42 @@ namespace AppTests.InstallerTransactionTest {
         assert (delete_directory (root));
     }
 
+    private void test_archive_cache_byte_limit () {
+        string root, cache, tools, location;
+        prepare (out root, out cache, out tools, out location);
+        var fixture = fixture_archive (root);
+        var job = new FixtureJob (runner (tools), location, fixture);
+        var cache_path = archive_cache_path (cache, job);
+        var directory = Path.get_dirname (cache_path);
+        assert (ProtonPlus.Utils.Filesystem.create_directory (directory));
+
+        var older = Path.build_filename (directory, Checksum.compute_for_string (ChecksumType.SHA256, "older") + ".zip");
+        var newer = Path.build_filename (directory, Checksum.compute_for_string (ChecksumType.SHA256, "newer") + ".zip");
+        var unrelated = Path.build_filename (directory, "unrelated.zip");
+        assert (ProtonPlus.Utils.Filesystem.modify_file (unrelated, "keep"));
+        ProtonPlus.Utils.Filesystem.create_file (older + ".lock");
+        assert (FileUtils.test (older + ".lock", FileTest.IS_REGULAR));
+        foreach (var path in new string[] { older, newer }) {
+            var fd = Posix.open (path, Posix.O_CREAT | Posix.O_WRONLY, 0600);
+            assert (fd >= 0);
+            assert (Posix.ftruncate (fd, 5L * 1024 * 1024 * 1024) == 0);
+            Posix.timespec[] times = {
+                { 0, Posix.UTIME_OMIT },
+                { path == older ? 1000 : 2000, 0 }
+            };
+            assert (Posix.futimens (fd, times) == 0);
+            Posix.close (fd);
+        }
+
+        assert (install (job) == ReturnCode.RUNNER_INSTALLED);
+        assert (!FileUtils.test (older, FileTest.EXISTS));
+        assert (!FileUtils.test (older + ".lock", FileTest.EXISTS));
+        assert (FileUtils.test (newer, FileTest.IS_REGULAR));
+        assert (FileUtils.test (unrelated, FileTest.IS_REGULAR));
+        assert (file_sha256 (cache_path) == file_sha256 (fixture));
+        assert (delete_directory (root));
+    }
+
     private void test_stale_cache_eviction () {
         string root, cache, tools, location;
         prepare (out root, out cache, out tools, out location);
@@ -1292,6 +1398,8 @@ namespace AppTests.InstallerTransactionTest {
         var cache_path = archive_cache_path (cache, job);
 
         assert (install (job) == ReturnCode.DOWNLOAD_FAILED);
+        assert (job.error_message != null && job.error_message.contains (job.selected_asset.name) &&
+            job.error_message.contains ("does not match its checksum"));
         assert (job.download_calls == 1);
         assert (!FileUtils.test (cache_path, FileTest.EXISTS));
         assert (delete_directory (root));

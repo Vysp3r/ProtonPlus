@@ -105,37 +105,41 @@ namespace ProtonPlus.Services {
                 return yield archive_support.complete_attempt (destination_code, archive);
             var destination_exists = FileUtils.test (job.install_location, FileTest.EXISTS) ||
                 FileUtils.test (job.install_location, FileTest.IS_SYMLINK);
+            string? backup_path = null;
             if (destination_exists && replace_existing) {
+                backup_path = replacement_backup (job.install_location);
+                if (path_exists (backup_path) || path_exists (backup_path + ".failed") ||
+                    !(yield write_replacement_state (job, "prepared")))
+                    return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
                 var operation_kind = job.state == InstallJob.State.BUSY_UPDATING
                     ? CompatibilityProcessOperationKind.UPDATE
                     : CompatibilityProcessOperationKind.REPLACEMENT;
                 var guard_code = yield InstallationService.instance.check_final_process_state (
                     job, operation_kind, true
                 );
-                if (guard_code != ReturnCode.RUNNER_INSTALLED)
+                if (guard_code != ReturnCode.RUNNER_INSTALLED) {
+                    FileUtils.unlink (replacement_receipt (job.install_location));
                     return yield archive_support.complete_attempt (guard_code, archive);
+                }
             }
 
-            if (job.canceled)
-                return yield archive_support.complete_attempt (ReturnCode.EXTRACTION_FAILED, archive);
             // The destination may have changed during download, preparation,
             // or the asynchronous process check. Revalidate before mutation.
-            var final_validation = validate_install (job, replace_existing);
-            if (final_validation != ReturnCode.RUNNER_INSTALLED)
+            var final_validation = job.canceled ? ReturnCode.EXTRACTION_FAILED : validate_install (job, replace_existing);
+            if (final_validation != ReturnCode.RUNNER_INSTALLED) {
+                if (backup_path != null)
+                    FileUtils.unlink (replacement_receipt (job.install_location));
                 return yield archive_support.complete_attempt (final_validation, archive);
-            if (FileUtils.test (job.install_location, FileTest.EXISTS)) {
-                if (!replace_existing)
-                    return yield archive_support.complete_attempt (ReturnCode.RUNNER_ALREADY_INSTALLED, archive);
-                var backup_path = Path.build_filename (
-                    install_parent, ".protonplus-previous-%s".printf (Path.get_basename (archive.staging_root))
-                );
-                if (!yield Utils.Filesystem.move_directory_atomic (job.install_location, backup_path))
-                    return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
-                if (!yield job.promote_staged_installation (staged_install_path)) {
-                    yield Utils.Filesystem.move_directory_atomic (backup_path, job.install_location);
+            }
+            if (backup_path != null) {
+                if (!(yield Utils.Filesystem.move_directory_atomic (job.install_location, backup_path)) ||
+                    !yield job.promote_staged_installation (staged_install_path)) {
+                    yield recover_replacement (job);
                     return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
                 }
                 job.replacement_backup_path = backup_path;
+            } else if (path_exists (job.install_location)) {
+                return yield archive_support.complete_attempt (ReturnCode.RUNNER_ALREADY_INSTALLED, archive);
             } else if (!yield job.promote_staged_installation (staged_install_path)) {
                 job.error_message = _ ("Moving failed");
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
@@ -152,13 +156,15 @@ namespace ProtonPlus.Services {
             if (runner == null || runner.release_catalog == null)
                 return ReturnCode.INVALID_CONFIGURATION;
             job.step = InstallJob.Step.CHECKING_RELEASE;
-            var lookup = yield runner.release_catalog.fetch_latest_eligible_release ();
+            var lookup = yield runner.release_catalog.fetch_latest_for_update (
+                new Models.ReleaseCatalog.LatestLookupRequest (
+                    job.release_lookup_cancellable ?? job.get_cancellable (), job.release_lookup_batch));
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
             if (!lookup.succeeded)
                 return lookup.code;
             if (!lookup.has_release)
                 return ReturnCode.NOTHING_TO_UPDATE;
-            if (job.canceled)
-                return ReturnCode.EXTRACTION_FAILED;
             job.set_release_for_update (lookup.require_release ());
             bool missing_explicit_selection;
             var compatibility = InstallationService.instance.resolve_provider_install_variant (
@@ -257,7 +263,11 @@ namespace ProtonPlus.Services {
             if (catalog == null)
                 return ReturnCode.INVALID_CONFIGURATION;
             job.step = InstallJob.Step.CHECKING_RELEASE;
-            var lookup = yield catalog.fetch_latest_eligible_release ();
+            var lookup = yield catalog.fetch_latest_for_update (
+                new Models.ReleaseCatalog.LatestLookupRequest (
+                    job.release_lookup_cancellable ?? job.get_cancellable (), job.release_lookup_batch));
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
             if (!lookup.succeeded)
                 return lookup.code;
             if (!lookup.has_release)
@@ -312,7 +322,127 @@ namespace ProtonPlus.Services {
             return ReturnCode.RUNNER_INSTALLED;
         }
 
-        public async ReturnCode finalize_replaced_runner (string directory, string backup, bool migrate_prefix) {
+        private static string replacement_path (string directory, string prefix) {
+            var key = Checksum.compute_for_string (ChecksumType.SHA256, Path.get_basename (directory));
+            return Path.build_filename (Path.get_dirname (directory), prefix + key);
+        }
+
+        internal static string replacement_receipt (string directory) {
+            return replacement_path (directory, ".protonplus-replacement-");
+        }
+
+        internal static string replacement_backup (string directory) {
+            return replacement_path (directory, ".protonplus-previous-");
+        }
+
+        private static bool path_exists (string path) {
+            Posix.Stat info;
+            return Posix.lstat (path, out info) == 0;
+        }
+
+        private ReturnCode recovery_error (InstallJob job) {
+            job.error_message = FileUtils.test (job.install_location, FileTest.IS_DIR)
+                ? _("Could not recover the interrupted replacement at %s.").printf (job.install_location)
+                : _("The installation at %s is unavailable. ProtonPlus could not restore the previous installation.").printf (job.install_location);
+            return ReturnCode.FILESYSTEM_ERROR;
+        }
+
+        private async bool write_replacement_state (InstallJob job, string state) {
+            var receipt = replacement_receipt (job.install_location);
+            string? failure = null;
+            SourceFunc resume = write_replacement_state.callback;
+            var context = MainContext.ref_thread_default ();
+            new Thread<void> ("replacement-journal", () => {
+                try {
+                    Utils.Filesystem.replace_text_durably (receipt, state);
+                } catch (Error error) {
+                    failure = error.message;
+                }
+                var dispatch = new IdleSource ();
+                dispatch.set_callback ((owned) resume);
+                dispatch.attach (context);
+            });
+            yield;
+            if (failure == null)
+                return true;
+            job.error_message = failure;
+            return false;
+        }
+
+        // The caller owns the destination reservation. Keep prepared backups
+        // intact until the old runner has been restored or migration commits.
+        internal async ReturnCode recover_replacement (InstallJob job) {
+            var directory = job.install_location;
+            var receipt = replacement_receipt (directory);
+            if (!path_exists (receipt))
+                return ReturnCode.RUNNER_INSTALLED;
+            string state;
+            try {
+                state = Utils.Filesystem.read_regular_text (receipt);
+            } catch (Error error) {
+                return recovery_error (job);
+            }
+            var backup = replacement_backup (directory);
+            var failed = backup + ".failed";
+            foreach (var path in new string[] { directory, backup, failed }) {
+                if (path_exists (path) && (FileUtils.test (path, FileTest.IS_SYMLINK) ||
+                    !FileUtils.test (path, FileTest.IS_DIR)))
+                    return recovery_error (job);
+            }
+
+            if (state == "prepared") {
+                if (path_exists (backup)) {
+                    if (path_exists (directory) &&
+                        (path_exists (failed) || !yield Utils.Filesystem.move_directory_atomic (directory, failed)))
+                        return recovery_error (job);
+                    if (!yield Utils.Filesystem.move_directory_atomic (backup, directory))
+                        return recovery_error (job);
+                }
+                if (!path_exists (directory))
+                    return recovery_error (job);
+            } else if (state == "committed") {
+                if (!path_exists (directory))
+                    return recovery_error (job);
+                InstallationService.instance.record_completed_update (job);
+                if (path_exists (backup) && !yield Utils.Filesystem.delete_directory (backup))
+                    return recovery_error (job);
+            } else {
+                return recovery_error (job);
+            }
+
+            if (path_exists (failed) && !yield Utils.Filesystem.delete_directory (failed))
+                return recovery_error (job);
+            // Persist the restored directory entry before retiring its journal.
+            var parent_fd = Posix.open (Path.get_dirname (directory), Posix.O_RDONLY | Posix.O_DIRECTORY | Posix.O_CLOEXEC);
+            if (parent_fd < 0)
+                return recovery_error (job);
+            var synced = Posix.fsync (parent_fd) == 0;
+            Posix.close (parent_fd);
+            return synced && FileUtils.unlink (receipt) == 0 ? ReturnCode.RUNNER_INSTALLED : recovery_error (job);
+        }
+
+        internal async ReturnCode commit_replacement (InstallJob job, string backup) {
+            if (!yield write_replacement_state (job, "committed")) {
+                yield recover_replacement (job);
+                return ReturnCode.FILESYSTEM_ERROR;
+            }
+            InstallationService.instance.record_completed_update (job);
+            if (!(yield job.delete_replacement_backup (backup)) ||
+                FileUtils.unlink (replacement_receipt (job.install_location)) != 0)
+                job.cleanup_warning = _("The runner was updated, but files remain in the previous installation’s backup at %s.").printf (backup);
+            return ReturnCode.RUNNER_UPDATED;
+        }
+
+        private async void restore_failed_replacement (string directory, string backup, InstallJob? job) {
+            if (job != null)
+                yield recover_replacement (job);
+            else
+                yield rollback_replaced_runner (directory, backup);
+        }
+
+        public async ReturnCode finalize_replaced_runner (
+            string directory, string backup, bool migrate_prefix, InstallJob? job = null
+        ) {
             var backup_settings = "%s/user_settings.py".printf (backup);
             if (FileUtils.test (backup_settings, FileTest.IS_SYMLINK) ||
                 FileUtils.test (backup_settings, FileTest.IS_REGULAR)) {
@@ -323,7 +453,7 @@ namespace ProtonPlus.Services {
                 else
                     copied = yield Utils.Filesystem.copy_file_verified (backup_settings, settings);
                 if (!copied) {
-                    yield rollback_replaced_runner (directory, backup);
+                    yield restore_failed_replacement (directory, backup, job);
                     return ReturnCode.FILESYSTEM_ERROR;
                 }
             }
@@ -333,7 +463,7 @@ namespace ProtonPlus.Services {
                 var prefix = "%s/files/share/default_pfx".printf (directory);
                 if ((FileUtils.test (prefix, FileTest.IS_SYMLINK) || FileUtils.test (prefix, FileTest.IS_DIR)) &&
                     !yield Utils.Filesystem.delete_directory (prefix)) {
-                    yield rollback_replaced_runner (directory, backup);
+                    yield restore_failed_replacement (directory, backup, job);
                     return ReturnCode.FILESYSTEM_ERROR;
                 }
                 // Directory enumeration follows its root even with NOFOLLOW_SYMLINKS.
@@ -342,12 +472,15 @@ namespace ProtonPlus.Services {
                     ? Utils.Filesystem.copy_symlink (backup_prefix, prefix)
                     : yield Utils.Filesystem.copy_directory (backup_prefix, prefix);
                 if (!copied) {
-                    yield rollback_replaced_runner (directory, backup);
+                    yield restore_failed_replacement (directory, backup, job);
                     return ReturnCode.FILESYSTEM_ERROR;
                 }
             }
-            return (yield Utils.Filesystem.delete_directory (backup))
-                ? ReturnCode.RUNNER_UPDATED : ReturnCode.FILESYSTEM_ERROR;
+            if (job != null)
+                return yield commit_replacement (job, backup);
+            if (!yield Utils.Filesystem.delete_directory (backup))
+                warning ("Could not remove the previous runner installation: %s", backup);
+            return ReturnCode.RUNNER_UPDATED;
         }
 
         private ReturnCode compare_latest_release (InstallJob job, out bool backfill_metadata) {
@@ -380,6 +513,12 @@ namespace ProtonPlus.Services {
         }
 
         private async ReturnCode update_latest_job (InstallJob job, InstallationOperationCoordinator coordinator) {
+            var service = coordinator as InstallationService;
+            if (service != null) {
+                var reservation = service.reserve_update_target (job);
+                if (reservation != ReturnCode.RUNNER_INSTALLED)
+                    return reservation;
+            }
             bool backfill_metadata;
             var comparison = compare_latest_release (job, out backfill_metadata);
             if (backfill_metadata) {
@@ -411,7 +550,7 @@ namespace ProtonPlus.Services {
                 return ReturnCode.FILESYSTEM_ERROR;
             }
             var migrate_prefix = Globals.SETTINGS != null && Globals.SETTINGS.get_boolean ("migrate-default-prefix");
-            var code = yield finalize_replaced_runner (job.install_location, backup, migrate_prefix);
+            var code = yield finalize_replaced_runner (job.install_location, backup, migrate_prefix, job);
             job.finish_operation ();
             if (code == ReturnCode.RUNNER_UPDATED) {
                 coordinator.record_completed_update (job);

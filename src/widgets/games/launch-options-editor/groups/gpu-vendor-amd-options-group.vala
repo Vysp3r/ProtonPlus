@@ -23,7 +23,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
         bool refreshing_controls;
 
         public GpuVendorAmdOptionsGroup (LaunchOptionsList launch_option_handlers, LaunchOptionPresentationRegistry? presentation_registry = null) {
-            base (launch_option_handlers, true, presentation_registry, false);
+            base (launch_option_handlers, true, presentation_registry);
             refreshing_controls = true;
 
             amd_anti_lag_tile = create_tile ("amd-anti-lag");

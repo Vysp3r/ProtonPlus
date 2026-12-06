@@ -1,5 +1,7 @@
 namespace ProtonPlus.Widgets.Preferences {
     public class ProxyModeRow : Adw.ComboRow {
+        private ulong mode_changed_handler;
+
         class ProxyMode : Object {
             public string title { get; private set; }
             public int mode { get; private set; }
@@ -27,16 +29,9 @@ namespace ProtonPlus.Widgets.Preferences {
             set_list_factory (factory);
 
             if (Globals.SETTINGS != null) {
-                var proxy_mode = Globals.SETTINGS.get_enum ("proxy-mode");
-
-                switch (proxy_mode) {
-                    case 0:
-                        set_selected (0);
-                        break;
-                    case 1:
-                        set_selected (1);
-                        break;
-                }
+                sync_mode ();
+                mode_changed_handler = Globals.SETTINGS.changed["proxy-mode"].connect (sync_mode);
+                Globals.SETTINGS.bind_writable ("proxy-mode", this, "sensitive", false);
             }
 
             notify["selected-item"].connect (selected_item_changed);
@@ -45,9 +40,22 @@ namespace ProtonPlus.Widgets.Preferences {
         void selected_item_changed () {
             var proxy_mode = get_selected_item () as ProxyMode;
 
-            if (Globals.SETTINGS != null) {
-                Globals.SETTINGS.set_enum ("proxy-mode", proxy_mode.mode);
+            if (Globals.SETTINGS != null && proxy_mode != null &&
+                Globals.SETTINGS.get_enum ("proxy-mode") != proxy_mode.mode &&
+                !Globals.SETTINGS.set_enum ("proxy-mode", proxy_mode.mode))
+                sync_mode ();
+        }
+
+        private void sync_mode () {
+            set_selected ((uint) Globals.SETTINGS.get_enum ("proxy-mode"));
+        }
+
+        public override void dispose () {
+            if (mode_changed_handler != 0 && Globals.SETTINGS != null) {
+                Globals.SETTINGS.disconnect (mode_changed_handler);
+                mode_changed_handler = 0;
             }
+            base.dispose ();
         }
 
         void factory_bind (Object object) {

@@ -15043,7 +15043,7 @@ namespace SDL.Joystick {
     [SimpleType, CCode (cname = "SDL_JoystickID", has_type_id = false)]
     public struct JoystickID : uint32 {}
 
-    [CCode (cname = "SDL_VirtualJoystickDesc", has_type_id = false)]
+    [CCode (cname = "SDL_VirtualJoystickDesc", has_type_id = false, destroy_function = "")]
     public struct VirtualJoystickDesc {
         public uint32 version;
         public uint16 type;
@@ -15059,7 +15059,7 @@ namespace SDL.Joystick {
         public uint16 padding2[2];
         public uint32 button_mask;
         public uint32 axis_mask;
-        public string name;
+        public unowned string name;
         public VirtualJoystickTouchpadDesc touchpads;
         public VirtualJoystickSensorDesc sensors;
         public void* userdata;

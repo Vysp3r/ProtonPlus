@@ -1,5 +1,6 @@
 namespace ProtonPlus.Services {
     using ProtonPlus.Models;
+    using ProtonPlus.LaunchOptions;
 
     public enum SteamConfigurationMutationResult { FAILED, UNCHANGED, CHANGED, STAGED, PERSISTENCE_FAILED, CONFLICT }
     public class SteamConfigurationMutation : Object {
@@ -57,47 +58,138 @@ namespace ProtonPlus.Services {
             var tool = steam.find_compatibility_tool (value);
             if (tool != null && tool.macos_only)
                 return new SteamConfigurationMutation (
-                    SteamConfigurationMutationResult.FAILED, "This compatibility tool is only for macOS games."
+                    SteamConfigurationMutationResult.FAILED, _("This compatibility tool is only for macOS games.")
                 );
             return change_compatibility_mapping (steam, 0, value, SteamChangeKind.DEFAULT_COMPATIBILITY_TOOL_CHANGED);
+        }
+
+        internal async SteamConfigurationMutation change_default_compatibility_tool_async (Launchers.Steam steam, string value) {
+            var tool = steam.find_compatibility_tool (value);
+            if (tool != null && tool.macos_only)
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED,
+                    _("This compatibility tool is only for macOS games."));
+            var library_appid = tool == null ? 0 : steam.get_compatibility_tool_library_appid (tool);
+            var directory = steam.directory;
+            var kind = steam.installation_type;
+            var tool_root = steam.get_managed_compatibility_tools_root ();
+
+            SteamConfigurationMutation? outcome = null;
+            SourceFunc resume = change_default_compatibility_tool_async.callback;
+            var context = MainContext.ref_thread_default ();
+            new Thread<void> ("steam-default-tool", () => {
+                if (tool != null && tool.externally_managed &&
+                    (!tool.is_assignable || !SteamCompatibilityToolDiscovery.remains_available_for_app (tool, library_appid))) {
+                    outcome = unavailable_external_tool ();
+                } else {
+                    // Use the same durable lock without sharing a transaction or
+                    // emitting the observed manager's signals from this thread.
+                    var worker_sessions = sessions.create_unmonitored_session ();
+                    var worker_manager = manager.create_unobserved_manager (worker_sessions);
+                    var worker = new SteamConfigurationService (worker_sessions, worker_manager);
+                    outcome = worker.change_compatibility_mapping_at (
+                        Launchers.Steam.get_steam_restart_target_for_root (directory, kind),
+                        directory, tool_root, 0, value, SteamChangeKind.DEFAULT_COMPATIBILITY_TOOL_CHANGED
+                    );
+                }
+                var dispatch = new IdleSource ();
+                dispatch.set_callback ((owned) resume);
+                dispatch.attach (context);
+            });
+            yield;
+            if (((!) outcome).accepted)
+                manager.pending_changed ();
+            return (!) outcome;
         }
         public SteamConfigurationMutation change_game_compatibility_tool (Games.Steam game, string value) {
             return change_compatibility_mapping ((Launchers.Steam) game.launcher, game.appid, value,
                 SteamChangeKind.GAME_COMPATIBILITY_TOOL_CHANGED);
         }
         public SteamConfigurationMutation change_game_launch_options (Games.Steam game, string value, string localconfig_path) {
-            if (SteamOptiScaler.runner_integration_conflicts (game, value))
-                return new SteamConfigurationMutation (SteamConfigurationMutationResult.CONFLICT,
-                    _("Remove the standalone installation from the game's actions menu before enabling Proton's OptiScaler integration."));
+            string effective;
+            return change_launch_options (game, value, localconfig_path, null, out effective);
+        }
+
+        public SteamConfigurationMutation apply_launch_command (Games.Steam game, LaunchCommandWriteRequest request,
+            string localconfig_path, out string effective) {
+            return change_launch_options (game, "", localconfig_path, request, out effective);
+        }
+
+        private SteamConfigurationMutation change_launch_options (Games.Steam game, string value, string localconfig_path,
+            LaunchCommandWriteRequest? request, out string effective) {
+            effective = value;
             var launcher = (Launchers.Steam) game.launcher;
             var target = launcher.get_steam_restart_target ();
-            if (target == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
-            if (game.is_non_steam) {
-                if (launcher.profile == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam profile.");
-                var path = resolve_shortcuts_path (target, launcher.profile);
-                if (path == null || !FileUtils.test (path, FileTest.IS_REGULAR)) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "shortcuts.vdf is missing.");
-                try {
-                    var shortcuts = Utils.VDF.Shortcuts.load (path);
-                    var current = shortcuts.get_launch_options (game.appid);
-                    if (current == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Shortcut was not found.");
-                    return submit (target, SteamChangeKind.NON_STEAM_GAME_LAUNCH_OPTIONS_CHANGED,
-                        "%s#shortcut/%u/LaunchOptions".printf (path, game.appid),
-                        new SteamConfigurationIntent (SteamConfigurationFile.SHORTCUTS, SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS,
-                            path, game.appid.to_string (), current,
-                            value.replace ("\"", "\\\"")), "");
-                } catch (Error e) { return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "shortcuts.vdf could not be parsed."); }
+            if (target == null)
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
+            var binary = game.is_non_steam;
+            var path = binary
+                ? (launcher.profile != null ? resolve_shortcuts_path (target, launcher.profile) : null)
+                : target.resolve_configuration_path (localconfig_path, SteamConfigurationFile.LOCALCONFIG);
+            if (path == null || !FileUtils.test (path, FileTest.IS_REGULAR))
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED,
+                    _("The Steam profile configuration is unavailable."));
+            var key = "%s#%s%u/LaunchOptions".printf (path, binary ? "shortcut/" : "", game.appid);
+            SteamConfigurationMutation? outcome = null;
+            var composed = value;
+            try {
+                manager.with_configuration_lock (() => {
+                    string? current;
+                    try {
+                        current = binary ? Utils.VDF.Shortcuts.load (path).get_launch_options (game.appid)
+                            : launch_value (Utils.Filesystem.read_regular_text (path), game.appid);
+                    } catch (Error error) {
+                        current = null;
+                    }
+                    if (current == null) {
+                        outcome = new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED,
+                            _("The Steam profile configuration could not be read."));
+                        return;
+                    }
+
+                    var intent = new SteamConfigurationIntent (
+                        binary ? SteamConfigurationFile.SHORTCUTS : SteamConfigurationFile.LOCALCONFIG,
+                        binary ? SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS : SteamConfigurationOperation.LAUNCH_OPTIONS,
+                        path, game.appid.to_string (), current == ABSENT ? "" : (!) current, "",
+                        current != ABSENT, false);
+                    if (request != null) {
+                        var pending = manager.get_pending_configuration_intent (target, key);
+                        var source = current;
+                        if (pending != null) {
+                            if (!matches_baseline (pending, current) && !matches_desired (pending, current)) {
+                                outcome = intent_conflict (intent);
+                                return;
+                            }
+                            source = pending.desired_present ? pending.desired : ABSENT;
+                        }
+                        var displayed = source == ABSENT ? "" : binary ? ((!) source).replace ("\\\"", "\"") : (!) source;
+                        var written = new LaunchCommandWriter ().prepare_against_current (request, displayed);
+                        if (written == null || !written.writing_allowed) {
+                            outcome = intent_conflict (intent);
+                            return;
+                        }
+                        if (!written.requires_persistence) {
+                            composed = displayed;
+                            outcome = new SteamConfigurationMutation (SteamConfigurationMutationResult.UNCHANGED);
+                            return;
+                        }
+                        composed = written.launch_line;
+                    }
+                    if (SteamOptiScaler.runner_integration_conflicts (game, composed)) {
+                        outcome = new SteamConfigurationMutation (SteamConfigurationMutationResult.CONFLICT,
+                            _("Remove the standalone installation from the game's actions menu before enabling Proton's OptiScaler integration."));
+                        return;
+                    }
+                    var desired = binary ? composed.replace ("\"", "\\\"") : composed;
+                    intent = new SteamConfigurationIntent (intent.file, intent.operation, path, intent.field_id,
+                        current == ABSENT ? "" : (!) current, desired, current != ABSENT, binary || desired != "");
+                    outcome = submit_locked (target, binary ? SteamChangeKind.NON_STEAM_GAME_LAUNCH_OPTIONS_CHANGED
+                        : SteamChangeKind.STEAM_GAME_LAUNCH_OPTIONS_CHANGED, key, intent);
+                });
+            } catch (Error error) {
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.PERSISTENCE_FAILED, error.message);
             }
-            var localconfig = target.resolve_configuration_path (localconfig_path, SteamConfigurationFile.LOCALCONFIG);
-            if (localconfig == null || !FileUtils.test (localconfig, FileTest.IS_REGULAR))
-                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "localconfig.vdf is missing.");
-            var content = Utils.Filesystem.get_file_content (localconfig);
-            var current = launch_value (content, game.appid);
-            if (current == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Malformed localconfig.vdf.");
-            return submit (target, SteamChangeKind.STEAM_GAME_LAUNCH_OPTIONS_CHANGED,
-                "%s#%u/LaunchOptions".printf (localconfig, game.appid),
-                new SteamConfigurationIntent (SteamConfigurationFile.LOCALCONFIG, SteamConfigurationOperation.LAUNCH_OPTIONS,
-                    localconfig, game.appid.to_string (), current == ABSENT ? "" : (!) current,
-                    value, current != ABSENT, value != ""), content);
+            effective = composed;
+            return (!) outcome;
         }
 
         // Game files and launch options are committed as one recoverable operation.
@@ -123,30 +215,33 @@ namespace ProtonPlus.Services {
             if (manager.get_pending_configuration_intent (target, key) != null)
                 throw new IOError.BUSY (_("Apply the pending Steam launch-options change before managing OptiScaler."));
 
-            Posix.Stat info;
-            if (Posix.lstat (path, out info) != 0 || !Posix.S_ISREG (info.st_mode))
-                throw new IOError.NOT_FOUND (_("The Steam profile configuration is unavailable."));
             var file = File.new_for_path (path);
-            uint8[] bytes;
-            string? etag;
-            file.load_contents (null, out bytes, out etag);
-            var content = (string) bytes;
-            if (content.length != bytes.length)
-                throw new IOError.INVALID_DATA (_("The Steam profile configuration could not be read."));
-            var current = launch_value (content, appid);
-            if (current == null)
-                throw new IOError.INVALID_DATA (_("The Steam profile configuration could not be read."));
-            var value = current == ABSENT ? "" : (!) current;
-            if (expected != null && value != expected)
-                throw new IOError.BUSY (_("The game's Steam launch options changed. Review them and try again."));
-            if (replacement != null && replacement != value) {
+            for (var attempt = 0; attempt < 4; attempt++) {
+                string? revision;
+                var content = load_text_revision (file, out revision);
+                var current = launch_value (content, appid);
+                if (current == null)
+                    throw new IOError.INVALID_DATA (_("The Steam profile configuration could not be read."));
+                var value = current == ABSENT ? "" : (!) current;
+                if (expected != null && value != expected)
+                    throw new IOError.BUSY (_("The game's Steam launch options changed. Review them and try again."));
+                if (replacement == null || replacement == value)
+                    return value;
+                expected = value;
                 var modified = mutate_launch (content, appid, (!) replacement, replacement != "");
-                if (modified == null || etag == null)
+                if (modified == null)
                     throw new IOError.FAILED (_("The Steam launch options could not be saved."));
                 require_confirmed_stop (target);
-                file.replace_contents ((!) modified.data, etag, false, FileCreateFlags.NONE, null);
+                if (manager.get_pending_configuration_intent (target, key) != null)
+                    throw new IOError.BUSY (_("Apply the pending Steam launch-options change before managing OptiScaler."));
+                try {
+                    file.replace_contents (((!) modified).data, revision, false, FileCreateFlags.NONE, null);
+                    return value;
+                } catch (IOError.WRONG_ETAG error) {
+                    continue;
+                }
             }
-            return value;
+            throw new IOError.BUSY (_("The game's Steam launch options changed. Review them and try again."));
         }
 
         public string stopped_shortcut_launch_options (SteamRestartTarget target, string userdata_path, uint appid,
@@ -162,22 +257,37 @@ namespace ProtonPlus.Services {
                 if (manager.get_pending_configuration_intent (target, key) != null)
                     throw new IOError.BUSY (_("Apply the pending Steam launch-options change before managing OptiScaler."));
                 var file = File.new_for_path (path);
-                var etag = shortcut_etag (file);
-                var shortcuts = Utils.VDF.Shortcuts.load (path);
-                var shortcut = shortcuts.get_shortcut_by_appid (appid);
-                var current = shortcuts.get_launch_options (appid);
-                if (current == null || (shortcut.Exe ?? "") != executable || (shortcut.StartDir ?? "") != start_directory ||
-                    etag != shortcut_etag (file))
-                    throw new IOError.WRONG_ETAG (_("The Steam shortcut changed. Reload the Games list and try again."));
-                value = current.replace ("\\\"", "\"");
-                if (expected != null && expected != value)
-                    throw new IOError.WRONG_ETAG (_("The game's Steam launch options changed. Review them and try again."));
-                if (replacement != null && replacement != value) {
+                for (var attempt = 0; attempt < 4; attempt++) {
+                    string? revision;
+                    Utils.VDF.Shortcuts shortcuts;
+                    try {
+                        shortcuts = load_shortcuts_revision (file, out revision);
+                    } catch (IOError.WRONG_ETAG error) {
+                        continue;
+                    }
+                    var shortcut = shortcuts.get_shortcut_by_appid (appid);
+                    var current = shortcuts.get_launch_options (appid);
+                    if (current == null || (shortcut.Exe ?? "") != executable || (shortcut.StartDir ?? "") != start_directory)
+                        throw new IOError.WRONG_ETAG (_("The Steam shortcut changed. Reload the Games list and try again."));
+                    value = current.replace ("\\\"", "\"");
+                    if (expected != null && expected != value)
+                        throw new IOError.WRONG_ETAG (_("The game's Steam launch options changed. Review them and try again."));
+                    if (replacement == null || replacement == value)
+                        return;
+                    expected = value;
                     if (!shortcuts.set_launch_options (appid, replacement.replace ("\"", "\\\"")))
                         throw new IOError.FAILED (_("The Steam launch options could not be saved."));
                     require_confirmed_stop (target);
-                    shortcuts.save (etag);
+                    if (manager.get_pending_configuration_intent (target, key) != null)
+                        throw new IOError.BUSY (_("Apply the pending Steam launch-options change before managing OptiScaler."));
+                    try {
+                        shortcuts.save (revision);
+                        return;
+                    } catch (IOError.WRONG_ETAG error) {
+                        continue;
+                    }
                 }
+                throw new IOError.WRONG_ETAG (_("The Steam shortcut changed. Reload the Games list and try again."));
             });
             return value;
         }
@@ -299,65 +409,98 @@ namespace ProtonPlus.Services {
                 SteamConfigurationOperation.SHORTCUT_PRESENCE, path, "ProtonPlus",
                 installed ? "present" : "", desired_present ? "present" : "",
                 installed, desired_present);
-            return submit (target, desired_present ? SteamChangeKind.PROTONPLUS_SHORTCUT_CREATED
-                : SteamChangeKind.PROTONPLUS_SHORTCUT_REMOVED, "%s#ProtonPlus".printf (path), intent, "", shortcuts);
+            var outcome = submit (target, desired_present ? SteamChangeKind.PROTONPLUS_SHORTCUT_CREATED
+                : SteamChangeKind.PROTONPLUS_SHORTCUT_REMOVED, "%s#ProtonPlus".printf (path), intent);
+            if (outcome.result == SteamConfigurationMutationResult.CHANGED) {
+                try { profile.shortcuts = load_shortcuts_or_empty (path); }
+                catch (Error error) { debug ("%s", error.message); }
+            }
+            return outcome;
         }
 
         private SteamConfigurationMutation change_compatibility_mapping (Launchers.Steam steam, uint appid, string value, SteamChangeKind kind) {
             if (!steam.external_compatibility_tool_remains_available (value))
-                return new SteamConfigurationMutation (
-                    SteamConfigurationMutationResult.FAILED,
-                    "The externally managed compatibility tool is no longer available."
-                );
-            var tool_root = steam.get_managed_compatibility_tools_root ();
+                return unavailable_external_tool ();
+            return change_compatibility_mapping_at (steam.get_steam_restart_target (), steam.directory,
+                steam.get_managed_compatibility_tools_root (), appid, value, kind);
+        }
+
+        private static SteamConfigurationMutation unavailable_external_tool () {
+            return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED,
+                _("The externally managed compatibility tool is no longer available."));
+        }
+
+        private SteamConfigurationMutation change_compatibility_mapping_at (SteamRestartTarget? target,
+            string directory, string tool_root, uint appid, string value, SteamChangeKind kind) {
             if (!FileUtils.test (tool_root, FileTest.IS_DIR))
-                return submit_compatibility_mapping (steam, appid, value, kind);
+                return submit_compatibility_mapping (target, directory, appid, value, kind);
             var fd = InstallationService.lock_steam_tool_root (tool_root, false);
             if (fd < 0)
                 return new SteamConfigurationMutation (SteamConfigurationMutationResult.CONFLICT,
                     _ ("A Steam compatibility key repair is in progress."));
             try {
-                return submit_compatibility_mapping (steam, appid, value, kind);
+                return submit_compatibility_mapping (target, directory, appid, value, kind);
             } finally {
                 Posix.close (fd);
             }
         }
 
-        private SteamConfigurationMutation submit_compatibility_mapping (Launchers.Steam steam, uint appid, string value,
+        private SteamConfigurationMutation submit_compatibility_mapping (SteamRestartTarget? target, string directory,
+            uint appid, string value,
             SteamChangeKind kind) {
-            var target = steam.get_steam_restart_target ();
-            if (target == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "No Steam target.");
+            if (target == null)
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, _("The Steam installation is unavailable."));
             var path = target.resolve_configuration_path (
-                Path.build_filename (steam.directory, "config", "config.vdf"), SteamConfigurationFile.CONFIG);
+                Path.build_filename (directory, "config", "config.vdf"), SteamConfigurationFile.CONFIG);
             if (path == null || !FileUtils.test (path, FileTest.IS_REGULAR))
-                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "config.vdf is missing.");
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, _("Steam’s config.vdf is missing or inaccessible."));
             var content = Utils.Filesystem.get_file_content (path);
             var current = compatibility_value (content, appid);
-            if (current == null) return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, "Malformed config.vdf.");
+            if (current == null)
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED, _("Steam’s config.vdf could not be parsed."));
             var desired_absent = appid != 0 && value == "Default";
             var desired = desired_absent ? "" : value;
             return submit (target, kind, "%s#CompatToolMapping/%u".printf (path, appid),
                 new SteamConfigurationIntent (SteamConfigurationFile.CONFIG, SteamConfigurationOperation.COMPATIBILITY_MAPPING,
                     path, appid.to_string (), current == ABSENT ? "" : (!) current, desired,
-                    current != ABSENT, !desired_absent), content);
+                    current != ABSENT, !desired_absent));
         }
 
         private SteamConfigurationMutation submit (SteamRestartTarget target, SteamChangeKind kind, string key,
-            SteamConfigurationIntent intent, string content, Utils.VDF.Shortcuts? shortcuts = null) {
-            var existing = manager.get_pending_configuration_intent (target, key);
-            var already_matches = intent.matches_baseline (intent.desired, intent.desired_present);
-            if (existing == null && already_matches)
-                return new SteamConfigurationMutation (SteamConfigurationMutationResult.UNCHANGED);
+            SteamConfigurationIntent intent) {
+            SteamConfigurationMutation? outcome = null;
+            try {
+                manager.with_configuration_lock (() => {
+                    outcome = submit_locked (target, kind, key, intent);
+                });
+            } catch (Error error) {
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.PERSISTENCE_FAILED, error.message);
+            }
+            return (!) outcome;
+        }
+
+        private SteamConfigurationMutation submit_locked (SteamRestartTarget target, SteamChangeKind kind, string key,
+            SteamConfigurationIntent intent) {
+            var pending = manager.get_pending_configuration_record (target, key);
+            var existing = pending != null ? pending.receipt.configuration_intent : null;
             var snapshot = sessions.inspect (target);
+            if (manager.get_pending_configuration_record (target, key) != pending)
+                return intent_conflict (intent);
             if (snapshot.state == SteamSessionState.STOPPED && snapshot.state_confidence == SteamEvidenceLevel.CONFIRMED) {
-                if (!already_matches && !apply_intent (intent, content, shortcuts))
-                    return new SteamConfigurationMutation (SteamConfigurationMutationResult.FAILED);
-                // A successful explicit edit supersedes this resource's older
-                // request, even when that request could not be reconciled.
-                if (!manager.clear_applied_configuration (target, key))
+                var outcome = apply_intent (target, intent, key, pending);
+                if (!outcome.accepted || pending == null)
+                    return outcome;
+                if (!manager.clear_verified_configuration ((!) pending))
                     return new SteamConfigurationMutation (SteamConfigurationMutationResult.PERSISTENCE_FAILED, manager.last_persistence_error);
                 return new SteamConfigurationMutation (SteamConfigurationMutationResult.CHANGED);
             }
+            var content = intent.file == SteamConfigurationFile.SHORTCUTS
+                ? "" : Utils.Filesystem.get_file_content (intent.path);
+            if (!matches_baseline (intent, value_for_intent (intent, content)))
+                return intent_conflict (intent);
+            var already_matches = intent.matches_baseline (intent.desired, intent.desired_present);
+            if (existing == null && already_matches)
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.UNCHANGED);
             if (existing != null && same_desired ((!) existing, intent))
                 return new SteamConfigurationMutation (SteamConfigurationMutationResult.UNCHANGED);
             var receipt = new SteamChangeReceipt (target, kind, SteamRestartRequirement.CONSERVATIVE, key, intent.field_id, null, null, intent);
@@ -370,6 +513,18 @@ namespace ProtonPlus.Services {
         }
 
         public SteamConfigurationMutation reconcile_target (SteamRestartTarget target) {
+            SteamConfigurationMutation? outcome = null;
+            try {
+                manager.with_configuration_lock (() => {
+                    outcome = reconcile_locked (target);
+                });
+            } catch (Error error) {
+                return new SteamConfigurationMutation (SteamConfigurationMutationResult.PERSISTENCE_FAILED, error.message);
+            }
+            return (!) outcome;
+        }
+
+        private SteamConfigurationMutation reconcile_locked (SteamRestartTarget target) {
             var snapshot = sessions.inspect (target);
             if (snapshot.state != SteamSessionState.STOPPED
                 || snapshot.state_confidence != SteamEvidenceLevel.CONFIRMED)
@@ -377,35 +532,28 @@ namespace ProtonPlus.Services {
                     "Steam has not been confirmed stopped.");
             var aggregate = SteamConfigurationMutationResult.UNCHANGED;
             var records = manager.get_pending_changes_for_target (target);
-            /* A prerequisite is always processed before a shortcut mutation;
-             * Hash-map iteration order is not a persistence contract. */
+            // Old state can include a file-creation prerequisite for shortcuts.
+            records.sort ((a, b) => (int) is_shortcuts_prerequisite (b) - (int) is_shortcuts_prerequisite (a));
             foreach (var record in records) {
                 var intent = record.receipt.configuration_intent;
-                if (intent == null || ((!) intent).operation != SteamConfigurationOperation.SHORTCUTS_FILE_PRESENT) continue;
-                if (!ensure_shortcuts_file (intent.path))
-                    return configuration_failure ((!) intent, SteamConfigurationMutationResult.FAILED, _ ("Unable to create shortcuts.vdf."));
-                aggregate = SteamConfigurationMutationResult.CHANGED;
-            }
-            foreach (var record in records) {
-                var intent = record.receipt.configuration_intent;
-                if (intent == null) continue;
-                if (((!) intent).operation == SteamConfigurationOperation.SHORTCUTS_FILE_PRESENT) continue;
-                if (intent.operation != SteamConfigurationOperation.SHORTCUT_PRESENCE &&
-                    !FileUtils.test (intent.path, FileTest.IS_REGULAR))
-                    return configuration_failure ((!) intent, SteamConfigurationMutationResult.FAILED, _ ("Configuration file is missing."));
-                var content = intent.file == SteamConfigurationFile.SHORTCUTS
-                    ? "" : Utils.Filesystem.get_file_content (intent.path);
-                var current = value_for_intent ((!) intent, content);
-                if (current == null)
-                    return configuration_failure ((!) intent, SteamConfigurationMutationResult.FAILED, _ ("Configuration file could not be parsed."));
-                if (matches_desired ((!) intent, current)) continue;
-                if (!matches_baseline ((!) intent, current))
-                    return configuration_failure ((!) intent, SteamConfigurationMutationResult.CONFLICT, _ ("The targeted Steam setting changed externally."));
-                if (!apply_intent ((!) intent, content))
-                    return configuration_failure ((!) intent, SteamConfigurationMutationResult.FAILED, _ ("Unable to apply a pending Steam setting."));
-                aggregate = SteamConfigurationMutationResult.CHANGED;
+                if (intent == null)
+                    continue;
+                var outcome = apply_intent (target, intent, record.receipt.resource_key, record);
+                if (!outcome.accepted)
+                    return outcome;
+                if (outcome.result == SteamConfigurationMutationResult.CHANGED)
+                    aggregate = outcome.result;
             }
             return new SteamConfigurationMutation (aggregate);
+        }
+
+        private static bool is_shortcuts_prerequisite (SteamRestartPendingRecord record) {
+            return record.receipt.configuration_intent?.operation == SteamConfigurationOperation.SHORTCUTS_FILE_PRESENT;
+        }
+
+        private SteamConfigurationMutation intent_conflict (SteamConfigurationIntent intent) {
+            return configuration_failure (intent, SteamConfigurationMutationResult.CONFLICT,
+                _("The targeted Steam setting changed externally."));
         }
 
         private SteamConfigurationMutation configuration_failure (SteamConfigurationIntent intent,
@@ -452,39 +600,120 @@ namespace ProtonPlus.Services {
             default: return null;
             }
         }
-        private bool apply_intent (SteamConfigurationIntent intent, string content, Utils.VDF.Shortcuts? existing_shortcuts = null) {
-            string? modified = null;
-            switch (intent.operation) {
-            case SteamConfigurationOperation.COMPATIBILITY_MAPPING:
-                uint appid; if (!uint.try_parse (intent.field_id, out appid)) return false;
-                modified = mutate_compatibility (content, appid, intent.desired, intent.desired_present); break;
-            case SteamConfigurationOperation.LAUNCH_OPTIONS:
-                uint appid; if (!uint.try_parse (intent.field_id, out appid)) return false;
-                modified = mutate_launch (content, appid, intent.desired, intent.desired_present); break;
-            case SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS:
-                uint shortcut_id; if (!uint.try_parse (intent.field_id, out shortcut_id)) return false;
+        private SteamConfigurationMutation apply_intent (SteamRestartTarget target, SteamConfigurationIntent intent,
+            string key, SteamRestartPendingRecord? pending) {
+            for (var attempt = 0; attempt < 4; attempt++) {
                 try {
-                    if (!intent.desired_present) return false;
-                    var shortcuts = Utils.VDF.Shortcuts.load (intent.path);
-                    if (!shortcuts.set_launch_options (shortcut_id, intent.desired)) return false;
-                    shortcuts.save ();
-                    return true;
-                } catch (Error e) { return false; }
-            case SteamConfigurationOperation.SHORTCUT_PRESENCE:
-                try {
-                    var shortcuts = existing_shortcuts ?? load_shortcuts_or_empty (intent.path);
-                    if (intent.desired_present)
-                        return shortcuts.get_installed_status () || shortcut_mutator.install (shortcuts);
-                    return !shortcuts.get_installed_status () || shortcut_mutator.remove (shortcuts);
-                } catch (Error e) { return false; }
-            default: return false;
+                    if (manager.get_pending_configuration_record (target, key) != pending)
+                        return intent_conflict (intent);
+                    var file = File.new_for_path (intent.path);
+                    string? revision = null;
+                    Utils.VDF.Shortcuts? shortcuts = null;
+                    string content = "";
+                    string? current;
+                    if (intent.file == SteamConfigurationFile.SHORTCUTS) {
+                        shortcuts = load_shortcuts_revision (file, out revision);
+                        current = shortcut_value (intent, shortcuts, revision != null);
+                    } else {
+                        content = load_text_revision (file, out revision);
+                        current = value_for_intent (intent, content);
+                    }
+                    if (current == null)
+                        throw new IOError.INVALID_DATA (_("Configuration file could not be parsed."));
+                    if (matches_desired (intent, current))
+                        return new SteamConfigurationMutation (SteamConfigurationMutationResult.UNCHANGED);
+                    if (!matches_baseline (intent, current))
+                        return intent_conflict (intent);
+                    require_confirmed_stop (target);
+                    if (manager.get_pending_configuration_record (target, key) != pending)
+                        return intent_conflict (intent);
+                    if (shortcuts != null)
+                        save_shortcut_intent (intent, shortcuts, file, revision);
+                    else
+                        save_text_intent (intent, content, file, (!) revision);
+                    return new SteamConfigurationMutation (SteamConfigurationMutationResult.CHANGED);
+                } catch (IOError.WRONG_ETAG error) {
+                    continue;
+                } catch (Error error) {
+                    return configuration_failure (intent, SteamConfigurationMutationResult.FAILED, error.message);
+                }
             }
-            return modified != null && Utils.Filesystem.modify_file (intent.path, (!) modified);
+            return intent_conflict (intent);
         }
 
-        private bool ensure_shortcuts_file (string path) {
-            if (FileUtils.test (path, FileTest.IS_REGULAR)) return true;
-            try { load_shortcuts_or_empty (path).save (); return true; } catch (Error e) { return false; }
+        private static string load_text_revision (File file, out string? revision) throws Error {
+            var info = file.query_info ("standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            if (info.get_file_type () != FileType.REGULAR)
+                throw new IOError.INVALID_DATA (_("The Steam configuration is unavailable."));
+            uint8[] bytes;
+            file.load_contents (null, out bytes, out revision);
+            var text = (string) bytes;
+            if (revision == null || text.length != bytes.length)
+                throw new IOError.INVALID_DATA (_("Configuration file could not be parsed."));
+            return text;
+        }
+
+        private Utils.VDF.Shortcuts load_shortcuts_revision (File file, out string? revision) throws Error {
+            var path = file.get_path ();
+            revision = null;
+            try {
+                revision = shortcut_etag (file);
+            } catch (IOError.NOT_FOUND error) {
+                return Utils.VDF.Shortcuts.empty (path);
+            }
+            var shortcuts = Utils.VDF.Shortcuts.load (path);
+            if (shortcut_etag (file) != revision)
+                throw new IOError.WRONG_ETAG ("shortcuts.vdf changed while reading.");
+            return shortcuts;
+        }
+
+        private string? shortcut_value (SteamConfigurationIntent intent, Utils.VDF.Shortcuts shortcuts, bool file_present) {
+            switch (intent.operation) {
+            case SteamConfigurationOperation.SHORTCUTS_FILE_PRESENT:
+                return file_present ? "present" : ABSENT;
+            case SteamConfigurationOperation.SHORTCUT_PRESENCE:
+                return shortcuts.get_installed_status () ? "present" : ABSENT;
+            case SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS:
+                uint appid;
+                return uint.try_parse (intent.field_id, out appid) ? shortcuts.get_launch_options (appid) : null;
+            default:
+                return null;
+            }
+        }
+
+        private void save_shortcut_intent (SteamConfigurationIntent intent, Utils.VDF.Shortcuts shortcuts, File file,
+            string? revision) throws Error {
+            shortcuts.require_save_revision (revision);
+            if (intent.operation == SteamConfigurationOperation.SHORTCUT_PRESENCE) {
+                var saved = intent.desired_present ? shortcut_mutator.install (shortcuts) : shortcut_mutator.remove (shortcuts);
+                if (saved)
+                    return;
+                string? latest = null;
+                try { latest = shortcut_etag (file); } catch (IOError.NOT_FOUND error) {}
+                if (latest != revision)
+                    throw new IOError.WRONG_ETAG ("shortcuts.vdf changed before saving.");
+                throw new IOError.FAILED (_("Unable to apply a pending Steam setting."));
+            }
+            if (intent.operation == SteamConfigurationOperation.SHORTCUT_LAUNCH_OPTIONS) {
+                uint appid = 0;
+                if (!intent.desired_present || !uint.try_parse (intent.field_id, out appid))
+                    throw new IOError.INVALID_DATA (_("The Steam shortcut changed."));
+                if (!shortcuts.set_launch_options (appid, intent.desired))
+                    throw new IOError.INVALID_DATA (_("The Steam shortcut changed."));
+            }
+            shortcuts.save ();
+        }
+
+        private void save_text_intent (SteamConfigurationIntent intent, string content, File file, string revision) throws Error {
+            uint appid;
+            if (!uint.try_parse (intent.field_id, out appid))
+                throw new IOError.INVALID_DATA (_("Configuration file could not be parsed."));
+            var modified = intent.operation == SteamConfigurationOperation.COMPATIBILITY_MAPPING
+                ? mutate_compatibility (content, appid, intent.desired, intent.desired_present)
+                : mutate_launch (content, appid, intent.desired, intent.desired_present);
+            if (modified == null)
+                throw new IOError.FAILED (_("Unable to apply a pending Steam setting."));
+            file.replace_contents (((!) modified).data, revision, false, FileCreateFlags.NONE, null);
         }
 
         private Utils.VDF.Shortcuts load_shortcuts_or_empty (string path) throws Error {
@@ -572,39 +801,51 @@ namespace ProtonPlus.Services {
 
         internal void apply_repair_mappings (SteamRestartTarget target, string path,
             string baseline, string replacement, Gee.Set<string> relevant_keys) throws Error {
-            var current = Utils.Filesystem.read_regular_text (path);
-            validate_repair_mappings (current, baseline, replacement, relevant_keys);
-            var updated = current;
+            var file = File.new_for_path (path);
             var before = read_repair_mappings (baseline);
             var after = read_repair_mappings (replacement);
-            var receipts = new Gee.ArrayList<SteamChangeReceipt> ();
-            var iter = HashTableIter<uint, string> (after);
-            uint appid;
-            string name;
-            while (iter.next (out appid, out name)) {
-                var old = before.get (appid);
-                if (old == name)
+            for (var attempt = 0; attempt < 4; attempt++) {
+                string? revision;
+                var current = load_text_revision (file, out revision);
+                validate_repair_mappings (current, baseline, replacement, relevant_keys);
+                var updated = current;
+                var receipts = new Gee.ArrayList<SteamChangeReceipt> ();
+                var iter = HashTableIter<uint, string> (after);
+                uint appid;
+                string name;
+                while (iter.next (out appid, out name)) {
+                    var old = before.get (appid);
+                    if (old == name)
+                        continue;
+                    if (compatibility_value (updated, appid) != name)
+                        updated = plan_repair_mapping (updated, appid, old, name);
+                    var kind = appid == 0 ? SteamChangeKind.DEFAULT_COMPATIBILITY_TOOL_CHANGED
+                        : SteamChangeKind.GAME_COMPATIBILITY_TOOL_CHANGED;
+                    var key = "%s#CompatToolMapping/%u".printf (path, appid);
+                    var intent = new SteamConfigurationIntent (SteamConfigurationFile.CONFIG,
+                        SteamConfigurationOperation.COMPATIBILITY_MAPPING, path, appid.to_string (),
+                        old ?? "", name, old != null, true);
+                    receipts.add (new SteamChangeReceipt (target, kind, SteamRestartRequirement.CONSERVATIVE,
+                        key, intent.field_id, null, null, intent));
+                }
+                var snapshot = sessions.inspect (target);
+                if (snapshot.state != SteamSessionState.STOPPED || snapshot.state_confidence != SteamEvidenceLevel.CONFIRMED)
+                    throw new IOError.BUSY (_ ("Exit Steam completely before applying or resuming this repair."));
+                if (current != updated) {
+                    try {
+                        file.replace_contents (updated.data, revision, false, FileCreateFlags.NONE, null);
+                    } catch (IOError.WRONG_ETAG error) {
+                        continue;
+                    }
+                } else if (Utils.Filesystem.read_regular_text (path) != current) {
                     continue;
-                if (compatibility_value (updated, appid) != name)
-                    updated = plan_repair_mapping (updated, appid, old, name);
-                var kind = appid == 0 ? SteamChangeKind.DEFAULT_COMPATIBILITY_TOOL_CHANGED
-                    : SteamChangeKind.GAME_COMPATIBILITY_TOOL_CHANGED;
-                var key = "%s#CompatToolMapping/%u".printf (path, appid);
-                var intent = new SteamConfigurationIntent (SteamConfigurationFile.CONFIG,
-                    SteamConfigurationOperation.COMPATIBILITY_MAPPING, path, appid.to_string (),
-                    old ?? "", name, old != null, true);
-                receipts.add (new SteamChangeReceipt (target, kind, SteamRestartRequirement.CONSERVATIVE,
-                    key, intent.field_id, null, null, intent));
+                }
+                foreach (var receipt in receipts)
+                    if (manager.record_repair_configuration (receipt, snapshot) == SteamRestartRecordResult.PERSISTENCE_FAILED)
+                        throw new IOError.FAILED (manager.last_persistence_error ?? _("Unable to save Steam restart state."));
+                return;
             }
-            var snapshot = sessions.inspect (target);
-            if (snapshot.state != SteamSessionState.STOPPED || snapshot.state_confidence != SteamEvidenceLevel.CONFIRMED)
-                throw new IOError.BUSY (_ ("Exit Steam completely before applying or resuming this repair."));
-            if (Utils.Filesystem.read_regular_text (path) != current)
-                throw new IOError.BUSY (_ ("Steam config.vdf changed during the repair."));
-            if (current != updated)
-                Utils.Filesystem.replace_text_durably (path, updated);
-            foreach (var receipt in receipts)
-                manager.record_repair_configuration (receipt, snapshot);
+            throw new IOError.BUSY (_ ("Steam config.vdf changed during the repair."));
         }
 
         private string? compatibility_value (string content, uint appid) {
