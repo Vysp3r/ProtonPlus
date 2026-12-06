@@ -67,8 +67,12 @@ an existing build during compilation when its inputs change.
 - **Metadata validation** checks desktop, AppStream, and GSettings files when
   the matching host tools are available.
 
-The standalone suites in `tests/gui/` use Xvfb when available or default to the
-current display. They skip if neither can be opened. The Tools layout fixture
+The standalone suites in `tests/gui/` use separate Xvfb displays when
+`xvfb-run` is available at Meson configuration time. Install Xvfb and
+`xauth`, then reconfigure an existing build to match native CI. Meson runs GTK
+suites in sequence so `xvfb-run` processes cannot race for the same display
+number and desktop runs cannot compete for focus. Without Xvfb, the suites use
+the current desktop and skip if they cannot open a display. The Tools layout fixture
 constrains its content viewport to the requested logical width. A tiling
 compositor can enlarge the toplevel without changing the width under test.
 Narrow-layout checks assert both the content's minimum width and its allocation.
@@ -136,6 +140,10 @@ meson test -C build --print-errorlogs "ProtonPlus unit tests"
 Prefer behavior assertions over source-text or formatting assertions. For a
 bug fix, add the smallest regression that fails for the observed behavior and
 passes through the real owner of that behavior.
+Set fixture timestamps explicitly when testing file revisions. Use fixed clock
+inputs for scheduling calculations. For GTK transitions, wait for the widget
+state under test with a bounded timeout and attach popovers to a laid-out
+widget in the fixture window.
 
 ## Safety rules for tests
 

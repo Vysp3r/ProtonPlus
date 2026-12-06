@@ -93,9 +93,14 @@ void check_game_column_alignment () {
     }
     var window = new Gtk.Window () { default_width = 900, default_height = 240, child = view };
     window.present ();
-    var loop = new MainLoop ();
-    Timeout.add (200, () => { loop.quit (); return Source.REMOVE; });
-    loop.run ();
+    wait_for_widget_ui ("the game column labels to be allocated", () => {
+        for (int i = 1; i < headings.length; i++) {
+            if ((find_layout_label (view, headings[i])?.get_width () ?? 0) == 0 ||
+                (find_layout_label (view, values[i])?.get_width () ?? 0) == 0)
+                return false;
+        }
+        return true;
+    });
     for (int i = 1; i < headings.length; i++) {
         var header = find_layout_label (view, headings[i]);
         var value = find_layout_label (view, values[i]);
@@ -278,9 +283,11 @@ void check_inline_combo () {
 
     var popover = find_widget (combo, widget => widget is Gtk.Popover) as Gtk.Popover;
     assert (popover != null);
+    wait_for_widget_ui ("the WoW64 row allocation", () => combo.get_width () > 0);
     combo.activate ();
-    assert (popover.visible);
+    wait_for_widget_ui ("the WoW64 popover to open", () => popover.get_mapped ());
     editor.set_capability_context (new LaunchCommandCapabilityContext ({ LaunchOptionCapability.PROTON }));
+    wait_for_widget_ui ("the WoW64 popover to close", () => !popover.visible);
     assert (!combo.activatable && !popover.visible && remove.is_sensitive ());
     combo.activate ();
     assert (!popover.visible && editor.prepare_write ().launch_line == first);
@@ -485,6 +492,9 @@ void check_launch_option_blocker_layout () {
     };
     var window = new Adw.Window () { default_width = 1500, default_height = 640, content = viewport };
     window.present ();
+    wait_for_widget_ui ("the launch option blocker to be mapped", () => message.get_mapped () && action.get_mapped ());
+    var clock = window.get_frame_clock ();
+    assert (clock != null);
     foreach (int width in new int[] { 1500, 430 }) {
         viewport.maximum_size = width;
         viewport.tightening_threshold = width;
@@ -492,10 +502,11 @@ void check_launch_option_blocker_layout () {
         float left_edge = -1;
         foreach (var text in new string[] { "2 launch options have unmet requirements.",
             "“AMD Reflex preset: allow DXVK-NVAPI” requires “Use Reflex in the Vulkan low-latency layer”." }) {
+            bool painted = false;
+            var painted_handler = clock.after_paint.connect (() => { painted = true; });
             message.label = text;
-            var loop = new MainLoop ();
-            Timeout.add (200, () => { loop.quit (); return Source.REMOVE; });
-            loop.run ();
+            wait_for_widget_ui ("the launch option blocker layout to be painted", () => painted);
+            clock.disconnect (painted_handler);
             Graphene.Rect message_bounds, action_bounds;
             assert (message.get_mapped () && action.get_mapped ());
             assert (message.compute_bounds (blocker, out message_bounds));
@@ -741,9 +752,9 @@ void check_custom_wrapper_draft () {
     window.destroy ();
 }
 
-private delegate bool ProfileTestCondition ();
+private delegate bool WidgetTestCondition ();
 
-void wait_for_profile_ui (string phase, ProfileTestCondition completed) {
+void wait_for_widget_ui (string phase, WidgetTestCondition completed) {
     var deadline = get_monotonic_time () + 5000000;
     while (!completed () && get_monotonic_time () < deadline) {
         while (MainContext.default ().iteration (false)) {
@@ -797,7 +808,7 @@ void check_lsfg_vk_batch () {
     var missing = new ProtonPlus.Services.LsfgVkSetup (ProtonPlus.Services.LsfgVkAvailability.MISSING);
     var setup_row = find_widget (lsfg, widget => widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Setup")
         as Adw.ActionRow;
-    wait_for_profile_ui ("the fixture setup result", () =>
+    wait_for_widget_ui ("the fixture setup result", () =>
         setup_row.subtitle == "Vulkan layer missing · lsfg-vk.dll missing");
     editor.set_lsfg_vk_setup (missing, true);
     var guide = find_widget (setup_row, widget => widget is Gtk.LinkButton) as Gtk.LinkButton;
@@ -879,7 +890,7 @@ void check_lsfg_vk_batch () {
     lsfg.expanded = true;
     var create = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Create profile") as Gtk.Button;
     assert (create != null);
-    wait_for_profile_ui ("the Create profile button", () => create.get_mapped () && window.visible_dialog == null);
+    wait_for_widget_ui ("the Create profile button", () => create.get_mapped () && window.visible_dialog == null);
     create.clicked ();
     var dialog = window.visible_dialog as Adw.AlertDialog;
     assert (dialog != null && dialog.heading == "Create lsfg-vk profile");
@@ -899,7 +910,7 @@ void check_lsfg_vk_batch () {
     var save = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Create") as Gtk.Button;
     assert (save != null && save.sensitive);
     save.clicked ();
-    wait_for_profile_ui ("the new profile to be assigned", () => editor.prepare_write ().writing_allowed &&
+    wait_for_widget_ui ("the new profile to be assigned", () => editor.prepare_write ().writing_allowed &&
         editor.prepare_write ().launch_line.contains ("LSFGVK_CONFIG="));
     var assigned = editor.prepare_write ().launch_line;
     var selected = LsfgVkOptions.from_command (parser.parse (assigned));
@@ -920,13 +931,13 @@ void check_lsfg_vk_batch () {
     var manual = LsfgVkOptions.from_command (parser.parse (editor.prepare_write ().launch_line));
     assert (manual.profile == selected.profile && manual.config_path == null);
     picker.selected = saved_index;
-    wait_for_profile_ui ("the saved profile to be selected", () => editor.prepare_write ().writing_allowed);
+    wait_for_widget_ui ("the saved profile to be selected", () => editor.prepare_write ().writing_allowed);
     assert (picker.selected == saved_index && editor.prepare_write ().launch_line == assigned);
     editor.set_text (assigned);
     lsfg.expanded = true;
     var edit = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Edit profile") as Gtk.Button;
     assert (edit != null);
-    wait_for_profile_ui ("the Edit profile button", () => edit.get_mapped () && window.visible_dialog == null);
+    wait_for_widget_ui ("the Edit profile button", () => edit.get_mapped () && window.visible_dialog == null);
     edit.clicked ();
     dialog = window.visible_dialog as Adw.AlertDialog;
     assert (dialog != null && dialog.heading == "Edit lsfg-vk profile");
@@ -941,7 +952,7 @@ void check_lsfg_vk_batch () {
     save = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Save") as Gtk.Button;
     assert (save != null && save.sensitive);
     save.clicked ();
-    wait_for_profile_ui ("the edited profile to be saved", () => {
+    wait_for_widget_ui ("the edited profile to be saved", () => {
         try {
             var profiles = store.list_profiles ();
             return profiles.size == 1 && profiles[0].path == selected.config_path && profiles[0].flow_scale_percent == 75;
@@ -952,14 +963,14 @@ void check_lsfg_vk_batch () {
     assert (editor.prepare_write ().launch_line == assigned && !editor.prepare_write ().requires_persistence);
     var remove_profile = find_widget (lsfg, widget => widget is Gtk.Button && widget.tooltip_text == "Delete profile") as Gtk.Button;
     assert (remove_profile != null);
-    wait_for_profile_ui ("the Delete profile button", () => remove_profile.get_mapped () && remove_profile.sensitive && window.visible_dialog == null);
+    wait_for_widget_ui ("the Delete profile button", () => remove_profile.get_mapped () && remove_profile.sensitive && window.visible_dialog == null);
     remove_profile.clicked ();
     dialog = window.visible_dialog as Adw.AlertDialog;
     assert (dialog != null && dialog.heading == "Delete lsfg-vk profile?");
     assert (dialog.body.contains ("Fixture profile") && dialog.default_response == "cancel");
     var cancel = find_widget (dialog, widget => widget is Gtk.Button && ((Gtk.Button) widget).label == "Cancel") as Gtk.Button;
     cancel.clicked ();
-    wait_for_profile_ui ("the deletion prompt to close", () => window.visible_dialog == null);
+    wait_for_widget_ui ("the deletion prompt to close", () => window.visible_dialog == null);
     assert (FileUtils.test (selected.config_path, FileTest.IS_REGULAR));
 
     remove_profile.clicked ();
@@ -967,7 +978,7 @@ void check_lsfg_vk_batch () {
     var confirm_delete = find_widget (dialog, widget => widget is Gtk.Button &&
         ((Gtk.Button) widget).label == "Delete") as Gtk.Button;
     confirm_delete.clicked ();
-    wait_for_profile_ui ("the saved profile to be deleted", () => !FileUtils.test (selected.config_path, FileTest.EXISTS) && !remove_profile.get_mapped ());
+    wait_for_widget_ui ("the saved profile to be deleted", () => !FileUtils.test (selected.config_path, FileTest.EXISTS) && !remove_profile.get_mapped ());
     assert (editor.prepare_write ().launch_line == assigned && !editor.prepare_write ().requires_persistence);
     assert (picker.selected == 1 && picker.model.get_n_items () == 2);
     picker.selected = 0;
@@ -976,7 +987,7 @@ void check_lsfg_vk_batch () {
     assert (editor.prepare_write ().launch_line == "");
 
     ((Gtk.CheckButton) force.activatable_widget).active = true;
-    wait_for_profile_ui ("the second Create profile button", () => create.get_mapped () && create.sensitive && window.visible_dialog == null);
+    wait_for_widget_ui ("the second Create profile button", () => create.get_mapped () && create.sensitive && window.visible_dialog == null);
     create.clicked ();
     dialog = window.visible_dialog as Adw.AlertDialog;
     name_field = find_widget (dialog, widget => widget is Adw.EntryRow &&
@@ -984,7 +995,7 @@ void check_lsfg_vk_batch () {
     name_field.text = "Created in background";
     dialog.response ("create");
     entry.text = "Newer manual choice";
-    wait_for_profile_ui ("the background profile to be saved", () => picker.model.get_n_items () == 2 && create.sensitive);
+    wait_for_widget_ui ("the background profile to be saved", () => picker.model.get_n_items () == 2 && create.sensitive);
     var newer = LsfgVkOptions.from_command (parser.parse (editor.prepare_write ().launch_line));
     assert (picker.selected == 0 && newer.profile == "Newer manual choice" && newer.config_path == null);
     try {
@@ -1039,6 +1050,7 @@ int run_widget_tests (string[] args) {
     if (!Gtk.init_check ())
         return 77;
     Adw.init ();
+    Gtk.Settings.get_default ().gtk_enable_animations = false;
     if ("--lsfg-vk" in args) {
         check_lsfg_vk_batch ();
         return 0;

@@ -203,6 +203,19 @@ namespace ProtonPlus.Utils {
             }
         }
 
+        /// Calculates the next shared deadline for a chunk at a positive speed limit.
+        public static int64 next_throttle_deadline (int64 previous_deadline_us, int64 transfer_started_us,
+            int64 now_us, int64 bytes_written, int64 speed_limit) {
+            int64 schedule_base_us = previous_deadline_us;
+            if (transfer_started_us > schedule_base_us && transfer_started_us < now_us)
+                schedule_base_us = transfer_started_us;
+            if (schedule_base_us == 0)
+                schedule_base_us = now_us;
+
+            int64 chunk_budget_us = (bytes_written * 1000000) / speed_limit;
+            return int64.max (schedule_base_us + chunk_budget_us, now_us);
+        }
+
         /// Applies a shared throttle budget across all active downloads.
         public async void throttle_global_download_bytes (
             int64 bytes_written,
@@ -220,20 +233,9 @@ namespace ProtonPlus.Utils {
                 return;
 
             int64 now_us = get_monotonic_time ();
-            int64 schedule_base_us = global_throttle_next_allowed_time_us;
-            if (transfer_started_us > schedule_base_us && transfer_started_us < now_us)
-                schedule_base_us = transfer_started_us;
-            if (schedule_base_us == 0)
-                schedule_base_us = now_us;
-
-            int64 chunk_budget_us = (bytes_written * 1000000) / speed_limit;
-            global_throttle_next_allowed_time_us = schedule_base_us + chunk_budget_us;
-
-            if (global_throttle_next_allowed_time_us < now_us)
-                global_throttle_next_allowed_time_us = now_us;
-
-            int64 delay_us = global_throttle_next_allowed_time_us - now_us;
-            if (delay_us > 0)
+            global_throttle_next_allowed_time_us = next_throttle_deadline (global_throttle_next_allowed_time_us,
+                transfer_started_us, now_us, bytes_written, speed_limit);
+            if (global_throttle_next_allowed_time_us > now_us)
                 yield wait_for_throttle_deadline (
                     global_throttle_next_allowed_time_us,
                     expected_generation,

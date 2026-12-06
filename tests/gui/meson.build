@@ -16,32 +16,30 @@ foreach gui_test : [
     {
         'target': 'launch-option-flags-widget-test',
         'name': 'Launch option flag widgets',
-        'environment': [],
+        'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C'],
     },
     {
         'target': 'tools-presentation-test',
         'name': 'Tools presentation',
         'environment': ['PROTONPLUS_TEST_FIXTURES=' + (meson.project_source_root() / 'tests' / 'fixtures')],
-        'requires_exclusive_display': true,
     },
     {
         'target': 'games-presentation-test',
         'name': 'Games presentation',
         'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C'],
         'xvfb_args': ['-s', '-screen 0 1280x1024x24'],
+        'timeout': 60,
     },
     {
         'target': 'help-presentation-test',
         'name': 'Help presentation',
         'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C'],
-        'requires_exclusive_display': true,
     },
     {
         'target': 'preferences-presentation-test',
         'name': 'Preferences presentation',
         'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C',
             'PROTONPLUS_TEST_DATA=' + (meson.project_source_root() / 'data')],
-        'requires_exclusive_display': true,
     },
 ]
     gui_test_exe = executable(
@@ -53,13 +51,16 @@ foreach gui_test : [
         vala_args: ['--target-glib=2.58'],
     )
     gui_test_env = ['GTK_A11Y=none'] + gui_test['environment']
+    gui_test_timeout = gui_test.get('timeout', 30)
+    # Some xvfb-run versions race while choosing display numbers. Without
+    # Xvfb, the fixtures share the desktop focus.
     if xvfb_run.found()
         test(gui_test['name'], xvfb_run,
             args: ['-a'] + gui_test.get('xvfb_args', []) + [gui_test_exe],
-            env: ['GDK_BACKEND=x11'] + gui_test_env)
+            env: ['GDK_BACKEND=x11'] + gui_test_env, is_parallel: false,
+            timeout: gui_test_timeout)
     else
-        # Focus-sensitive suites need exclusive access to a shared display.
         test(gui_test['name'], gui_test_exe, env: gui_test_env,
-            is_parallel: not gui_test.get('requires_exclusive_display', false))
+            is_parallel: false, timeout: gui_test_timeout)
     endif
 endforeach

@@ -75,6 +75,16 @@ class DeferredSteamLibrary : Models.Launchers.Steam {
     }
 }
 
+class GamesSetupFixture : Object, Services.LsfgVkProbeBackend {
+    public async string? inspect (string[] argv, Cancellable cancellable) {
+        return null;
+    }
+}
+
+ProtonPlus.Widgets.Games.Box fixture_games_page () {
+    return new ProtonPlus.Widgets.Games.Box (new Services.LsfgVkSetupProbe (new GamesSetupFixture ()));
+}
+
 delegate bool WidgetMatches (Gtk.Widget widget);
 
 Gtk.Widget? find_widget (Gtk.Widget root, WidgetMatches matches) {
@@ -270,7 +280,7 @@ void check_selection_scope_and_scoped_retry (string root) {
     wait_for_library_load (first);
     wait_for_library_load (second);
 
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var viewport = new Adw.Clamp () {
         maximum_size = 430,
         tightening_threshold = 430,
@@ -283,10 +293,11 @@ void check_selection_scope_and_scoped_retry (string root) {
         vscrollbar_policy = Gtk.PolicyType.NEVER,
         child = viewport
     };
+    var toolbar_view = new Adw.ToolbarView () { content = scrolled };
     var window = new Adw.Window () {
         default_width = 850,
         default_height = 650,
-        content = scrolled
+        content = toolbar_view
     };
     page.set_selected_launcher (first);
     window.present ();
@@ -379,10 +390,14 @@ void check_selection_scope_and_scoped_retry (string root) {
     var title = page.get_header_presentation ().title_widget;
     var selected = find_widget (title, widget => widget is Gtk.MenuButton) as Gtk.MenuButton;
     assert (selected != null && selected.label == "2 games selected");
-    var menu_window = new Gtk.Window () { transient_for = window, child = title };
-    menu_window.present ();
-    selected.popup ();
+    var header = new Adw.HeaderBar () { title_widget = title };
+    toolbar_view.add_top_bar (header);
+    wait_for_layout (() => selected.get_mapped () && selected.get_width () > 0);
+    assert (selected.get_mapped () && selected.get_width () > 0);
     var dropdown = selected.get_popover ();
+    // Programmatic activation has no Wayland input serial for a popup grab.
+    dropdown.autohide = false;
+    selected.popup ();
     wait_for_layout (() => dropdown.get_mapped ());
     assert (dropdown.get_mapped ());
     assert (find_widget (dropdown, widget => widget is Gtk.Label && ((Gtk.Label) widget).label == "Alpha") != null);
@@ -390,8 +405,8 @@ void check_selection_scope_and_scoped_retry (string root) {
     assert (find_widget (dropdown, widget => widget is Gtk.Label && ((Gtk.Label) widget).label == selected.label) == null);
     assert (find_widget (page, widget => widget is Adw.ExpanderRow && ((Adw.ExpanderRow) widget).title == "Affected games") == null);
     selected.popdown ();
-    menu_window.set_child (null);
-    menu_window.destroy ();
+    header.title_widget = null;
+    toolbar_view.remove (header);
 
     var autogen = new Models.Launchers.ProtonAutogen (first, root, false);
     load_autogen_library (autogen);
@@ -791,7 +806,7 @@ void check_steam_compatibility_editor (string parent) throws Error {
     launcher.register_compatibility_tool (new Models.CompatibilityTool ("Fixture Proton", "fixture-proton",
         tool_path, Models.CompatibilityToolRuntimeKind.PROTON));
 
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var viewport = new Adw.Clamp () {
         maximum_size = 850, tightening_threshold = 850, width_request = 850, child = page
     };
@@ -818,8 +833,12 @@ void check_steam_compatibility_editor (string parent) throws Error {
     assert (alpha_actions != null);
     var game_menu = find_widget (alpha_actions, widget => widget is Gtk.MenuButton) as Gtk.MenuButton;
     assert (game_menu != null);
-    game_menu.popup ();
+    wait_for_layout (() => game_menu.get_width () > 0);
+    assert (game_menu.get_width () > 0);
     var popover = game_menu.get_popover ();
+    // This fixture measures menu layout without grabbing compositor input.
+    popover.autohide = false;
+    game_menu.popup ();
     wait_for_layout (() => popover.get_mapped ());
     var anti_cheat = find_widget (popover, widget => widget is Gtk.Label &&
         ((Gtk.Label) widget).get_text () == "Anti-Cheat: Loading…");
@@ -1177,7 +1196,7 @@ void check_proton_autogen_game_edit (string root) throws Error {
     var launcher = new Models.Launchers.ProtonAutogen (steam, root, true);
     load_autogen_library (launcher);
 
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var viewport = new Adw.Clamp () {
         maximum_size = 850, tightening_threshold = 850, width_request = 850, child = page
     };
@@ -1314,7 +1333,7 @@ void check_lutris_library_states (string root) throws Error {
     FileUtils.set_contents (db_file, "invalid database");
     var service = new Services.LutrisConfigurationService (true, root, root, root, new PresentationLutrisBackend ());
     var launcher = new DeferredLutrisLibrary (service);
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var window = new Adw.Window () { default_width = 850, default_height = 650, content = page };
     page.set_selected_launcher (launcher);
     window.present ();
@@ -1697,7 +1716,7 @@ void check_faugus_library_and_editor (string root) throws Error {
         root, root, root, root, root, native_service);
     var flatpak = new Models.Launchers.FaugusLauncher (Models.Launcher.InstallationTypes.FLATPAK,
         root, root, root, root, root, flatpak_service);
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var window = new Adw.Window () { default_width = 850, default_height = 650, content = page };
 
     page.set_selected_launcher (native);
@@ -1821,7 +1840,7 @@ void check_heroic_library_states_and_actions (string home) throws Error {
     var service = new Services.HeroicLaunchService (false, Path.build_filename (home, "applications"), backend.spawn);
     var native = new Models.Launchers.HeroicGamesLauncher (Models.Launcher.InstallationTypes.SYSTEM, home, home, service);
     var flatpak = new Models.Launchers.HeroicGamesLauncher (Models.Launcher.InstallationTypes.FLATPAK, home, home, service);
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var window = new Adw.Window () { default_width = 850, default_height = 650, content = page };
     window.present ();
     page.set_selected_launcher (flatpak);
@@ -1948,7 +1967,7 @@ void check_bottles_library_states_and_actions (string root) throws Error {
     var backend = new PresentationBottlesCli (prefix);
     var launcher = new Models.Launchers.Bottles (Models.Launcher.InstallationTypes.FLATPAK,
         new Services.BottlesLibrary (true, false, backend));
-    var page = new ProtonPlus.Widgets.Games.Box ();
+    var page = fixture_games_page ();
     var viewport = new Adw.Clamp () { maximum_size = 1000, tightening_threshold = 1000, width_request = 1000, child = page };
     var window = new Adw.Window () { default_width = 1100, default_height = 650,
         content = new Gtk.ScrolledWindow () {
@@ -2062,17 +2081,24 @@ void check_bottles_library_states_and_actions (string root) throws Error {
 }
 
 int main (string[] args) {
-    Environment.set_variable ("GSETTINGS_BACKEND", "memory", true);
-    if (!Gtk.init_check ())
-        return 77;
-    Adw.init ();
-    Gtk.Settings.get_default ().gtk_enable_animations = false;
     string root;
     try {
         root = DirUtils.make_tmp ("protonplus-games-presentation-XXXXXX");
     } catch (Error e) {
         error ("%s", e.message);
     }
+    Environment.set_variable ("GSETTINGS_BACKEND", "memory", true);
+    Environment.set_variable ("XDG_DATA_HOME", root, true);
+    var status = run_games_tests (args, root);
+    assert (DirUtils.remove (root) == 0);
+    return status;
+}
+
+int run_games_tests (string[] args, string root) {
+    if (!Gtk.init_check ())
+        return 77;
+    Adw.init ();
+    Gtk.Settings.get_default ().gtk_enable_animations = false;
     if ("--lutris" in args || "--optiscaler" in args) {
         try {
             if ("--optiscaler" in args)
@@ -2082,7 +2108,6 @@ int main (string[] args) {
         } catch (Error error) {
             GLib.error ("%s", error.message);
         }
-        assert (DirUtils.remove (root) == 0);
         return 0;
     }
     check_binding_selection_and_activation (root);
@@ -2107,6 +2132,5 @@ int main (string[] args) {
     } catch (Error error) {
         GLib.error ("%s", error.message);
     }
-    assert (DirUtils.remove (root) == 0);
     return 0;
 }
