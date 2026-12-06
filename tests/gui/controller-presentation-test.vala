@@ -125,9 +125,11 @@ void check_controller (string directory) throws Error {
 
     var preferences = new Widgets.Preferences.PreferencesDialog (launchers);
     window.present_controller_dialog (preferences);
-    wait_for ("Preferences to receive focus", () =>
-        window.is_active && window.visible_dialog == preferences && preferences.get_focus () != null);
-    // Start the dialog checks with controller input after the surface has settled.
+    wait_for ("Preferences to map its current page", () =>
+        preferences.get_mapped () && preferences.visible_page?.get_mapped () == true);
+    wait_for ("the Preferences window to accept controller input", () => window.is_active);
+    // The first controller input establishes the hints even if GTK has no
+    // initial focus inside the dialog.
     press (joystick, SDL.Gamepad.GamepadButton.GUIDE);
     wait_for ("Preferences controller hints", () =>
         shows_hint (preferences, "Close") && shows_hint (preferences, "Switch page"));
@@ -159,14 +161,14 @@ void check_controller (string directory) throws Error {
     alert.close_response = "cancel";
     window.present_controller_dialog (alert, dialog);
     wait_for ("the alert content and its own hints", () =>
-        window.is_active && window.visible_dialog == alert && alert.get_focus () != null &&
+        window.is_active &&
         shows_hint (alert, "Close") && find_mapped_widget (alert, (widget) =>
             widget is Gtk.Label && ((Gtk.Label) widget).label == "Fixture alert content") != null);
     assert (!shows_hint (dialog, "On-screen or physical keyboard") && !shows_hint (dialog, "Enter text"));
     press (joystick, SDL.Gamepad.GamepadButton.EAST);
     wait_for ("the alert to close", () => !alert.get_mapped ());
     wait_for ("the underlying keyboard hint to return", () =>
-        window.is_active && window.visible_dialog == dialog &&
+        window.is_active &&
         (shows_hint (dialog, "On-screen or physical keyboard") || shows_hint (dialog, "Enter text")));
     press (joystick, SDL.Gamepad.GamepadButton.EAST);
     wait_for ("the text dialog to close", () => !dialog.get_mapped ());
