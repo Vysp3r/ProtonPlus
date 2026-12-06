@@ -125,8 +125,11 @@ void check_controller (string directory) throws Error {
 
     var preferences = new Widgets.Preferences.PreferencesDialog (launchers);
     window.present_controller_dialog (preferences);
+    wait_for ("Preferences to receive focus", () =>
+        window.is_active && window.visible_dialog == preferences && preferences.get_focus () != null);
+    // Start the dialog checks with controller input after the surface has settled.
+    press (joystick, SDL.Gamepad.GamepadButton.GUIDE);
     wait_for ("Preferences controller hints", () =>
-        window.is_active && preferences.get_focus () != null &&
         shows_hint (preferences, "Close") && shows_hint (preferences, "Switch page"));
     var page = preferences.visible_page;
     press (joystick, SDL.Gamepad.GamepadButton.RIGHT_SHOULDER);
@@ -156,12 +159,14 @@ void check_controller (string directory) throws Error {
     alert.close_response = "cancel";
     window.present_controller_dialog (alert, dialog);
     wait_for ("the alert content and its own hints", () =>
+        window.is_active && window.visible_dialog == alert && alert.get_focus () != null &&
         shows_hint (alert, "Close") && find_mapped_widget (alert, (widget) =>
             widget is Gtk.Label && ((Gtk.Label) widget).label == "Fixture alert content") != null);
     assert (!shows_hint (dialog, "On-screen or physical keyboard") && !shows_hint (dialog, "Enter text"));
     press (joystick, SDL.Gamepad.GamepadButton.EAST);
+    wait_for ("the alert to close", () => !alert.get_mapped ());
     wait_for ("the underlying keyboard hint to return", () =>
-        !alert.get_mapped () &&
+        window.is_active && window.visible_dialog == dialog &&
         (shows_hint (dialog, "On-screen or physical keyboard") || shows_hint (dialog, "Enter text")));
     press (joystick, SDL.Gamepad.GamepadButton.EAST);
     wait_for ("the text dialog to close", () => !dialog.get_mapped ());

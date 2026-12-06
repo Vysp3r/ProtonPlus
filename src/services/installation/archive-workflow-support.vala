@@ -34,6 +34,12 @@ namespace ProtonPlus.Services {
     /// Shares only cache/workspace mechanics.  Extraction and promotion stay
     /// in their respective workflows because their transaction shapes differ.
     public class ArchiveWorkflowSupport : Object {
+        // Older Vala POSIX bindings omit these timestamp sentinels.
+        [CCode (cname = "UTIME_OMIT", cheader_filename = "sys/stat.h")]
+        private static extern const long UTIME_OMIT;
+        [CCode (cname = "UTIME_NOW", cheader_filename = "sys/stat.h")]
+        private static extern const long UTIME_NOW;
+
         private enum ArchiveValidation {
             INVALID,
             VALID,
@@ -173,8 +179,8 @@ namespace ProtonPlus.Services {
 
                 // Use the cached inode's modification time to track last use.
                 Posix.timespec[] times = {
-                    { 0, Posix.UTIME_OMIT },
-                    { 0, Posix.UTIME_NOW }
+                    { 0, UTIME_OMIT },
+                    { 0, UTIME_NOW }
                 };
                 Posix.futimens (operation.cached_entry_fd, times);
                 return true;

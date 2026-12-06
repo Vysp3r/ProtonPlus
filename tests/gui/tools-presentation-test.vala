@@ -320,7 +320,7 @@ void check_build_choices (Models.Group group) {
     assert (box.refresh_button.get_mapped () && !box.refresh_button.hexpand);
     assert (((Adw.ButtonContent) box.refresh_button.child).label == "");
     assert (box.controller_focus_direction (build, Utils.ControllerNavigationDirection.RIGHT));
-    assert (box.refresh_button.has_focus);
+    assert (box.refresh_button.is_focus ());
     build.selected = 1;
     settle ();
     var job = rows[2].get_data<Services.InstallJob> ("job");
@@ -358,9 +358,9 @@ void check_preview_section (Models.Group group) {
     assert (stable.get_parent ().get_parent () == box.variant_box.get_parent ());
     assert (preview.get_parent ().get_next_sibling () == box.refresh_button);
     assert (box.controller_focus_direction (preview, Utils.ControllerNavigationDirection.RIGHT));
-    assert (box.refresh_button.has_focus);
+    assert (box.refresh_button.is_focus ());
     assert (box.controller_focus_direction (box.refresh_button, Utils.ControllerNavigationDirection.LEFT));
-    assert (preview.has_focus);
+    assert (preview.is_focus ());
     assert (rows[0].title == "Latest (cachyos-11.0-20261201-base)");
     assert (rows[0].get_child_visible () && !rows[1].get_child_visible () && rows[2].get_child_visible ());
     assert (box.controller_activate (preview));
@@ -429,7 +429,8 @@ void check_tool_heading (Widgets.Tools.GroupBox group_box, Widgets.Tools.Release
     assert (row.get_data<Gtk.Button> ("repository-button") == null);
     assert (box.refresh_button.get_mapped () && box.refresh_button.hexpand);
     assert (((Adw.ButtonContent) box.refresh_button.child).label == "Check for new releases");
-    assert (box.focus_first_controller_target () && box.refresh_button.has_focus);
+    // The compositor can activate the fixture window independently of GTK focus.
+    assert (box.focus_first_controller_target () && box.refresh_button.is_focus ());
     var state = row.get_data<Gtk.Label> ("state-label");
     // Exercise the layout of an installed status without touching tool storage.
     state.label = "Installed";
@@ -488,7 +489,7 @@ void check_inline_transitions (Models.Launcher launcher, Models.Group group) {
     assert (releases.is_showing_tool (second));
     assert (repository.is_ancestor (first_row) && repository.get_mapped ());
     assert (group_box.controller_focus_direction (first_row, Utils.ControllerNavigationDirection.RIGHT));
-    assert (repository.has_focus);
+    assert (repository.is_focus ());
     assert (group_box.controller_focus_direction (repository, Utils.ControllerNavigationDirection.LEFT));
     var focused = window.get_focus ();
     assert (focused != null && (focused == first_row || focused.is_ancestor (first_row)));

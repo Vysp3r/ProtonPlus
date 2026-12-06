@@ -19,6 +19,7 @@ namespace ProtonPlus.Utils {
             public ulong state_handler = 0;
             public ulong destroy_handler = 0;
             public ulong can_close_handler = 0;
+            public ulong focus_handler = 0;
 
             public GtkSurface (ControllerSurfaceKind kind, Gtk.Widget widget,
                 Gtk.Widget? opener = null, Gtk.Widget? initial_focus = null) {
@@ -269,6 +270,12 @@ namespace ProtonPlus.Utils {
                 registered_surfaces.add (surface);
                 surface.state_handler = dialog.closed.connect (() => unregister_dialog (dialog));
                 surface.can_close_handler = dialog.notify["can-close"].connect (refresh_presentation);
+                surface.focus_handler = dialog.notify["focus-widget"].connect (() => {
+                    if (surface == get_active_surface ()) {
+                        sync_highlight ();
+                        refresh_presentation ();
+                    }
+                });
             }
 
             surface_policy.present (surface);
@@ -350,9 +357,12 @@ namespace ProtonPlus.Utils {
                 widget.disconnect (surface.destroy_handler);
             if (widget != null && surface.can_close_handler != 0)
                 widget.disconnect (surface.can_close_handler);
+            if (widget != null && surface.focus_handler != 0)
+                widget.disconnect (surface.focus_handler);
             surface.state_handler = 0;
             surface.destroy_handler = 0;
             surface.can_close_handler = 0;
+            surface.focus_handler = 0;
             surface.widget = null;
             surface.opener = null;
             surface.initial_focus = null;
