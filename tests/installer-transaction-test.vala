@@ -1321,10 +1321,8 @@ namespace AppTests.InstallerTransactionTest {
             var fd = Posix.open (path, Posix.O_CREAT | Posix.O_WRONLY, 0600);
             assert (fd >= 0);
             assert (Posix.ftruncate (fd, 5L * 1024 * 1024 * 1024) == 0);
-            Posix.timespec[] times = {
-                { 0, Posix.UTIME_OMIT },
-                { path == older ? 1000 : 2000, 0 }
-            };
+            var timestamp = path == older ? 1000 : 2000;
+            Posix.timespec[] times = { { timestamp, 0 }, { timestamp, 0 } };
             assert (Posix.futimens (fd, times) == 0);
             Posix.close (fd);
         }
