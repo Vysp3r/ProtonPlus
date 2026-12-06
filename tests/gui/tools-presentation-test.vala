@@ -436,13 +436,19 @@ void check_tool_heading (Widgets.Tools.GroupBox group_box, Widgets.Tools.Release
     state.label = "Installed";
     state.visible = true;
     state.get_parent ().visible = true;
-    settle ();
     assert (state.has_css_class ("tool-metadata-pill"));
     var description = find_label (row, "Run Windows games on Linux");
-    Graphene.Rect description_bounds, state_bounds;
-    assert (description.compute_bounds (row, out description_bounds));
-    assert (state.compute_bounds (row, out state_bounds));
-    assert (state_bounds.origin.y >= description_bounds.origin.y + description_bounds.size.height);
+    Graphene.Rect description_bounds = {}, state_bounds = {};
+    var deadline = get_monotonic_time () + 3 * TimeSpan.SECOND;
+    bool allocated = false;
+    while (!allocated && get_monotonic_time () < deadline) {
+        settle (20);
+        allocated = description.compute_bounds (row, out description_bounds) &&
+            state.compute_bounds (row, out state_bounds) &&
+            state.get_mapped () && state_bounds.size.height > 0 &&
+            state_bounds.origin.y >= description_bounds.origin.y + description_bounds.size.height;
+    }
+    assert (allocated);
     assert (Math.fabs (state_bounds.origin.x - description_bounds.origin.x) < 1.0);
 }
 
@@ -1230,9 +1236,9 @@ void check_installed_renders_before_lookup (string root) {
     Globals.CPU_CAPABILITIES = previous_cpu;
 }
 
-void settle () {
+void settle (uint milliseconds = 350) {
     var loop = new MainLoop ();
-    Timeout.add (350, () => { loop.quit (); return Source.REMOVE; });
+    Timeout.add (milliseconds, () => { loop.quit (); return Source.REMOVE; });
     loop.run ();
 }
 

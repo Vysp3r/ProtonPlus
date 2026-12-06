@@ -280,6 +280,8 @@ namespace ProtonPlus.Utils {
 
             surface_policy.present (surface);
             surface_changed (surface);
+            if (controller_active)
+                schedule_initial_focus (surface);
         }
 
         void unregister_dialog (Adw.Dialog dialog) {

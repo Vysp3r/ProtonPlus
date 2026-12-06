@@ -161,7 +161,9 @@ namespace ProtonPlus.Services {
                             }
                             source = pending.desired_present ? pending.desired : ABSENT;
                         }
-                        var displayed = source == ABSENT ? "" : binary ? ((!) source).replace ("\\\"", "\"") : (!) source;
+                        var displayed = source == ABSENT ? "" : (!) source;
+                        if (binary)
+                            displayed = displayed.replace ("\\\"", "\"");
                         var written = new LaunchCommandWriter ().prepare_against_current (request, displayed);
                         if (written == null || !written.writing_allowed) {
                             outcome = intent_conflict (intent);

@@ -36,9 +36,9 @@ namespace ProtonPlus.Services {
     public class ArchiveWorkflowSupport : Object {
         // Older Vala POSIX bindings omit these timestamp sentinels.
         [CCode (cname = "UTIME_OMIT", cheader_filename = "sys/stat.h")]
-        private static extern const long UTIME_OMIT;
+        private extern const long UTIME_OMIT;
         [CCode (cname = "UTIME_NOW", cheader_filename = "sys/stat.h")]
-        private static extern const long UTIME_NOW;
+        private extern const long UTIME_NOW;
 
         private enum ArchiveValidation {
             INVALID,
