@@ -1203,12 +1203,13 @@ namespace ProtonPlus.Utils {
 
         Gtk.Widget? get_focused_widget () {
             var surface = get_active_surface ();
-            Gtk.Widget? focused = null;
-            if (surface.widget is Adw.Dialog)
-                focused = ((Adw.Dialog) surface.widget).get_focus ();
-            if (focused == null)
-                focused = window.get_focus ();
-            return is_inside_surface (focused, surface) ? focused : null;
+            var focused = window.get_focus ();
+            if (is_inside_surface (focused, surface))
+                return focused;
+
+            var dialog = surface.widget as Adw.Dialog;
+            var dialog_focus = dialog?.get_focus ();
+            return is_inside_surface (dialog_focus, surface) ? dialog_focus : null;
         }
 
         GtkSurface get_active_surface () {

@@ -150,7 +150,10 @@ void check_controller (string directory) throws Error {
     var entry = new Gtk.Entry ();
     var dialog = new Adw.Dialog () { child = entry, content_width = 320 };
     window.present_controller_dialog (dialog);
-    wait_for ("the editable field and its keyboard hint", () => dialog.get_focus () != null &&
+    wait_for ("the editable field to become available", () => window.is_active && entry.get_mapped ());
+    assert (entry.grab_focus ());
+    press (joystick, SDL.Gamepad.GamepadButton.GUIDE);
+    wait_for ("the editable field's keyboard hint", () =>
         (shows_hint (dialog, "On-screen or physical keyboard") || shows_hint (dialog, "Enter text")));
 
     var alert = new Adw.AlertDialog ("Fixture Alert", null) {
