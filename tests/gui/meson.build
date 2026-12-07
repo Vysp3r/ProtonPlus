@@ -24,6 +24,12 @@ foreach gui_test : [
         'environment': ['PROTONPLUS_TEST_FIXTURES=' + (meson.project_source_root() / 'tests' / 'fixtures')],
     },
     {
+        'target': 'controller-presentation-test',
+        'name': 'Controller presentation',
+        'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C',
+            'PROTONPLUS_TEST_DATA=' + (meson.project_source_root() / 'data')],
+    },
+    {
         'target': 'games-presentation-test',
         'name': 'Games presentation',
         'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C'],

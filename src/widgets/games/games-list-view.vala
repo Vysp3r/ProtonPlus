@@ -55,6 +55,10 @@ namespace ProtonPlus.Widgets.Games {
             append (views_stack);
         }
 
+        internal Gtk.ScrolledWindow? get_visible_scroller () {
+            return views_stack.get_visible_child () as Gtk.ScrolledWindow;
+        }
+
         public GameListItem? show_narrow (bool narrow) {
             var focused_item = find_focused_item ();
             narrow_view_active = narrow;

@@ -302,7 +302,7 @@ namespace AppTests.ProviderSourceTest {
         public int artifact_requests = 0;
         public bool artifacts_available = true;
 
-        protected override async Utils.Web.Response request_page (string url, int page, int limit) {
+        protected override async Utils.Web.Response request_page (string url, int page, int limit, Cancellable? cancellable = null) {
             assert (page == 1 && limit == 5);
             assert (url == endpoint + "?branch=master&event=push&status=success");
             return new Utils.Web.Response () {
@@ -311,7 +311,7 @@ namespace AppTests.ProviderSourceTest {
             };
         }
 
-        protected override async Utils.Web.Response request_artifacts (string url) {
+        protected override async Utils.Web.Response request_artifacts (string url, Cancellable? cancellable = null) {
             artifact_requests++;
             var prefix = endpoint.split ("/actions/workflows/", 2)[0] + "/actions/runs/";
             if (url == prefix + id + "/artifacts") {
@@ -341,7 +341,7 @@ namespace AppTests.ProviderSourceTest {
         public int requests = 0;
 
         public async Models.Tools.ReleasePageResult fetch_page (
-            ProviderDefinition definition, int requested_page, int limit
+            ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
         ) {
             requests++;
             var release = new Models.Release ("v2.0", "", "", new Models.Assets.Asset (

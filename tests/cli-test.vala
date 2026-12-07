@@ -9,10 +9,25 @@ namespace AppTests.CliTest {
 
     private enum FixtureJobBehavior { NORMAL, CANCEL_DOWNLOAD, FAIL_PROMOTION }
 
+    private class FetchProbe : Object {
+        public int active;
+        public int peak;
+
+        public async void wait (uint delay_ms) {
+            active++;
+            peak = int.max (peak, active);
+            Timeout.add (delay_ms, wait.callback);
+            yield;
+            active--;
+        }
+    }
+
     private class StaticReleaseSource : Object, ReleaseSource {
         private Release release;
-        private ReturnCode? failure;
+        public ReturnCode? failure { get; set; }
         public int requests { get; private set; default = 0; }
+        public FetchProbe? probe;
+        public uint delay_ms = 1;
 
         public StaticReleaseSource (Release release, ReturnCode? failure = null) {
             this.release = release;
@@ -20,9 +35,11 @@ namespace AppTests.CliTest {
         }
 
         public async ReleasePageResult fetch_page (
-            ProviderDefinition definition, int requested_page, int limit
+            ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
         ) {
             requests++;
+            if (probe != null)
+                yield probe.wait (delay_ms);
             if (failure != null)
                 return ReleasePageResult.failure ((!) failure);
             var releases = new Gee.LinkedList<Release> ();
@@ -150,20 +167,25 @@ namespace AppTests.CliTest {
 
     public void register_tests () {
         Test.add_func ("/cli/exit-codes", test_exit_codes);
+        Test.add_func ("/cli/help-options-and-query-usage", test_help_options_and_query_usage);
         Test.add_func ("/cli/rejects-malformed-tool-commands", test_rejects_malformed_tool_commands);
         Test.add_func ("/cli/rejects-malformed-release-selection", test_rejects_malformed_release_selection);
         Test.add_func ("/cli/invalid-arguments-prevent-mutations", test_invalid_arguments_prevent_mutations);
         Test.add_func ("/cli/niche-provider-requires-opt-in", test_niche_provider_requires_opt_in);
         Test.add_func ("/cli/sarek-release-build-selection", test_sarek_release_build_selection);
+        Test.add_func ("/cli/install-cached-release-while-offline", test_install_cached_release_while_offline);
         Test.add_func ("/cli/list-managed-releases", test_list_managed_releases);
         Test.add_func ("/cli/list-lutris-runners", test_list_lutris_runners);
         Test.add_func ("/cli/list-legacy-and-partial-identities", test_list_legacy_and_partial_identities);
         Test.add_func ("/cli/list-preserves-legacy-receipt", test_list_preserves_legacy_receipt);
         Test.add_func ("/cli/list-invalid-records", test_list_invalid_records);
+        Test.add_func ("/cli/list-json", test_list_json);
         Test.add_func ("/cli/search-json", test_search_json);
         Test.add_func ("/cli/outdated-json", test_outdated_json);
         Test.add_func ("/cli/sync-and-cleanup", test_sync_and_cleanup);
+        Test.add_func ("/cli/concurrent-release-checks", test_concurrent_release_checks);
         Test.add_func ("/cli/uninstall-inventory-path", test_uninstall_uses_inventory_path);
+        Test.add_func ("/cli/bulk-update-reports-failure-and-continues", test_bulk_update_reports_failure_and_continues);
         Test.add_func ("/cli/bulk-update-restores-backup-only-installation", test_bulk_update_restores_backup_only_installation);
         Test.add_func ("/cli/bulk-update-retains-backup-beside-primary", test_bulk_update_retains_backup_beside_primary);
         Test.add_func ("/cli/steam-lifecycle-receipts", test_steam_lifecycle_receipts);
@@ -222,7 +244,8 @@ namespace AppTests.CliTest {
         Release value,
         VariantCompatibility? compatibility = null,
         Category category = Category.PROTON,
-        ReturnCode? failure = null
+        ReturnCode? failure = null,
+        StaticReleaseSource? source = null
     ) {
         var definition = new ProviderDefinition (new ProviderConfig () {
             category = category,
@@ -237,7 +260,7 @@ namespace AppTests.CliTest {
             install_layouts = { InstallLayout.template ("default", "$release_name") }
         });
         var runner = new ProviderTool.with_catalog (
-            definition, new StaticReleaseSource (value, failure), group,
+            definition, source ?? new StaticReleaseSource (value, failure), group,
             InstallLayout.template ("default", "$release_name")
         );
         group.tools.add (runner);
@@ -416,6 +439,62 @@ namespace AppTests.CliTest {
         }
     }
 
+    private void test_install_cached_release_while_offline () {
+        var root = temporary_directory ();
+        var previous_cache = Globals.CACHE_PATH;
+        Globals.CACHE_PATH = Path.build_filename (root, "cache");
+        try {
+            var releases = new Gee.LinkedList<Release> ();
+            foreach (var tag in new string[] { "v2", "v1" }) {
+                var asset = Models.Assets.Asset.from_download_url ("https://fixtures.invalid/" + tag + ".zip");
+                var version = new Release (tag, "", "", asset, "", 0, "fixture-" + tag, tag);
+                version.variants.add (new Models.Variant ("default", "Default", "$release_name",
+                    true, asset.download_url, null, asset));
+                releases.add (version);
+            }
+            var uncached = releases[0];
+            var cached = releases[1];
+            var launcher = new Launcher ("Fixture", Launcher.InstallationTypes.SYSTEM, "", { root }, "fixture");
+            var group = new Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
+            group.tools = new Gee.LinkedList<Tool> ();
+            launcher.groups = { group };
+            assert (Utils.Filesystem.create_directory (Path.build_filename (root, "compatibilitytools.d")));
+            var source = new StaticReleaseSource (uncached, ReturnCode.CONNECTION_ISSUE);
+            var runner = add_runner (launcher, group, "offline", "Offline fixture", cached, null, Category.PROTON, null, source);
+            cache_archive (Globals.CACHE_PATH, runner, cached);
+            var cache = new ReleaseCatalogCache (runner.id, runner.title);
+            var loop = new MainLoop ();
+            cache.save.begin (new ReleaseCatalogSnapshot (releases, 1, false,
+                new DateTime.now_utc ().add_days (-1).format_iso8601 ()), (obj, result) => {
+                assert (cache.save.end (result));
+                loop.quit ();
+            });
+            loop.run ();
+
+            configure_fixture_services (new RecordingSteamChange (), root);
+            var output = new ProtonPlus.CLI.RecordingCliOutputSink ();
+            var handler = new FixtureHandler (launcher_list (launcher), FixtureJobBehavior.CANCEL_DOWNLOAD, output);
+            handler.selections = { "1" };
+            var code = run_cli ({ "protonplus", "install", launcher.instance_id, runner.provider_id }, handler);
+            if (code != 0)
+                Test.message ("%s%s", output.stdout_text, output.stderr_text);
+            assert (code == 0);
+            assert (handler.last_job.release.source_tag == "v1");
+            assert (FileUtils.test (handler.last_job.install_location, FileTest.IS_DIR));
+            assert (!output.stdout_text.contains (uncached.title));
+            assert (output.stdout_text.contains ("Showing releases with cached archives"));
+            assert (source.requests == 1);
+
+            var latest = new FixtureHandler (launcher_list (launcher));
+            assert (run_cli ({ "protonplus", "install", launcher.instance_id, runner.provider_id, "latest" }, latest) != 0);
+            assert (latest.last_job == null && source.requests == 2);
+        } finally {
+            InstallationService.reset_lifecycle_configuration_for_tests ();
+            Globals.CACHE_PATH = previous_cache;
+            assert (delete_directory (root));
+        }
+    }
+
     private void test_exit_codes () {
         var default_handler = new ProtonPlus.CLI.Handler ();
         assert (default_handler.output_sink is ProtonPlus.CLI.TerminalCliOutputSink);
@@ -440,6 +519,35 @@ namespace AppTests.CliTest {
         assert (run_cli ({ "protonplus", "unknown" }, null, unknown_output) == 1);
         assert (unknown_output.stderr_text.contains ("Unknown command 'unknown'"));
         assert (unknown_output.stdout_text.contains ("Usage:"));
+    }
+
+    private void test_help_options_and_query_usage () {
+        foreach (var flag in new string[] { "--help", "-h" }) {
+            var output = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", flag }, null, output) == 0);
+            assert (output.stdout_text.contains ("Usage:"));
+            assert (!output.stdout_text.contains ("\033"));
+            assert (output.stderr_text == "");
+
+            var command_output = new CLI.RecordingCliOutputSink ();
+            var args = new string[] { "protonplus", "install", flag };
+            assert (!CLI.changes_installed_tools (args));
+            assert (run_cli (args, null, command_output) == 0);
+            assert (command_output.stdout_text == "Usage: protonplus install <launcher_id> <runner_id> [latest]\n");
+            assert (command_output.stderr_text == "");
+        }
+        foreach (var flag in new string[] { "--version", "-V" }) {
+            var output = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", flag }, null, output) == 0);
+            assert (output.stdout_text == "ProtonPlus %s\n".printf (Config.APP_VERSION));
+            assert (output.stderr_text == "");
+        }
+        foreach (var command in new string[] { "list", "search", "outdated", "sync" }) {
+            var output = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", command, "--bogus" }, null, output) == 1);
+            assert (output.stderr_text.has_prefix ("Usage: protonplus " + command));
+            assert (output.stdout_text == "");
+        }
     }
 
     private void test_invalid_arguments_prevent_mutations () {
@@ -783,16 +891,66 @@ namespace AppTests.CliTest {
         }
     }
 
-    private Json.Array read_json_packages (string text) {
+    private Json.Array read_json_array (string text, string member = "packages") {
         try {
             var parser = new Json.Parser ();
             parser.load_from_data (text, -1);
             var root = parser.get_root ().get_object ();
             assert (root.get_int_member ("schema_version") == 1);
-            return root.get_array_member ("packages");
+            return root.get_array_member (member);
         } catch (Error error) {
             Test.message ("Invalid package JSON: %s", error.message);
             assert_not_reached ();
+        }
+    }
+
+    private void test_list_json () {
+        var root = temporary_directory ();
+        try {
+            ProviderTool runner;
+            var launcher = setup_launcher (root, "fixture-list", "Fixture List",
+                release ("v2", "v2", "https://fixtures.invalid/runner.zip"), out runner);
+            seed_latest_state (runner, "Fixture List Latest", "v1");
+            seed_latest_state (runner, "fixture-unknown-tag", "");
+
+            var launcher_output = new CLI.RecordingCliOutputSink ();
+            var launchers = launcher_list (launcher);
+            assert (run_cli ({ "protonplus", "list", "--json" },
+                new FixtureHandler (launchers, FixtureJobBehavior.NORMAL, launcher_output)) == 0);
+            var launcher_rows = read_json_array (launcher_output.stdout_text, "launchers");
+            assert (launcher_rows.get_length () == 1);
+            var launcher_row = launcher_rows.get_object_element (0);
+            assert (launcher_row.get_string_member ("launcher_id") == launcher.instance_id);
+            assert (launcher_row.get_string_member ("tool_target_id") == launcher.tool_target_id);
+            assert (launcher_output.stderr_text == "");
+
+            var tool_output = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", "list", launcher.instance_id, "--json" },
+                new FixtureHandler (launchers, FixtureJobBehavior.NORMAL, tool_output)) == 0);
+            var packages = read_json_array (tool_output.stdout_text);
+            assert (packages.get_length () == 2);
+            var saw_known = false;
+            var saw_unknown = false;
+            for (var i = 0; i < packages.get_length (); i++) {
+                var package = packages.get_object_element (i);
+                assert (package.get_string_member ("id") == launcher.instance_id + "/fixture-list");
+                assert (package.get_string_member ("category") == runner.group.id);
+                var version = package.get_member ("installed_version");
+                if (version.is_null ())
+                    saw_unknown = true;
+                else
+                    saw_known = version.get_string () == "v1";
+            }
+            assert (saw_known && saw_unknown);
+            assert (tool_output.stderr_text == "");
+
+            var error_output = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", "list", "--json", "missing" },
+                new FixtureHandler (launchers, FixtureJobBehavior.NORMAL, error_output)) == 1);
+            assert (error_output.stdout_text == "");
+            assert (error_output.stderr_text.contains ("Launcher 'missing' not found"));
+        } finally {
+            assert (delete_directory (root));
         }
     }
 
@@ -807,7 +965,7 @@ namespace AppTests.CliTest {
             var output = new ProtonPlus.CLI.RecordingCliOutputSink ();
             var handler = new FixtureHandler (launcher_list (launcher), FixtureJobBehavior.NORMAL, output);
             assert (run_cli ({ "protonplus", "search", "--json", "RUNNER specific" }, handler) == 0);
-            var packages = read_json_packages (output.stdout_text);
+            var packages = read_json_array (output.stdout_text);
             assert (packages.get_length () == 1);
             var package = packages.get_object_element (0);
             assert (package.get_string_member ("id") == launcher.instance_id + "/fixture-search");
@@ -843,7 +1001,7 @@ namespace AppTests.CliTest {
             var output = new ProtonPlus.CLI.RecordingCliOutputSink ();
             var handler = new FixtureHandler (launcher_list (launcher), FixtureJobBehavior.NORMAL, output);
             assert (run_cli ({ "protonplus", "outdated", launcher.instance_id, "--json" }, handler) == 1);
-            var packages = read_json_packages (output.stdout_text);
+            var packages = read_json_array (output.stdout_text);
             assert (packages.get_length () == 1);
             var package = packages.get_object_element (0);
             assert (package.get_string_member ("runner_id") == runner.provider_id);
@@ -895,12 +1053,85 @@ namespace AppTests.CliTest {
             assert (run_cli ({ "protonplus", "sync" }, handler) == 0);
             assert (Utils.Filesystem.get_file_content (second_snapshot).contains ("Release two"));
             assert (second_source.requests == 0);
+            assert (output.stderr_text == "");
+            var cached = Utils.Filesystem.get_file_content (second_snapshot);
+            second_source.failure = ReturnCode.CONNECTION_ISSUE;
+            assert (run_cli ({ "protonplus", "sync", second_launcher.instance_id }, handler) == 1);
+            assert (second_source.requests == 1);
+            assert (output.stderr_text.contains (get_return_code_message (ReturnCode.CONNECTION_ISSUE)));
+            assert (Utils.Filesystem.get_file_content (second_snapshot) == cached);
             assert (Posix.symlink (installed, Path.build_filename (Globals.CACHE_PATH, "linked-fixture")) == 0);
             assert (run_cli ({ "protonplus", "cleanup" }, handler) == 0);
             assert (!FileUtils.test (snapshot, FileTest.EXISTS));
             assert (!FileUtils.test (second_snapshot, FileTest.EXISTS));
             assert (Utils.Filesystem.get_file_content (receipt) == original);
-            assert (output.stderr_text == "");
+        } finally {
+            Globals.CACHE_PATH = previous_cache;
+            assert (delete_directory (root));
+        }
+    }
+
+    private void test_concurrent_release_checks () {
+        var root = temporary_directory ();
+        var previous_cache = Globals.CACHE_PATH;
+        Globals.CACHE_PATH = Path.build_filename (root, "cache");
+        try {
+            var launcher = new FixtureSteamLauncher (root);
+            var group = new Group ("Fixture", "", "/compatibilitytools.d", launcher, "fixture");
+            group.tools = new Gee.LinkedList<Tool> ();
+            launcher.groups = { group };
+            var latest = release ("v2", "v2", "https://fixtures.invalid/runner.zip");
+            var probe = new FetchProbe ();
+            var shared_source = new StaticReleaseSource (latest);
+            shared_source.delay_ms = 40;
+            ProviderTool? shared_tool = null;
+            for (var i = 0; i < 6; i++) {
+                var source = i == 0 ? shared_source : new StaticReleaseSource (latest);
+                source.probe = probe;
+                if (i == 2)
+                    source.failure = ReturnCode.CONNECTION_ISSUE;
+                var runner = add_runner (launcher, group, "fixture-feed-%d".printf (i), "Feed %d".printf (i),
+                    latest, null, Category.PROTON, null, source);
+                seed_latest_installation (runner, "v1");
+                if (i == 0)
+                    shared_tool = runner;
+            }
+            assert (shared_tool != null);
+
+            var other = new FixtureLutrisLauncher (Path.build_filename (root, "lutris"));
+            var other_group = new Group ("Fixture", "", "/runners/wine", other, "fixture");
+            var other_tool = new ProviderTool.with_catalog (shared_tool.definition, shared_source, other_group,
+                InstallLayout.template ("default", "$release_name"));
+            other_group.tools = new Gee.LinkedList<Tool> ();
+            other_group.tools.add (other_tool);
+            other.groups = { other_group };
+            seed_latest_installation (other_tool, "v1");
+
+            var launchers = launcher_list (launcher);
+            launchers.add (other);
+            var outdated = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", "outdated", "--json" },
+                new FixtureHandler (launchers, FixtureJobBehavior.NORMAL, outdated)) == 1);
+            assert (probe.active == 0 && probe.peak == 4);
+            assert (shared_source.requests == 1);
+            assert (outdated.stderr_text.contains ("fixture-feed-2"));
+            var packages = read_json_array (outdated.stdout_text);
+            var expected = new string[] { "0", "1", "3", "4", "5", "0" };
+            assert (packages.get_length () == expected.length);
+            for (var i = 0; i < expected.length; i++)
+                assert (packages.get_object_element (i).get_string_member ("runner_id") == "fixture-feed-" + expected[i]);
+            assert (packages.get_object_element (expected.length - 1).get_string_member ("launcher_id") == other.instance_id);
+            assert (!FileUtils.test (Globals.CACHE_PATH, FileTest.EXISTS));
+
+            probe.peak = 0;
+            var sync = new CLI.RecordingCliOutputSink ();
+            assert (run_cli ({ "protonplus", "sync" },
+                new FixtureHandler (launchers, FixtureJobBehavior.NORMAL, sync)) == 1);
+            assert (probe.active == 0 && probe.peak == 4);
+            assert (shared_source.requests == 2);
+            assert (sync.stderr_text.contains ("fixture-feed-2"));
+            var other_snapshot = Path.build_filename (Globals.CACHE_PATH, other_tool.id.replace ("/", "_") + ".json");
+            assert (Utils.Filesystem.get_file_content (other_snapshot).contains ("v2"));
         } finally {
             Globals.CACHE_PATH = previous_cache;
             assert (delete_directory (root));
@@ -1048,6 +1279,43 @@ namespace AppTests.CliTest {
         } finally {
             InstallationService.reset_lifecycle_configuration_for_tests ();
             SteamConfigurationService.reset_configuration ();
+            assert (delete_directory (root));
+        }
+    }
+
+    private void test_bulk_update_reports_failure_and_continues () {
+        var root = temporary_directory ();
+        var previous_cache = Globals.CACHE_PATH;
+        Globals.CACHE_PATH = Path.build_filename (root, "cache");
+        try {
+            assert (Utils.Filesystem.create_directory (root));
+            assert (Utils.Filesystem.create_directory (Path.build_filename (root, "compatibilitytools.d")));
+            var launcher = new FixtureSteamLauncher (root);
+            var group = new Group ("Fixture", "", "/compatibilitytools.d", launcher, "fixture");
+            group.tools = new Gee.LinkedList<Tool> ();
+            launcher.groups = { group };
+            var next_release = release ("v2", "v2", "https://fixtures.invalid/continue.zip");
+            var blocked = add_runner (launcher, group, "fixture-blocked", "Blocked Runner", next_release,
+                null, Category.PROTON, ReturnCode.INVALID_DATA);
+            var eligible = add_runner (launcher, group, "fixture-eligible", "Eligible Runner", next_release);
+            seed_latest_installation (blocked, "v1");
+            var live = seed_latest_state (eligible, "Eligible Runner Latest", "v1");
+            cache_archive (Globals.CACHE_PATH, eligible, next_release);
+            configure_fixture_services (new RecordingSteamChange (), root);
+
+            var output = new ProtonPlus.CLI.RecordingCliOutputSink ();
+            var handler = new FixtureHandler (launcher_list (launcher), FixtureJobBehavior.NORMAL, output);
+            assert (run_cli ({ "protonplus", "update", "all" }, handler) == 1);
+            assert (output.stderr_text.contains ("Error: Failed to update Blocked Runner"));
+            assert (output.stdout_text.contains ("Successfully updated Eligible Runner"));
+            assert (output.stdout_text.contains ("Updating Eligible Runner...\n"));
+            assert (!output.stdout_text.contains ("\033") && !output.stdout_text.contains ("\r"));
+            assert (!output.stderr_text.contains ("\033"));
+            assert (Utils.Metadata.load (live).tag == "v2");
+        } finally {
+            InstallationService.reset_lifecycle_configuration_for_tests ();
+            SteamConfigurationService.reset_configuration ();
+            Globals.CACHE_PATH = previous_cache;
             assert (delete_directory (root));
         }
     }

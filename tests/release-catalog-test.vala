@@ -10,7 +10,7 @@ namespace AppTests.ReleaseCatalogTest {
         public Gee.ArrayList<int> requests = new Gee.ArrayList<int> ();
 
         public async Models.Tools.ReleasePageResult fetch_page (
-            ProviderDefinition definition, int requested_page, int limit
+            ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
         ) {
             requests.add (requested_page);
             var filename = requested_page == 1 ? preview_fixture : "cachyos-stable.json";
@@ -20,7 +20,97 @@ namespace AppTests.ReleaseCatalogTest {
         }
     }
 
+    private class DelayedReleaseSource : Object, ReleaseSource {
+        public int requests;
+        public int cancellations;
+
+        public async Models.Tools.ReleasePageResult fetch_page (
+            ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
+        ) {
+            requests++;
+            SourceFunc resume = fetch_page.callback;
+            Timeout.add (40, (owned) resume);
+            yield;
+            if (cancellable?.is_cancelled () == true) {
+                cancellations++;
+                return Models.Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
+            }
+            var releases = new Gee.LinkedList<Release> ();
+            releases.add (new Release ("v2", "", "", new Models.Assets.Asset ("runner.zip", "https://fixture.invalid/runner.zip"), ""));
+            return Models.Tools.ReleasePageResult.success (new Models.Tools.ReleasePage (releases, requested_page + 1, false));
+        }
+    }
+
+    private void test_shared_latest_lookup () {
+        var definition = new ProviderRegistry ().get_by_id ("proton-cachyos");
+        var source = new DelayedReleaseSource ();
+        var first = new ReleaseCatalog ("first-target", "First", definition, source);
+        var second = new ReleaseCatalog ("second-target", "Second", definition, source);
+        var separate_source = new DelayedReleaseSource ();
+        var separate = new ReleaseCatalog ("separate-target", "Separate", definition, separate_source);
+        var batch = new ReleaseCatalog.LatestLookupBatch ();
+        var cancelled = new Cancellable ();
+        var loop = new MainLoop ();
+        var received = 0;
+        var start = get_monotonic_time ();
+        first.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (cancelled, null, 0), (obj, response) => {
+            assert (first.fetch_latest_for_update.end (response).code == ReturnCode.RELEASE_LOOKUP_CANCELLED);
+            if (++received == 4)
+                loop.quit ();
+        });
+        first.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (null, null, 5), (obj, response) => {
+            assert (first.fetch_latest_for_update.end (response).code == ReturnCode.RELEASE_LOOKUP_TIMED_OUT);
+            if (++received == 4)
+                loop.quit ();
+        });
+        second.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (null, batch, 0), (obj, response) => {
+            assert (second.fetch_latest_for_update.end (response).succeeded);
+            if (++received == 4)
+                loop.quit ();
+        });
+        separate.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (null, batch, 0), (obj, response) => {
+            assert (separate.fetch_latest_for_update.end (response).succeeded);
+            if (++received == 4)
+                loop.quit ();
+        });
+        Timeout.add (2, () => {
+            cancelled.cancel ();
+            return Source.REMOVE;
+        });
+        loop.run ();
+        assert (source.requests == 1 && source.cancellations == 0);
+        assert (separate_source.requests == 1);
+        Test.message ("Three overlapping checks for one feed used one request in %lld us (40 ms fixture delay).",
+            get_monotonic_time () - start);
+        first.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (null, batch, 0), (obj, response) => {
+            assert (first.fetch_latest_for_update.end (response).succeeded);
+            Idle.add (() => { loop.quit (); return Source.REMOVE; });
+        });
+        loop.run ();
+        assert (source.requests == 1);
+        assert (first.releases.is_empty && second.releases.is_empty);
+        assert (!first.loading && first.page == 1 && first.last_updated == "");
+
+        var retry_batch = new ReleaseCatalog.LatestLookupBatch ();
+        first.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (null, retry_batch, 5), (obj, response) => {
+            assert (first.fetch_latest_for_update.end (response).code == ReturnCode.RELEASE_LOOKUP_TIMED_OUT);
+        });
+        Timeout.add (80, () => {
+            loop.quit ();
+            return Source.REMOVE;
+        });
+        loop.run ();
+        assert (source.requests == 2 && source.cancellations == 1);
+        first.fetch_latest_for_update.begin (new ReleaseCatalog.LatestLookupRequest (null, retry_batch), (obj, response) => {
+            assert (first.fetch_latest_for_update.end (response).succeeded);
+            loop.quit ();
+        });
+        loop.run ();
+        assert (source.requests == 3);
+    }
+
     public void register_tests () {
+        Test.add_func ("/release-catalog/shared-latest-cancellation-and-deadlines", test_shared_latest_lookup);
         Test.add_func ("/release-catalog/latest-skips-preview-only-page", test_latest_skips_preview_only_page);
         Test.add_func ("/release-catalog/preview-cache-round-trip", test_preview_cache_round_trip);
         Test.add_func ("/release-catalog/cache-timestamp-fresh", test_cache_timestamp_fresh);

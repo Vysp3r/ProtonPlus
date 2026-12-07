@@ -6,6 +6,51 @@ namespace ProtonPlus.Models {
         public const int RELEASE_PAGE_SIZE = 25;
         public const int64 CACHE_TTL = TimeSpan.HOUR;
 
+        private const uint LOOKUP_DEADLINE_MS = 30000;
+        private static Gee.HashMap<string, SharedLookup>? active_lookups;
+
+        private class SharedLookup : Object {
+            public Cancellable cancellable = new Cancellable ();
+            public ReleaseLookupResult? result;
+            public int consumers;
+            public signal void completed ();
+        }
+
+        public class LatestLookupBatch : Object {
+            internal Gee.HashMap<string, ReleaseLookupResult> results = new Gee.HashMap<string, ReleaseLookupResult> ();
+        }
+
+        public class LatestLookupRequest : Object {
+            internal Cancellable? cancellable;
+            internal LatestLookupBatch? batch;
+            internal uint deadline_ms;
+
+            public LatestLookupRequest (Cancellable? cancellable = null, LatestLookupBatch? batch = null, uint deadline_ms = 0) {
+                this.cancellable = cancellable;
+                this.batch = batch;
+                this.deadline_ms = deadline_ms == 0 ? LOOKUP_DEADLINE_MS : deadline_ms;
+            }
+        }
+
+        private class BrowseDeadline : Object {
+            public Cancellable cancellable = new Cancellable ();
+            private Source timeout;
+
+            public BrowseDeadline () {
+                timeout = new TimeoutSource (LOOKUP_DEADLINE_MS);
+                var token = cancellable;
+                timeout.set_callback (() => {
+                    token.cancel ();
+                    return Source.REMOVE;
+                });
+                timeout.attach (MainContext.ref_thread_default ());
+            }
+
+            public void finish () {
+                timeout.destroy ();
+            }
+        }
+
         private Providers.ProviderDefinition? definition;
         private ProtonPlus.Providers.Sources.ReleaseSource? release_source;
         private ReleaseCatalogCache? cache;
@@ -75,8 +120,14 @@ namespace ProtonPlus.Models {
             }
         }
 
+        internal delegate void CachedBrowseReady ();
+
         public async ReleaseCatalogResult load (bool force_refresh) {
             return yield load_first_page (force_refresh, false);
+        }
+
+        internal async ReleaseCatalogResult load_with_cached_snapshot (CachedBrowseReady cached_ready) {
+            return yield load_first_page (false, false, cached_ready);
         }
 
         // Installed release details are useful even after the browse snapshot
@@ -126,7 +177,8 @@ namespace ProtonPlus.Models {
             }
         }
 
-        private async ReleaseCatalogResult load_first_page (bool force_refresh, bool require_cache) {
+        private async ReleaseCatalogResult load_first_page (bool force_refresh, bool require_cache,
+            CachedBrowseReady? cached_ready = null) {
             if (static_release != null) {
                 if (releases.size == 0)
                     replace_releases (single_release (static_release));
@@ -134,6 +186,7 @@ namespace ProtonPlus.Models {
             }
 
             yield begin_browse_request ();
+            BrowseDeadline? deadline = null;
             try {
                 if (!force_refresh && browse_snapshot_is_fresh ())
                     return ReleaseCatalogResult.success (releases);
@@ -147,7 +200,12 @@ namespace ProtonPlus.Models {
                     }
                 }
 
-                var page_result = yield fetch_initial_browse_pages ();
+                if (!force_refresh && last_updated != "" && !releases.is_empty && cached_ready != null)
+                    cached_ready ();
+                deadline = new BrowseDeadline ();
+                var page_result = yield fetch_initial_browse_pages (deadline.cancellable);
+                if (deadline.cancellable.is_cancelled ())
+                    return ReleaseCatalogResult.failure (ReturnCode.RELEASE_LOOKUP_TIMED_OUT, releases);
                 if (!page_result.succeeded)
                     return ReleaseCatalogResult.failure (page_result.code, releases);
                 var release_page = page_result.require_page ();
@@ -167,12 +225,15 @@ namespace ProtonPlus.Models {
                     return ReleaseCatalogResult.failure (ReturnCode.FILESYSTEM_ERROR, releases);
                 return ReleaseCatalogResult.success (releases);
             } finally {
+                deadline?.finish ();
                 loading = false;
             }
         }
 
-        private async Tools.ReleasePageResult fetch_initial_browse_pages () {
-            var result = yield fetch_page (1);
+        private async Tools.ReleasePageResult fetch_initial_browse_pages (Cancellable cancellable) {
+            var result = yield fetch_page (1, cancellable);
+            if (cancellable.is_cancelled ())
+                return Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
             if (!result.succeeded || definition == null || !definition.supports_previews || definition.preview_only ||
                 preview_catalog != null)
                 return result;
@@ -183,7 +244,9 @@ namespace ProtonPlus.Models {
             var combined = first_page.releases;
             var cursor = first_page;
             while (cursor.has_more && first_stable_release (cursor.releases) == null) {
-                result = yield fetch_page (cursor.next_page);
+                result = yield fetch_page (cursor.next_page, cancellable);
+                if (cancellable.is_cancelled ())
+                    return Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
                 if (!result.succeeded)
                     return result;
                 cursor = result.require_page ();
@@ -212,6 +275,7 @@ namespace ProtonPlus.Models {
                 return ReleaseCatalogResult.success (added);
 
             yield begin_browse_request ();
+            var deadline = new BrowseDeadline ();
             try {
                 if (!has_more)
                     return ReleaseCatalogResult.success (added);
@@ -222,7 +286,9 @@ namespace ProtonPlus.Models {
                 // Keep both channels in one snapshot. Publish the cursor and
                 // rows together after reaching the requested channel or end.
                 do {
-                    var result = yield fetch_page (next_page);
+                    var result = yield fetch_page (next_page, deadline.cancellable);
+                    if (deadline.cancellable.is_cancelled ())
+                        return ReleaseCatalogResult.failure (ReturnCode.RELEASE_LOOKUP_TIMED_OUT, releases);
                     if (!result.succeeded)
                         return ReleaseCatalogResult.failure (result.code, releases);
                     var fetched = result.require_page ();
@@ -242,6 +308,7 @@ namespace ProtonPlus.Models {
                 yield save_snapshot ();
                 return ReleaseCatalogResult.success (added);
             } finally {
+                deadline.finish ();
                 loading = false;
             }
         }
@@ -261,17 +328,125 @@ namespace ProtonPlus.Models {
             loading = true;
         }
 
-        // This discovery path intentionally begins at upstream page one and
-        // never publishes a page or alters cached browse state.
+        // Update discovery begins at upstream page one and leaves the browse
+        // cursor and persisted snapshot untouched.
         public async ReleaseLookupResult fetch_latest_eligible_release () {
+            return yield fetch_latest_for_update ();
+        }
+
+        public async ReleaseLookupResult fetch_latest_for_update (LatestLookupRequest? request = null) {
+            // The request owns cancellation so the async task can return a
+            // structured result even after its consumer's token is canceled.
+            var cancellable = request?.cancellable;
+            var batch = request?.batch;
+            if (cancellable?.is_cancelled () == true)
+                return ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
             if (definition?.preview_only == true)
                 return ReleaseLookupResult.empty ();
             if (static_release != null)
                 return ReleaseLookupResult.found (static_release);
+            if (definition == null || release_source == null)
+                return ReleaseLookupResult.failure (ReturnCode.INVALID_CONFIGURATION);
 
+            var feed = lookup_feed_key ();
+            var previous = batch != null ? batch.results.get (feed) : null;
+            if (previous != null)
+                return previous;
+            var context = MainContext.ref_thread_default ();
+            var active_key = "%p:%s".printf (context, feed);
+            if (active_lookups == null)
+                active_lookups = new Gee.HashMap<string, SharedLookup> ();
+            var shared = active_lookups.get (active_key);
+            var initial = shared == null;
+            if (shared == null) {
+                shared = new SharedLookup ();
+                active_lookups.set (active_key, shared);
+            }
+            shared.consumers++;
+
+            SourceFunc? resume = fetch_latest_for_update.callback;
+            SourceFunc wake = () => {
+                if (resume != null) {
+                    var dispatch = new IdleSource ();
+                    dispatch.set_callback ((owned) resume);
+                    dispatch.attach (context);
+                }
+                return Source.REMOVE;
+            };
+            var completed_handler = shared.completed.connect (() => { wake (); });
+            var cancel_source = new CancellableSource (cancellable);
+            cancel_source.set_callback (() => wake ());
+            cancel_source.attach (context);
+            var timed_out = false;
+            var deadline = new TimeoutSource (request != null ? request.deadline_ms : LOOKUP_DEADLINE_MS);
+            deadline.set_callback (() => {
+                timed_out = true;
+                return wake ();
+            });
+            deadline.attach (context);
+            if (initial)
+                run_shared_lookup.begin (shared);
+            else if (shared.result != null)
+                wake ();
+            yield;
+
+            cancel_source.destroy ();
+            deadline.destroy ();
+            shared.disconnect (completed_handler);
+            shared.consumers--;
+            if (shared.consumers == 0) {
+                active_lookups.unset (active_key);
+                if (shared.result == null)
+                    shared.cancellable.cancel ();
+            }
+            if (cancellable?.is_cancelled () == true)
+                return ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
+            var result = timed_out || shared.result == null
+                ? ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_TIMED_OUT) : (!) shared.result;
+            if (batch != null && result.succeeded)
+                batch.results.set (feed, result);
+            return result;
+        }
+
+        private string lookup_feed_key () {
+            // Definitions are shared across launcher targets. Stateless built-in
+            // adapters are interchangeable, injected sources have their own identity.
+            var type = release_source.get_type ();
+            if (type == typeof (ProtonPlus.Providers.Sources.GitHubReleaseSource) ||
+                type == typeof (ProtonPlus.Providers.Sources.GitHubActionsReleaseSource) ||
+                type == typeof (ProtonPlus.Providers.Sources.GitLabReleaseSource) ||
+                type == typeof (ProtonPlus.Providers.Sources.ForgejoReleaseSource) ||
+                type == typeof (ProtonPlus.Providers.Sources.TinkerGameReleaseSource))
+                return "%p:%s".printf (definition, type.name ());
+            return "%p:%p".printf (definition, release_source);
+        }
+
+        private async void run_shared_lookup (SharedLookup shared) {
+            var timeout = new TimeoutSource (LOOKUP_DEADLINE_MS);
+            timeout.set_callback (() => {
+                finish_shared_lookup (shared, ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_TIMED_OUT));
+                shared.cancellable.cancel ();
+                return Source.REMOVE;
+            });
+            timeout.attach (MainContext.ref_thread_default ());
+            var result = yield discover_latest (shared.cancellable);
+            timeout.destroy ();
+            if (shared.result == null)
+                finish_shared_lookup (shared, shared.cancellable.is_cancelled ()
+                    ? ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED) : result);
+        }
+
+        private static void finish_shared_lookup (SharedLookup shared, ReleaseLookupResult result) {
+            shared.result = result;
+            shared.completed ();
+        }
+
+        private async ReleaseLookupResult discover_latest (Cancellable cancellable) {
             var requested_page = 1;
             while (true) {
-                var page_result = yield fetch_page (requested_page);
+                var page_result = yield fetch_page (requested_page, cancellable);
+                if (cancellable.is_cancelled ())
+                    return ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
                 if (!page_result.succeeded)
                     return ReleaseLookupResult.failure (page_result.code);
                 var release_page = page_result.require_page ();
@@ -309,10 +484,20 @@ namespace ProtonPlus.Models {
                  preview_catalog != null || !has_more || latest_stable_release () != null);
         }
 
-        private async Tools.ReleasePageResult fetch_page (int requested_page) {
+        private async Tools.ReleasePageResult fetch_page (int requested_page, Cancellable cancellable) {
             if (definition == null || release_source == null)
                 return Tools.ReleasePageResult.failure (ReturnCode.INVALID_CONFIGURATION);
-            return yield release_source.fetch_page ((!) definition, requested_page, RELEASE_PAGE_SIZE);
+            if (cancellable.is_cancelled ())
+                return Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
+            var result = yield release_source.fetch_page ((!) definition, requested_page, RELEASE_PAGE_SIZE, cancellable);
+            if (cancellable.is_cancelled ())
+                return Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
+            if (result.succeeded) {
+                var fetched = result.require_page ();
+                if (fetched.has_more && fetched.next_page <= requested_page)
+                    return Tools.ReleasePageResult.failure (ReturnCode.INVALID_DATA);
+            }
+            return result;
         }
 
         private void apply_snapshot (ReleaseCatalogSnapshot snapshot) {

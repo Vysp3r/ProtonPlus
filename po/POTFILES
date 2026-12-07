@@ -14,7 +14,6 @@ src/globals.vala
 src/launch-options/launch-command-builder.vala
 src/launch-options/launch-command-composer.vala
 src/launch-options/launch-command-edit-state.vala
-src/launch-options/launch-command-editor-projection.vala
 src/launch-options/launch-command-parser.vala
 src/launch-options/launch-command-plan.vala
 src/launch-options/launch-command-selection-source.vala

@@ -502,28 +502,72 @@ namespace ProtonPlus.Services {
         }
 
         internal void collect_runner_usage (LutrisRemovalReview review) throws Error {
+            visit_runner_usage (true, (record, root, executable, label) => {
+                if (root == review.path || executable == review.path ||
+                    (executable != null && executable.has_prefix (review.path + "/"))) {
+                    var key = "%s\n%s\n%lld\n%s".printf (
+                        flatpak ? "flatpak" : "system", record.database, record.id, record.config_path);
+                    review.games.set (key, label);
+                }
+            });
+        }
+
+        internal void collect_steam_runner_usage (string steam_root, string physical_root,
+            Gee.Map<string, Gee.List<string>> usage) throws Error {
+            visit_runner_usage (false, (record, root, executable, label) => {
+                var directory = steam_runner_directory (physical_root, root) ??
+                    steam_runner_directory (physical_root, executable);
+                if (directory == null)
+                    return;
+
+                var path = Path.build_filename (steam_root, directory);
+                var games = usage.get (path);
+                if (games == null) {
+                    games = new Gee.ArrayList<string> ();
+                    usage.set (path, games);
+                }
+                games.add (label);
+            });
+        }
+
+        private static string? steam_runner_directory (string root, string? path) {
+            if (path == null || !path.has_prefix (root + "/"))
+                return null;
+            var relative = path.substring (root.length + 1);
+            var separator = relative.index_of_char ('/');
+            return separator < 0 ? relative : relative.substring (0, separator);
+        }
+
+        private delegate void RunnerUsageVisitor (LutrisGameRecord record, string root, string? executable, string label);
+
+        private void visit_runner_usage (bool strict, RunnerUsageVisitor visit) throws Error {
             var records = read_library (0, true);
             Gee.List<Models.CompatibilityTool>? shared_candidates = null;
+            var instance = flatpak ? _("Lutris Flatpak") : _("Lutris System");
             foreach (var record in records) {
-                if (record.config_error != null)
-                    throw new IOError.INVALID_DATA ("%s: %s".printf (record.name, record.config_error));
+                if (record.config_error != null) {
+                    if (strict)
+                        throw new IOError.INVALID_DATA ("%s: %s".printf (record.name, record.config_error));
+                    continue;
+                }
                 if (shared_candidates == null)
                     shared_candidates = installed_runners ();
                 var saved = record.config?.get_setting ("wine", "version");
                 var effective = effective_runner (record, saved, shared_candidates);
-                var candidates = effective == "custom" ? runners_for (record) : shared_candidates;
+                Gee.List<Models.CompatibilityTool> candidates;
+                try {
+                    candidates = effective == "custom" ? runners_for (record) : shared_candidates;
+                } catch (Error error) {
+                    if (strict)
+                        throw error;
+                    continue;
+                }
                 var tool = find_runner (candidates, effective);
                 if (tool == null)
                     continue;
                 var root = tool.installation_path;
                 var executable = tool.path != "" ? Posix.realpath (tool.path) : null;
-                if (root != review.path && executable != review.path &&
-                    (executable == null || !executable.has_prefix (review.path + "/")))
-                    continue;
-                var instance = flatpak ? _("Lutris Flatpak") : _("Lutris System");
-                var key = "%s\n%s\n%lld\n%s".printf (
-                    flatpak ? "flatpak" : "system", record.database, record.id, record.config_path);
-                review.games.set (key, _("%s · %s").printf (record.name, instance));
+                visit (record, root, executable, _("%s · %s").printf (record.name, instance));
             }
         }
 

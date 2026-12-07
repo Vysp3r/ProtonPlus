@@ -18,6 +18,8 @@ namespace ProtonPlus.Utils {
             public weak Gtk.Widget? initial_focus;
             public ulong state_handler = 0;
             public ulong destroy_handler = 0;
+            public ulong can_close_handler = 0;
+            public ulong focus_handler = 0;
 
             public GtkSurface (ControllerSurfaceKind kind, Gtk.Widget widget,
                 Gtk.Widget? opener = null, Gtk.Widget? initial_focus = null) {
@@ -75,6 +77,8 @@ namespace ProtonPlus.Utils {
         uint scroll_focus_source_id = 0;
         weak Gtk.Range? presentation_range = null;
         ulong presentation_range_orientation_handler = 0;
+        weak Adw.Dialog? presentation_dialog = null;
+        bool steam_deck_keyboard_shortcut;
 
         public ControllerPresentationState presentation_state { get; private set; }
 
@@ -86,6 +90,7 @@ namespace ProtonPlus.Utils {
         public ControllerManager (Widgets.Window window) {
             this.window = window;
             haptic_feedback = new ControllerHapticFeedback (haptic_sink);
+            steam_deck_keyboard_shortcut = detect_steam_deck ();
 
             var face_labels = ControllerPhysicalLabelResolver.from_sdl (
                 SDL.Gamepad.GamepadButtonLabel.UNKNOWN,
@@ -138,6 +143,19 @@ namespace ProtonPlus.Utils {
                 sync_highlight ();
                 refresh_presentation ();
             });
+        }
+
+        static bool detect_steam_deck () {
+            try {
+                string vendor, product;
+                FileUtils.get_contents ("/sys/devices/virtual/dmi/id/sys_vendor", out vendor);
+                if (vendor.strip () != "Valve")
+                    return false;
+                FileUtils.get_contents ("/sys/devices/virtual/dmi/id/product_name", out product);
+                return ControllerHintPolicy.is_steam_deck (vendor, product);
+            } catch (FileError error) {
+                return false;
+            }
         }
 
         public void start () {
@@ -251,10 +269,19 @@ namespace ProtonPlus.Utils {
                 surface = new GtkSurface (ControllerSurfaceKind.DIALOG, dialog);
                 registered_surfaces.add (surface);
                 surface.state_handler = dialog.closed.connect (() => unregister_dialog (dialog));
+                surface.can_close_handler = dialog.notify["can-close"].connect (refresh_presentation);
+                surface.focus_handler = dialog.notify["focus-widget"].connect (() => {
+                    if (surface == get_active_surface ()) {
+                        sync_highlight ();
+                        refresh_presentation ();
+                    }
+                });
             }
 
             surface_policy.present (surface);
             surface_changed (surface);
+            if (controller_active)
+                schedule_initial_focus (surface);
         }
 
         void unregister_dialog (Adw.Dialog dialog) {
@@ -330,8 +357,14 @@ namespace ProtonPlus.Utils {
                 widget.disconnect (surface.state_handler);
             if (widget != null && surface.destroy_handler != 0)
                 widget.disconnect (surface.destroy_handler);
+            if (widget != null && surface.can_close_handler != 0)
+                widget.disconnect (surface.can_close_handler);
+            if (widget != null && surface.focus_handler != 0)
+                widget.disconnect (surface.focus_handler);
             surface.state_handler = 0;
             surface.destroy_handler = 0;
+            surface.can_close_handler = 0;
+            surface.focus_handler = 0;
             surface.widget = null;
             surface.opener = null;
             surface.initial_focus = null;
@@ -663,6 +696,10 @@ namespace ProtonPlus.Utils {
             refresh_presentation ();
         }
 
+        internal Adw.Dialog? get_presentation_dialog () {
+            return presentation_dialog;
+        }
+
         void refresh_presentation () {
             var active_gamepad = input_policy.has_active_device
                 ? find_gamepad_by_controller_id (input_policy.active_device_id)
@@ -676,22 +713,26 @@ namespace ProtonPlus.Utils {
             var control_kind = classify_hint_control (focused, surface);
             var has_popover = surface.kind == ControllerSurfaceKind.POPOVER ||
                 find_focused_popover () != null;
-            var has_dialog = surface.kind == ControllerSurfaceKind.DIALOG;
+            var dialog = surface.widget as Adw.Dialog;
+            if (dialog == null && surface.kind == ControllerSurfaceKind.POPOVER)
+                dialog = surface.widget?.get_ancestor (typeof (Adw.Dialog)) as Adw.Dialog;
             var host = get_active_navigation_host ();
             var shortcuts = host as ControllerPageShortcuts;
 
             var context = new ControllerHintContext () {
                 controller_mode_active = presentation_active,
-                has_dialog = has_dialog,
+                has_dialog = dialog != null,
                 has_popover = has_popover,
                 control_kind = control_kind,
                 can_navigate_back = host != null && host.controller_can_navigate_back (),
+                can_close_dialog = dialog?.get_can_close () == true,
                 can_exit = host != null && !host.controller_can_navigate_back (),
                 can_switch_section = host != null && host.controller_can_switch_page (),
                 can_open_search = shortcuts != null &&
                     shortcuts.controller_can_open_search (),
                 can_open_filter = shortcuts != null &&
-                    shortcuts.controller_can_open_filter ()
+                    shortcuts.controller_can_open_filter (),
+                steam_deck_keyboard_shortcut = steam_deck_keyboard_shortcut
             };
 
             var south_label = SDL.Gamepad.GamepadButtonLabel.UNKNOWN;
@@ -727,9 +768,10 @@ namespace ProtonPlus.Utils {
                 face_labels,
                 ControllerPhysicalLabelResolver.map_prompts (face_labels, confirm_button)
             );
-            if (presentation_state.equal_to (next))
+            if (presentation_dialog == dialog && presentation_state.equal_to (next))
                 return;
 
+            presentation_dialog = dialog;
             presentation_state = next;
             presentation_changed (presentation_state);
         }
@@ -1159,18 +1201,15 @@ namespace ProtonPlus.Utils {
             input_policy.reset_transient_input ();
         }
 
-        Gtk.Widget get_input_root () {
-            return get_active_surface ().widget ?? window;
-        }
-
         Gtk.Widget? get_focused_widget () {
             var surface = get_active_surface ();
-            Gtk.Widget? focused = null;
-            if (surface.widget is Adw.Dialog)
-                focused = ((Adw.Dialog) surface.widget).get_focus ();
-            if (focused == null)
-                focused = window.get_focus ();
-            return is_inside_surface (focused, surface) ? focused : null;
+            var focused = window.get_focus ();
+            if (is_inside_surface (focused, surface))
+                return focused;
+
+            var dialog = surface.widget as Adw.Dialog;
+            var dialog_focus = dialog?.get_focus ();
+            return is_inside_surface (dialog_focus, surface) ? dialog_focus : null;
         }
 
         GtkSurface get_active_surface () {
@@ -1306,10 +1345,9 @@ namespace ProtonPlus.Utils {
 
         void scroll (double delta) {
             var surface = get_active_surface ();
-            var root = get_input_root ();
-            Gtk.Widget? widget = get_focused_widget ();
-            if (widget == null)
-                widget = root;
+            var focused = get_focused_widget ();
+            var root = get_direction_input_root (focused, surface);
+            Gtk.Widget? widget = focused ?? root;
 
             while (widget != null) {
                 if (widget is Gtk.ScrolledWindow) {
@@ -1321,16 +1359,28 @@ namespace ProtonPlus.Utils {
                 widget = widget.get_parent ();
             }
 
-            if (surface.kind != ControllerSurfaceKind.WINDOW) {
+            if (surface.kind != ControllerSurfaceKind.WINDOW || root is Gtk.Popover) {
                 var scrolled = find_scrolled_descendant (root);
                 if (scrolled != null)
                     scroll_adjustment (scrolled.get_vadjustment (), delta);
+                return;
             }
+
+            var host = get_active_navigation_host ();
+            var target = (host as ControllerScrollHost)?.get_controller_scroll_target ();
+            var page_root = host?.get_controller_page_root () as Gtk.Widget;
+            if (target != null && target.get_mapped () && target.is_sensitive () &&
+                widget_is_descendant_of (target, page_root) && is_inside_surface (target, surface))
+                scroll_adjustment (target.get_vadjustment (), delta);
         }
 
         Gtk.ScrolledWindow? find_scrolled_descendant (Gtk.Widget root) {
             var child = root.get_first_child ();
             while (child != null) {
+                if (!child.get_mapped ()) {
+                    child = child.get_next_sibling ();
+                    continue;
+                }
                 if (child is Gtk.ScrolledWindow)
                     return (Gtk.ScrolledWindow) child;
                 var nested = find_scrolled_descendant (child);
@@ -1369,11 +1419,7 @@ namespace ProtonPlus.Utils {
                 return true;
             }
 
-            if (surface != null && surface.widget != null) {
-                ((Adw.Dialog) surface.widget).close ();
-                return true;
-            }
-            return false;
+            return (surface?.widget as Adw.Dialog)?.close () == true;
         }
 
         public void navigate_back () {

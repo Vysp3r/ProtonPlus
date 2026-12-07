@@ -71,6 +71,7 @@ namespace ProtonPlus.Widgets {
         const double NARROW_NAVIGATION_WIDTH = 700;
         const int MINIMUM_WINDOW_WIDTH = 384;
         const int MINIMUM_WINDOW_HEIGHT = 360;
+        const string DIALOG_HINTS_DATA_KEY = "controller-dialog-hints";
 
         public Gee.LinkedList<Models.Launcher> launchers { get; private set; default = new Gee.LinkedList<Models.Launcher> (); }
         public bool launchers_loading { get; private set; default = true; }
@@ -82,6 +83,7 @@ namespace ProtonPlus.Widgets {
         Adw.ToolbarView toolbar_view { get; set; }
         Adw.BreakpointBin responsive { get; set; }
         ControllerHintBar controller_hint_bar { get; set; }
+        weak ControllerHintBar? active_hint_bar = null;
         ulong controller_presentation_handler = 0;
         ulong header_presentation_handler = 0;
         ulong search_availability_handler = 0;
@@ -90,19 +92,20 @@ namespace ProtonPlus.Widgets {
         bool startup_updates_pending = true;
         SimpleAction search_action;
 
-        private Services.SteamRestartManager restart_manager;
-        internal Services.SteamRestartOrchestrator restart_orchestrator { get; private set; }
+        private Services.SteamRestartManager? restart_manager;
+        internal Services.SteamRestartOrchestrator? restart_orchestrator { get; private set; }
 
-        public Window (Services.SteamRestartManager restart_manager, Services.SteamRestartOrchestrator restart_orchestrator) {
+        public Window (Services.SteamRestartManager? restart_manager,
+            Services.SteamRestartOrchestrator? restart_orchestrator,
+            Gee.LinkedList<Models.Launcher>? initial_launchers = null) {
             Object (application: (Adw.Application) GLib.Application.get_default (), title: Config.APP_NAME);
             this.restart_manager = restart_manager;
             this.restart_orchestrator = restart_orchestrator;
 
             controller_manager = new Utils.ControllerManager (this);
-            controller_presentation_handler = controller_manager.presentation_changed.connect ((state) => {
-                controller_hint_bar.update_state (state);
-                header_box.set_controller_mode_active (state.controller_mode_active);
-            });
+            controller_presentation_handler = controller_manager.presentation_changed.connect (
+                update_controller_presentation
+            );
             var navigate_back_action = new SimpleAction ("navigate-back", null);
             navigate_back_action.activate.connect ((parameter) => controller_manager.navigate_application_back ());
             add_action (navigate_back_action);
@@ -113,8 +116,24 @@ namespace ProtonPlus.Widgets {
             search_action.set_enabled (false);
             add_action (search_action);
 
-            build_ui ();
+            build_ui (initial_launchers);
             controller_manager.start ();
+        }
+
+        void update_controller_presentation (Utils.ControllerPresentationState state) {
+            var dialog = controller_manager.get_presentation_dialog ();
+            ControllerHintBar? dialog_bar = dialog == null ? null :
+                dialog.get_data<ControllerHintBar> (DIALOG_HINTS_DATA_KEY);
+            var bar = dialog_bar ?? controller_hint_bar;
+            if (active_hint_bar != bar) {
+                if (active_hint_bar != null)
+                    active_hint_bar.visible = false;
+                active_hint_bar = bar;
+            }
+            bar.visible = dialog_bar == null ||
+                (state.controller_mode_active && state.get_hints ().length > 0);
+            bar.update_state (state);
+            header_box.set_controller_mode_active (state.controller_mode_active);
         }
 
         public static void present_dialog_for_controller (Adw.Dialog dialog, Gtk.Widget? parent) {
@@ -143,6 +162,7 @@ namespace ProtonPlus.Widgets {
         }
 
         public void present_controller_dialog (Adw.Dialog dialog, Gtk.Widget? parent = null) {
+            add_dialog_controller_hints (dialog);
             controller_manager.register_dialog (dialog);
             var alert_dialog = dialog as Adw.AlertDialog;
             if (alert_dialog != null)
@@ -155,6 +175,40 @@ namespace ProtonPlus.Widgets {
                     return GLib.Source.REMOVE;
                 });
             }
+        }
+
+        void add_dialog_controller_hints (Adw.Dialog dialog) {
+            if (dialog.get_data<ControllerHintBar> (DIALOG_HINTS_DATA_KEY) != null)
+                return;
+
+            var focus = dialog.get_focus ();
+            var default_widget = dialog.get_default_widget ();
+            var bar = new ControllerHintBar (true);
+            var alert = dialog as Adw.AlertDialog;
+            if (alert != null) {
+                var extra_child = alert.get_extra_child ();
+                if (extra_child != null) {
+                    var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+                    alert.set_extra_child (null);
+                    content.append (extra_child);
+                    content.append (bar);
+                    alert.set_extra_child (content);
+                } else {
+                    alert.set_extra_child (bar);
+                }
+            } else {
+                var child = dialog.get_child ();
+                var content = new Adw.ToolbarView ();
+                dialog.set_child (null);
+                content.set_content (child);
+                content.add_bottom_bar (bar);
+                dialog.set_child (content);
+            }
+            if (default_widget != null && default_widget.is_ancestor (dialog))
+                dialog.set_default_widget (default_widget);
+            if (focus != null && focus.is_ancestor (dialog))
+                dialog.set_focus (focus);
+            dialog.set_data<ControllerHintBar> (DIALOG_HINTS_DATA_KEY, bar);
         }
 
         internal void register_controller_popover (Gtk.Popover popover,
@@ -254,7 +308,7 @@ namespace ProtonPlus.Widgets {
             return null;
         }
 
-        private void build_ui () {
+        private void build_ui (Gee.LinkedList<Models.Launcher>? initial_launchers = null) {
             if (header_presentation_handler != 0) {
                 main_box.disconnect (header_presentation_handler);
                 header_presentation_handler = 0;
@@ -283,22 +337,8 @@ namespace ProtonPlus.Widgets {
                     launchers_loading = loading_box.loading;
             });
             loading_box.loaded.connect ((launchers) => {
-                if (observed_loading_box != loading_box)
-                    return;
-                this.launchers = launchers;
-
-                header_box.initialize (launchers, main_box.view_switcher);
-                toolbar_view.set_content (main_box);
-                main_content_visible = true;
-                search_action.set_enabled (main_box.search_available ());
-                main_box.view_switcher_bar.set_visible (true);
-                add_navigation_breakpoint ();
-
-                if (startup_updates_pending) {
-                    startup_updates_pending = false;
-                    if (Globals.SETTINGS.get_boolean ("check-updates-on-launch"))
-                        main_box.check_for_updates.begin (launchers);
-                }
+                if (observed_loading_box == loading_box)
+                    show_main_content (launchers);
             });
 
             main_box = new Main.Box (restart_manager, restart_orchestrator);
@@ -320,7 +360,6 @@ namespace ProtonPlus.Widgets {
             toolbar_view.add_top_bar (header_box);
             toolbar_view.add_bottom_bar (main_box.view_switcher_bar);
             controller_hint_bar = new ControllerHintBar ();
-            controller_hint_bar.update_state (controller_manager.presentation_state);
             toolbar_view.add_bottom_bar (controller_hint_bar);
             toolbar_view.set_content (loading_box);
 
@@ -330,9 +369,31 @@ namespace ProtonPlus.Widgets {
             );
             responsive.set_child (toolbar_view);
             set_content (responsive);
+            update_controller_presentation (controller_manager.presentation_state);
             controller_manager.presentation_context_changed ();
 
-            loading_box.load.begin ();
+            if (initial_launchers != null) {
+                show_main_content (initial_launchers);
+                launchers_loading = false;
+            } else {
+                loading_box.load.begin ();
+            }
+        }
+
+        void show_main_content (Gee.LinkedList<Models.Launcher> launchers) {
+            this.launchers = launchers;
+            header_box.initialize (launchers, main_box.view_switcher);
+            toolbar_view.set_content (main_box);
+            main_content_visible = true;
+            search_action.set_enabled (main_box.search_available ());
+            main_box.view_switcher_bar.set_visible (true);
+            add_navigation_breakpoint ();
+
+            if (startup_updates_pending) {
+                startup_updates_pending = false;
+                if (Globals.SETTINGS.get_boolean ("check-updates-on-launch"))
+                    main_box.check_for_updates.begin (launchers);
+            }
         }
 
         void add_navigation_breakpoint () {

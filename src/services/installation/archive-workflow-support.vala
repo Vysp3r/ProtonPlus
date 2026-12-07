@@ -34,6 +34,18 @@ namespace ProtonPlus.Services {
     /// Shares only cache/workspace mechanics.  Extraction and promotion stay
     /// in their respective workflows because their transaction shapes differ.
     public class ArchiveWorkflowSupport : Object {
+        // Older Vala POSIX bindings omit these timestamp sentinels.
+        [CCode (cname = "UTIME_OMIT", cheader_filename = "sys/stat.h")]
+        private extern const long UTIME_OMIT;
+        [CCode (cname = "UTIME_NOW", cheader_filename = "sys/stat.h")]
+        private extern const long UTIME_NOW;
+
+        private enum ArchiveValidation {
+            INVALID,
+            VALID,
+            CHECKSUM_MISMATCH
+        }
+
         public static string get_cache_archive_path (string cache_root, string provider_id,
             Models.Release release, string url, string extension) {
             // URLs may be reused when a release is replaced. A URL-only entry
@@ -42,7 +54,18 @@ namespace ProtonPlus.Services {
                 ? (release.source_tag != "" ? release.source_tag : release.title) : "";
             var identity = new Variant ("(ssss)", provider_id, release.upstream_release_id, fallback, url);
             var key = Checksum.compute_for_string (ChecksumType.SHA256, identity.print (false));
-            return Path.build_filename (cache_root, "archives", key + extension);
+            return Path.build_filename (cache_root, Utils.CacheManager.ARCHIVES_DIRECTORY, key + extension);
+        }
+
+        internal static async bool has_cached_archive (string provider_id, Models.Release release,
+            Models.Assets.Asset asset) {
+            var extension = Utils.ArchiveHelper.get_archive_extension (asset.name, true);
+            if (extension == null || asset.download_url == "")
+                return false;
+            var path = get_cache_archive_path (Globals.CACHE_PATH, provider_id, release, asset.download_url, extension);
+            // The workflow checks the selected archive's digest and extracts it
+            // under the cache lease. Listing choices only needs type and size.
+            return (yield validate_archive (path, asset, false)) == ArchiveValidation.VALID;
         }
 
         internal async ReturnCode prepare_archive (
@@ -75,6 +98,11 @@ namespace ProtonPlus.Services {
                 return ReturnCode.FILESYSTEM_ERROR;
             }
             if (!created.from_cache) {
+                if (job.require_cached_archive) {
+                    job.error_message = _("The cached archive is no longer available.");
+                    yield cleanup (created);
+                    return ReturnCode.DOWNLOAD_FAILED;
+                }
                 string? download_error;
                 var downloaded = yield job.download_archive (job.selected_asset.download_url, operation_archive_path, out download_error);
                 if (!downloaded) {
@@ -82,8 +110,12 @@ namespace ProtonPlus.Services {
                     yield cleanup (created);
                     return ReturnCode.DOWNLOAD_FAILED;
                 }
-                if (!yield archive_matches_asset (operation_archive_path, job.selected_asset)) {
+                var validation = yield validate_archive (operation_archive_path, job.selected_asset);
+                if (validation != ArchiveValidation.VALID) {
                     debug ("Downloaded archive failed integrity validation: %s", job.selected_asset.download_url);
+                    job.error_message = validation == ArchiveValidation.CHECKSUM_MISMATCH
+                        ? _("The downloaded archive “%s” does not match its checksum. Please try again.").printf (job.selected_asset.name)
+                        : _("Could not verify the downloaded archive “%s”.").printf (job.selected_asset.name);
                     yield cleanup (created);
                     return ReturnCode.DOWNLOAD_FAILED;
                 }
@@ -103,7 +135,7 @@ namespace ProtonPlus.Services {
         private const int LOCK_NB = 4;
 
         // InstallationService holds the shared cache-clear lock for the whole
-        // attempt. Only a cache clear may remove these per-key lock files.
+        // attempt. Cache maintenance holds the exclusive lock when removing per-key locks.
         private async int lock_archive (string path) {
             var fd = Posix.open (path + ".lock", Posix.O_CREAT | Posix.O_RDWR | Posix.O_CLOEXEC | Posix.O_NOFOLLOW, 0600);
             if (fd < 0)
@@ -132,7 +164,7 @@ namespace ProtonPlus.Services {
                 Posix.Stat info;
                 if (Posix.lstat (path, out info) != 0)
                     return Posix.errno == Posix.ENOENT;
-                if (!yield archive_matches_asset (path, operation.asset)) {
+                if ((yield validate_archive (path, operation.asset)) != ArchiveValidation.VALID) {
                     debug ("Discarding archive cache entry that failed integrity validation: %s", path);
                     return Utils.Filesystem.delete_file (path);
                 }
@@ -142,7 +174,16 @@ namespace ProtonPlus.Services {
                 operation.cached_entry_fd = Posix.open (
                     path, Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_NOFOLLOW | Posix.O_NONBLOCK
                 );
-                return operation.from_cache && (yield Utils.Filesystem.copy_file (path, operation.archive_path));
+                if (!operation.from_cache || !yield Utils.Filesystem.copy_file (path, operation.archive_path))
+                    return false;
+
+                // Use the cached inode's modification time to track last use.
+                Posix.timespec[] times = {
+                    { 0, UTIME_OMIT },
+                    { 0, UTIME_NOW }
+                };
+                Posix.futimens (operation.cached_entry_fd, times);
+                return true;
             } finally {
                 Posix.close (lock_fd);
             }
@@ -160,7 +201,7 @@ namespace ProtonPlus.Services {
             try {
                 var outcome = yield Utils.Filesystem.move_file_atomic_if_absent (operation.archive_path, path);
                 if (outcome == Utils.Filesystem.FilePublication.DESTINATION_PRESENT) {
-                    if (yield archive_matches_asset (path, operation.asset))
+                    if ((yield validate_archive (path, operation.asset)) == ArchiveValidation.VALID)
                         return true;
                     if (!Utils.Filesystem.delete_file (path))
                         return false;
@@ -206,9 +247,10 @@ namespace ProtonPlus.Services {
             return result;
         }
 
-        private async bool archive_matches_asset (string path, Models.Assets.Asset asset) {
-            SourceFunc callback = archive_matches_asset.callback;
-            var matches = false;
+        private static async ArchiveValidation validate_archive (string path, Models.Assets.Asset asset,
+            bool check_digest = true) {
+            SourceFunc callback = validate_archive.callback;
+            var validation = ArchiveValidation.INVALID;
 
             new Thread<void> ("verify_archive", () => {
                 try {
@@ -226,8 +268,8 @@ namespace ProtonPlus.Services {
                         Idle.add ((owned) callback, Priority.DEFAULT);
                         return;
                     }
-                    if (asset.digest == "") {
-                        matches = true;
+                    if (!check_digest || asset.digest == "") {
+                        validation = ArchiveValidation.VALID;
                         Idle.add ((owned) callback, Priority.DEFAULT);
                         return;
                     }
@@ -245,7 +287,8 @@ namespace ProtonPlus.Services {
                     ssize_t bytes_read;
                     while ((bytes_read = stream.read (buffer, null)) > 0)
                         checksum.update (buffer, bytes_read);
-                    matches = checksum.get_string ().down () == expected_digest;
+                    validation = checksum.get_string ().down () == expected_digest
+                        ? ArchiveValidation.VALID : ArchiveValidation.CHECKSUM_MISMATCH;
                 } catch (Error e) {
                     debug ("Could not validate archive %s: %s", path, e.message);
                 }
@@ -254,7 +297,7 @@ namespace ProtonPlus.Services {
             });
 
             yield;
-            return matches;
+            return validation;
         }
 
         private static bool parse_digest (

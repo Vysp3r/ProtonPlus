@@ -95,7 +95,8 @@ namespace ProtonPlus.Utils.VDF {
                 /* install_icon precedes the binary VDF write.  Do not leave a
                  * stale icon if that write fails. */
                 try { remove_icon (); } catch (Error cleanup_error) { }
-                warning (e.message);
+                if (!(e is IOError.WRONG_ETAG))
+                    warning (e.message);
                 return false;
             }
         }
@@ -141,7 +142,8 @@ namespace ProtonPlus.Utils.VDF {
                 remove_icon ();
                 return true;
             } catch (Error e) {
-                warning (e.message);
+                if (!(e is IOError.WRONG_ETAG))
+                    warning (e.message);
                 return false;
             }
         }
@@ -332,22 +334,6 @@ namespace ProtonPlus.Utils.VDF {
 
             nodes.set (@"shortcuts.$(new_node_id)", shortcut.shortcut_node);
             nodes.set (@"shortcuts.$(new_node_id).tags", shortcut.shortcut_node_tags);
-        }
-
-        public static void create_new_shortcuts_file_at (string path) throws Error {
-            try {
-                var new_vdf = GLib.File.new_for_path (path);
-                var new_vdf_stream = new_vdf.create (FileCreateFlags.PRIVATE);
-                var data_stream = new DataOutputStream (new_vdf_stream);
-                data_stream.set_byte_order (DataStreamByteOrder.LITTLE_ENDIAN);
-                data_stream.put_byte ('\x00');
-                data_stream.put_string ("shortcuts");
-                data_stream.put_byte ('\x00');
-                data_stream.put_byte ('\x08');
-                data_stream.put_byte ('\x08');
-            } catch (Error e) {
-                throw e;
-            }
         }
     }
 }

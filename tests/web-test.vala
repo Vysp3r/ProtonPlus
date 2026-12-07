@@ -21,6 +21,7 @@ namespace AppTests.WebTest {
         Test.add_func ("/web/download-retry-after-date", () => { run_recovery_test ("retry-after-date"); });
         Test.add_func ("/web/download-retry-after-long", () => { run_recovery_test ("retry-after-long"); });
         Test.add_func ("/web/download-retry-after", () => { run_recovery_test ("retry-after"); });
+        Test.add_func ("/web/download-connection-restored", () => { run_recovery_test ("connection-restored"); });
         Test.add_func ("/web/download-cancel-completion", () => { run_recovery_test ("cancel-completion"); });
         Test.add_func ("/web/download-cancel-read", () => { run_recovery_test ("cancel-read"); });
         Test.add_func ("/web/download-redirect", () => { run_recovery_test ("redirect"); });
@@ -166,6 +167,12 @@ namespace AppTests.WebTest {
         bool saw_rate = false;
         bool saw_resume_progress = false;
         bool waiting = false;
+        bool connection_restored = scenario == "connection-restored" || scenario == "retry-after";
+        bool network_available = !connection_restored;
+        bool waited_for_connection = false;
+        int64 offline_at = 0;
+        if (connection_restored)
+            policy.network_available = () => network_available;
         int64 cancelled_at = 0;
         server.add_handler ("/redirect", (server, message, path, query) => {
             message.set_redirect (Soup.Status.FOUND, "/archive");
@@ -176,6 +183,8 @@ namespace AppTests.WebTest {
                 first_request_at = get_monotonic_time ();
             if (requests == 2 && (scenario == "retry-after" || scenario == "retry-after-date"))
                 assert (get_monotonic_time () - first_request_at >= 2000000);
+            if (requests == 2 && scenario == "connection-restored")
+                assert (waited_for_connection && get_monotonic_time () - offline_at < 900000);
             assert (message.get_request_headers ().get_one ("Accept-Encoding") == "identity");
             var range = message.get_request_headers ().get_one ("Range");
             var validator = message.get_request_headers ().get_one ("If-Range");
@@ -285,8 +294,21 @@ namespace AppTests.WebTest {
                             });
                     }
                 }
-            }, null, null, policy, out error_message
+            }, (phase, attempt, delay) => {
+                if (phase != ProtonPlus.Utils.Web.DownloadPhase.WAITING_FOR_CONNECTION)
+                    return;
+                assert (connection_restored && !waited_for_connection && delay == 0);
+                waited_for_connection = true;
+                offline_at = get_monotonic_time ();
+                Timeout.add (200, () => {
+                    assert (requests == 1);
+                    network_available = true;
+                    return Source.REMOVE;
+                });
+            }, null, policy, out error_message
         );
+        if (connection_restored)
+            assert (waited_for_connection);
         manager.speed_limit_bps = previous_limit;
         if (check_rate)
             assert (saw_rate);
@@ -560,7 +582,7 @@ namespace AppTests.WebTest {
                     assert (Posix.truncate (entry.path, (Posix.off_t) size) == 0);
                     entry.save (size, size + 1, "\"v1\"");
                 }
-                yield ProtonPlus.Utils.PartialDownloadCache.prune (cache);
+                yield ProtonPlus.Utils.CacheManager.prune (cache);
                 int count = 0;
                 int64 bytes = 0;
                 var directory = File.new_for_path (Path.build_filename (cache, "partials"));
@@ -583,7 +605,7 @@ namespace AppTests.WebTest {
                     assert (other == null);
                 } catch (IOError.BUSY e) { busy = true; }
                 assert (busy);
-                yield ProtonPlus.Utils.PartialDownloadCache.prune (cache);
+                yield ProtonPlus.Utils.CacheManager.prune (cache);
                 assert (FileUtils.test (body, FileTest.EXISTS));
                 if (scenario == "clear") {
                     var state_path = Path.build_filename (root, "steam-restart-state.json");
@@ -637,7 +659,7 @@ namespace AppTests.WebTest {
                     assert (Posix.symlink (target, body) == 0);
                 }
                 if (scenario == "expiry") {
-                    yield ProtonPlus.Utils.PartialDownloadCache.prune (cache);
+                    yield ProtonPlus.Utils.CacheManager.prune (cache);
                     assert (!FileUtils.test (body, FileTest.EXISTS));
                 }
                 lease = ProtonPlus.Utils.PartialDownloadCache.acquire (cache, "asset");

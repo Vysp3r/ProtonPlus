@@ -352,6 +352,40 @@ namespace ProtonPlus.Services {
         private Gee.ArrayList<SteamRestartTarget> monitored_targets = new Gee.ArrayList<SteamRestartTarget> ();
         private Gee.HashMap<string, SteamSessionSnapshot> previous_monitored_snapshots = new Gee.HashMap<string, SteamSessionSnapshot> ();
         private uint monitoring_source_id = 0;
+        private uint monitoring_generation;
+        private bool poll_in_flight;
+
+        private class ProcessEvidence : Object {
+            private SteamSessionBackend backend;
+            private NativeProcessQuery? native_query;
+            private FlatpakProcessQuery? flatpak_query;
+            private bool boot_id_read;
+            private string? boot_id;
+
+            public ProcessEvidence (SteamSessionBackend backend) {
+                this.backend = backend;
+            }
+
+            public NativeProcessQuery native_processes () {
+                if (native_query == null)
+                    native_query = backend.query_native_processes ();
+                return (!) native_query;
+            }
+
+            public FlatpakProcessQuery flatpak_processes () {
+                if (flatpak_query == null)
+                    flatpak_query = backend.query_flatpak_processes ();
+                return (!) flatpak_query;
+            }
+
+            public string? get_boot_id () {
+                if (!boot_id_read) {
+                    boot_id = backend.get_boot_id ();
+                    boot_id_read = true;
+                }
+                return boot_id;
+            }
+        }
 
         private static SteamSessionService? _instance;
         public static SteamSessionService instance {
@@ -368,6 +402,10 @@ namespace ProtonPlus.Services {
             this.backend = backend ?? new HostSteamSessionBackend ();
         }
 
+        internal SteamSessionService create_unmonitored_session () {
+            return new SteamSessionService (backend);
+        }
+
         public bool is_monitoring { get { return monitoring_source_id != 0; } }
 
         public void watch_target (SteamRestartTarget target) {
@@ -379,6 +417,10 @@ namespace ProtonPlus.Services {
         }
 
         public SteamSessionSnapshot inspect (SteamRestartTarget target) {
+            return inspect_with_evidence (target, new ProcessEvidence (backend));
+        }
+
+        private SteamSessionSnapshot inspect_with_evidence (SteamRestartTarget target, ProcessEvidence evidence) {
             var diagnostics = new Gee.ArrayList<string> ();
             var blockers = new Gee.ArrayList<SteamSessionBlockerEvidence> ();
             var relaunch = get_relaunch_metadata (target);
@@ -387,10 +429,10 @@ namespace ProtonPlus.Services {
 
             switch (target.installation_kind) {
             case SteamInstallationKind.FLATPAK:
-                return inspect_flatpak (target, relaunch, blockers, diagnostics, session_mode);
+                return inspect_flatpak (target, relaunch, blockers, diagnostics, session_mode, evidence);
             case SteamInstallationKind.NATIVE:
             case SteamInstallationKind.SNAP:
-                return inspect_native (target, relaunch, blockers, diagnostics, session_mode);
+                return inspect_native (target, relaunch, blockers, diagnostics, session_mode, evidence);
             default:
                 diagnostics.add ("This target has no reliable process observation strategy.");
                 blockers.add (new SteamSessionBlockerEvidence (SteamSessionBlocker.UNKNOWN_PROCESS_STATE, SteamEvidenceLevel.CONFIRMED, diagnostics[0]));
@@ -402,7 +444,7 @@ namespace ProtonPlus.Services {
             if (monitoring_source_id != 0)
                 return;
             monitoring_source_id = Timeout.add_seconds (5, () => {
-                poll_monitored ();
+                poll_monitored_async.begin ();
                 return Source.CONTINUE;
             });
         }
@@ -412,37 +454,70 @@ namespace ProtonPlus.Services {
                 Source.remove (monitoring_source_id);
                 monitoring_source_id = 0;
             }
+            monitoring_generation++;
             previous_monitored_snapshots.clear ();
         }
 
-        /* A synchronous read-only poll is useful to lifecycle owners and tests;
-         * monitoring never owns a window, banner, or UI timeout. */
-        public void poll_monitored () {
-            foreach (var target in monitored_targets) {
-                var observed = inspect (target);
-                var previous = previous_monitored_snapshots.get (target.id);
-                if (previous != null && previous.matching_process_found
-                    && observed.state == SteamSessionState.STOPPED) {
-                    observed = new SteamSessionSnapshot (
-                        observed.target_id, SteamSessionState.SHUTTING_DOWN, false, 0, null,
-                        observed.flatpak_instance_id, observed.matching_executable_path,
-                        observed.relaunch, observed.blockers, SteamEvidenceLevel.HEURISTIC,
-                        observed.session_mode,
-                        observed.diagnostics
-                    );
-                    observed.diagnostics.add ("A previously observed Steam anchor disappeared during monitoring.");
-                }
-                previous_monitored_snapshots.set (target.id, observed);
-                state_changed (target, observed);
+        public async void poll_monitored_async () {
+            if (!is_monitoring || poll_in_flight || monitored_targets.is_empty)
+                return;
+            poll_in_flight = true;
+            var generation = monitoring_generation;
+            var targets = monitored_targets.to_array ();
+            var observations = new Gee.ArrayList<SteamSessionSnapshot> ();
+            var context = MainContext.ref_thread_default ();
+            SourceFunc resume = poll_monitored_async.callback;
+            new Thread<void> ("steam-session-poll", () => {
+                var evidence = new ProcessEvidence (backend);
+                foreach (var target in targets)
+                    observations.add (inspect_with_evidence (target, evidence));
+                var dispatch = new IdleSource ();
+                dispatch.set_callback ((owned) resume);
+                dispatch.attach (context);
+            });
+            yield;
+            for (var index = 0; index < targets.length; index++) {
+                if (generation != monitoring_generation)
+                    break;
+                publish_observation (targets[index], observations[index]);
             }
+            poll_in_flight = false;
+        }
+
+        public void poll_monitored () {
+            if (is_monitoring) {
+                poll_monitored_async.begin ();
+                return;
+            }
+            var evidence = new ProcessEvidence (backend);
+            foreach (var target in monitored_targets.to_array ())
+                publish_observation (target, inspect_with_evidence (target, evidence));
+        }
+
+        private void publish_observation (SteamRestartTarget target, SteamSessionSnapshot snapshot) {
+            var observed = snapshot;
+            var previous = previous_monitored_snapshots.get (target.id);
+            if (previous != null && previous.matching_process_found
+                && observed.state == SteamSessionState.STOPPED) {
+                observed = new SteamSessionSnapshot (
+                    observed.target_id, SteamSessionState.SHUTTING_DOWN, false, 0, null,
+                    observed.flatpak_instance_id, observed.matching_executable_path,
+                    observed.relaunch, observed.blockers, SteamEvidenceLevel.HEURISTIC,
+                    observed.session_mode,
+                    observed.diagnostics
+                );
+                observed.diagnostics.add ("A previously observed Steam anchor disappeared during monitoring.");
+            }
+            previous_monitored_snapshots.set (target.id, observed);
+            state_changed (target, observed);
         }
 
         private SteamSessionSnapshot inspect_native (
             SteamRestartTarget target, SteamRelaunchMetadata relaunch,
             Gee.List<SteamSessionBlockerEvidence> blockers, Gee.List<string> diagnostics,
-            SteamSessionMode session_mode
+            SteamSessionMode session_mode, ProcessEvidence evidence
         ) {
-            var query = backend.query_native_processes ();
+            var query = evidence.native_processes ();
             if (!query.available) {
                 diagnostics.add (query.diagnostic);
                 blockers.add (new SteamSessionBlockerEvidence (SteamSessionBlocker.UNKNOWN_PROCESS_STATE, SteamEvidenceLevel.CONFIRMED, query.diagnostic));
@@ -482,13 +557,14 @@ namespace ProtonPlus.Services {
                 return snapshot (target, SteamSessionState.STOPPED, false, 0, null, null, null, relaunch, blockers, SteamEvidenceLevel.CONFIRMED, session_mode, diagnostics);
             }
 
-            if (anchor.start_time_ticks <= 0 || backend.get_boot_id () == null) {
+            var boot_id = evidence.get_boot_id ();
+            if (anchor.start_time_ticks <= 0 || boot_id == null) {
                 diagnostics.add ("Steam anchor was found, but generation metadata is incomplete.");
                 blockers.add (new SteamSessionBlockerEvidence (SteamSessionBlocker.UNKNOWN_PROCESS_STATE, SteamEvidenceLevel.CONFIRMED, diagnostics[diagnostics.size - 1]));
                 return snapshot (target, SteamSessionState.UNKNOWN, true, anchor.pid, null, null, anchor.executable_path, relaunch, blockers, SteamEvidenceLevel.HEURISTIC, session_mode, diagnostics);
             }
 
-            var generation = new SteamProcessGeneration (anchor.pid, anchor.start_time_ticks, backend.get_boot_id ());
+            var generation = new SteamProcessGeneration (anchor.pid, anchor.start_time_ticks, boot_id);
             var state = SteamSessionState.RUNNING;
             if (runtime_update_transition || is_explicit_updater (anchor)) {
                 state = SteamSessionState.UPDATING;
@@ -504,9 +580,9 @@ namespace ProtonPlus.Services {
         private SteamSessionSnapshot inspect_flatpak (
             SteamRestartTarget target, SteamRelaunchMetadata relaunch,
             Gee.List<SteamSessionBlockerEvidence> blockers, Gee.List<string> diagnostics,
-            SteamSessionMode session_mode
+            SteamSessionMode session_mode, ProcessEvidence evidence
         ) {
-            var query = backend.query_flatpak_processes ();
+            var query = evidence.flatpak_processes ();
             if (!query.available) {
                 diagnostics.add (query.diagnostic);
                 blockers.add (new SteamSessionBlockerEvidence (SteamSessionBlocker.UNKNOWN_PROCESS_STATE, SteamEvidenceLevel.CONFIRMED, query.diagnostic));
@@ -527,7 +603,7 @@ namespace ProtonPlus.Services {
                 return snapshot (target, SteamSessionState.STOPPED, false, 0, null, null, null, relaunch, blockers, SteamEvidenceLevel.CONFIRMED, session_mode, diagnostics);
             }
             var pid = match.child_pid > 0 ? match.child_pid : match.wrapper_pid;
-            var generation = new SteamProcessGeneration (pid, 0, backend.get_boot_id ());
+            var generation = new SteamProcessGeneration (pid, 0, evidence.get_boot_id ());
             diagnostics.add ("Flatpak Steam process matched the exact application ID; UI readiness is not inferred.");
             return snapshot (target, SteamSessionState.RUNNING, true, pid, generation, match.instance_id, null, relaunch, blockers, SteamEvidenceLevel.CONFIRMED, session_mode, diagnostics);
         }

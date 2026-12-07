@@ -1,5 +1,5 @@
 namespace ProtonPlus.Widgets.Games {
-    public class Box : Gtk.Box, Utils.ControllerNavigationHost,
+    public class Box : Gtk.Box, Utils.ControllerNavigationHost, Utils.ControllerScrollHost,
         Utils.ControllerPageShortcuts {
         const int NARROW_VIEW_WIDTH = 700;
         const int COMPACT_SELECTION_WIDTH = 490;
@@ -883,6 +883,10 @@ namespace ProtonPlus.Widgets.Games {
 
         public Object? get_controller_page_root () {
             return navigation_view.get_visible_page ().get_child ();
+        }
+
+        public Gtk.ScrolledWindow? get_controller_scroll_target () {
+            return collection_view.get_visible_scroller ();
         }
 
         public Object? get_controller_initial_focus () {

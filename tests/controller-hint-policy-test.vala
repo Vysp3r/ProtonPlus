@@ -50,25 +50,56 @@ namespace AppTests.ControllerHintPolicyTest {
         assert (!contains (hints, ControllerHintKind.SWITCH_SECTION));
     }
 
-    private void test_dialog_suppresses_global_hints () {
-        var hints = ControllerHintPolicy.get_hints (new ControllerHintContext () {
+    private void test_dialog_hints () {
+        var context = new ControllerHintContext () {
             controller_mode_active = true,
             has_dialog = true,
-            can_navigate_back = true,
-            can_switch_section = true
-        });
-        assert (hints.length == 0);
+            can_close_dialog = true,
+            can_exit = true,
+            can_switch_section = true,
+            can_open_search = true,
+            can_open_filter = true,
+        };
+        var hints = ControllerHintPolicy.get_hints (context);
+        assert (contains (hints, ControllerHintKind.SELECT));
+        assert (contains (hints, ControllerHintKind.CLOSE));
+        assert (contains (hints, ControllerHintKind.SWITCH_SECTION));
+        assert (!contains (hints, ControllerHintKind.EXIT));
+        assert (!contains (hints, ControllerHintKind.SEARCH));
+        assert (!contains (hints, ControllerHintKind.FILTER));
 
-        var editable = ControllerHintPolicy.get_hints (new ControllerHintContext () {
+        context.can_close_dialog = false;
+        hints = ControllerHintPolicy.get_hints (context);
+        assert (!contains (hints, ControllerHintKind.CLOSE));
+
+        context.can_navigate_back = true;
+        hints = ControllerHintPolicy.get_hints (context);
+        assert (contains (hints, ControllerHintKind.BACK));
+
+        context.has_popover = true;
+        hints = ControllerHintPolicy.get_hints (context);
+        assert (contains (hints, ControllerHintKind.CLOSE));
+        assert (!contains (hints, ControllerHintKind.BACK));
+        assert (!contains (hints, ControllerHintKind.SWITCH_SECTION));
+    }
+
+    private void test_steam_deck_keyboard_hint () {
+        var context = new ControllerHintContext () {
             controller_mode_active = true,
             has_dialog = true,
             control_kind = ControllerHintControlKind.EDITABLE,
-            can_navigate_back = true,
-            can_switch_section = true
-        });
-        assert (editable.length == 1);
-        assert (contains (editable, ControllerHintKind.TEXT_INPUT));
-        assert (!contains (editable, ControllerHintKind.SELECT));
+        };
+        var hints = ControllerHintPolicy.get_hints (context);
+        assert (contains (hints, ControllerHintKind.TEXT_INPUT));
+        assert (!contains (hints, ControllerHintKind.SELECT));
+        context.steam_deck_keyboard_shortcut = true;
+        hints = ControllerHintPolicy.get_hints (context);
+        assert (contains (hints, ControllerHintKind.STEAM_DECK_TEXT_INPUT));
+        assert (!contains (hints, ControllerHintKind.TEXT_INPUT));
+
+        context.control_kind = ControllerHintControlKind.DEFAULT;
+        hints = ControllerHintPolicy.get_hints (context);
+        assert (!contains (hints, ControllerHintKind.STEAM_DECK_TEXT_INPUT));
     }
 
     private void test_control_hints () {
@@ -198,7 +229,8 @@ namespace AppTests.ControllerHintPolicyTest {
         Test.add_func ("/controller-hints/inactive", test_inactive_has_no_hints);
         Test.add_func ("/controller-hints/back-context", test_back_context);
         Test.add_func ("/controller-hints/popover-precedence", test_popover_precedence);
-        Test.add_func ("/controller-hints/dialog-suppresses-global", test_dialog_suppresses_global_hints);
+        Test.add_func ("/controller-hints/dialog", test_dialog_hints);
+        Test.add_func ("/controller-hints/steam-deck-keyboard", test_steam_deck_keyboard_hint);
         Test.add_func ("/controller-hints/control-kinds", test_control_hints);
         Test.add_func ("/controller-hints/editable-popover", test_editable_popover_hints);
         Test.add_func ("/controller-hints/editable-back", test_editable_back_hint);

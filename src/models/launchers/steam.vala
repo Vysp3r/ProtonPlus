@@ -5,6 +5,7 @@ namespace ProtonPlus.Models.Launchers {
         public SteamProfile profile { get; set; }
         public SteamGameLibraryIssue? game_library_issue { get; private set; }
         public string default_compatibility_tool { get; set; }
+        public bool default_compatibility_tool_changing { get; private set; }
         public HashTable<uint, string> compatibility_tool_hashtable;
         public Gee.List<SteamRuntimeRepairCandidate> broken_compatibility_tools {
             get; private set; default = new Gee.ArrayList<SteamRuntimeRepairCandidate> ();
@@ -13,6 +14,9 @@ namespace ProtonPlus.Models.Launchers {
         private SteamCompatibilityToolDiscovery compatibility_tool_discovery;
         private uint game_library_generation;
         private uint library_state_revision;
+        private uint lutris_usage_generation;
+        private bool lutris_usage_loading;
+        private Gee.Map<string, Gee.List<string>> lutris_tool_usage = new Gee.HashMap<string, Gee.List<string>> ();
 
         public Steam (
             Launcher.InstallationTypes installation_type,
@@ -52,6 +56,12 @@ namespace ProtonPlus.Models.Launchers {
         }
 
         public override SteamRestartTarget? get_steam_restart_target () {
+            return get_steam_restart_target_for_root (directory, installation_type);
+        }
+
+        internal static SteamRestartTarget? get_steam_restart_target_for_root (
+            string directory, Launcher.InstallationTypes installation_type
+        ) {
             if (directory == "")
                 return null;
             switch (installation_type) {
@@ -173,9 +183,29 @@ namespace ProtonPlus.Models.Launchers {
             }
         }
 
+        private const string SELECTED_PROFILE_IDS_KEY = "steam-selected-profile-ids";
+
+        internal string get_saved_profile_id (Settings? settings) {
+            if (settings == null)
+                return "";
+            var selected = settings.get_value (SELECTED_PROFILE_IDS_KEY).lookup_value (instance_id, VariantType.STRING);
+            return selected?.get_string () ?? settings.get_string ("steam-selected-profile-id");
+        }
+
+        internal bool save_profile_id (Settings settings, string steam_id) {
+            var profiles_by_instance = settings.get_value (SELECTED_PROFILE_IDS_KEY).iterator ();
+            var updated = new VariantBuilder (new VariantType ("a{ss}"));
+            string id, profile_id;
+            while (profiles_by_instance.next ("{ss}", out id, out profile_id)) {
+                if (id != instance_id)
+                    updated.add ("{ss}", id, profile_id);
+            }
+            updated.add ("{ss}", instance_id, steam_id);
+            return settings.set_value (SELECTED_PROFILE_IDS_KEY, updated.end ());
+        }
+
         private async bool load_steam_profiles () {
-            var selected_profile_id = Globals.SETTINGS != null
-                ? Globals.SETTINGS.get_string ("steam-selected-profile-id") : "";
+            var selected_profile_id = get_saved_profile_id (Globals.SETTINGS);
             SteamGameLibraryIssue? issue;
             var discovered_profiles = yield SteamProfile.get_profiles (this, out issue);
             var loaded_profiles = new List<SteamProfile> ();
@@ -211,6 +241,64 @@ namespace ProtonPlus.Models.Launchers {
 
         public override int get_compatibility_tool_usage_count (string compatibility_tool_name) {
             return get_compatibility_tool_usage_games (compatibility_tool_name).size;
+        }
+
+        public override int get_installed_tool_usage_count (string compatibility_tool_name, string path) {
+            return get_compatibility_tool_usage_count (compatibility_tool_name) +
+                (get_lutris_tool_usage_games (path)?.size ?? 0);
+        }
+
+        public Gee.List<string>? get_lutris_tool_usage_games (string path) {
+            return lutris_tool_usage.get (Filename.canonicalize (path))?.read_only_view;
+        }
+
+        public async bool refresh_lutris_tool_usage () {
+            if (lutris_libraries.length == 0)
+                return false;
+
+            lutris_usage_generation++;
+            if (lutris_usage_loading)
+                return false;
+
+            lutris_usage_loading = true;
+            try {
+                while (true) {
+                    var generation = lutris_usage_generation;
+                    var root = Filename.canonicalize (get_managed_compatibility_tools_root ());
+                    var usage = yield scan_lutris_tool_usage (root);
+                    if (generation != lutris_usage_generation)
+                        continue;
+                    if (root != Filename.canonicalize (get_managed_compatibility_tools_root ()))
+                        return false;
+                    lutris_tool_usage = usage;
+                    foreach (var group in groups)
+                        group.installed_tool_inventory.reproject ();
+                    return true;
+                }
+            } finally {
+                lutris_usage_loading = false;
+            }
+        }
+
+        private async Gee.Map<string, Gee.List<string>> scan_lutris_tool_usage (string root) {
+            var libraries = lutris_libraries;
+            var usage = new Gee.HashMap<string, Gee.List<string>> ();
+            SourceFunc resume = scan_lutris_tool_usage.callback;
+            new Thread<void> ("lutris-tool-usage", () => {
+                var physical_root = physical_tool_path (root);
+                foreach (var library in libraries) {
+                    try {
+                        library.collect_steam_runner_usage (root, physical_root, usage);
+                    } catch (Error error) {
+                        debug ("Could not read Lutris runner usage: %s", error.message);
+                    }
+                }
+                foreach (var games_using_tool in usage.values)
+                    games_using_tool.sort ((a, b) => a.collate (b));
+                Idle.add ((owned) resume);
+            });
+            yield;
+            return usage;
         }
 
         public Gee.List<Game> get_compatibility_tool_usage_games (string compatibility_tool_name) {
@@ -560,6 +648,10 @@ namespace ProtonPlus.Models.Launchers {
                 && compatibility_tool_discovery.remains_available ((!) tool);
         }
 
+        internal uint get_compatibility_tool_library_appid (CompatibilityTool tool) {
+            return compatibility_tool_discovery.get_library_appid (tool);
+        }
+
         /* Steam persists "Default" as an alias for CompatToolMapping app ID 0.
          * Resolve that alias at the launcher boundary so consumers which need
          * a concrete installation (feature probes and future compatibility
@@ -766,9 +858,31 @@ namespace ProtonPlus.Models.Launchers {
             var outcome = ((!) configuration).change_default_compatibility_tool (this, compatibility_tool);
             if (!outcome.accepted)
                 return false;
-            this.default_compatibility_tool = compatibility_tool;
-            library_state_revision++;
+            publish_default_compatibility_tool (compatibility_tool);
             return true;
+        }
+
+        public async ProtonPlus.Services.SteamConfigurationMutation change_default_compatibility_tool_async (string value) {
+            var configuration = ProtonPlus.Services.SteamConfigurationService.instance;
+            if (configuration == null || default_compatibility_tool_changing)
+                return new ProtonPlus.Services.SteamConfigurationMutation (
+                    ProtonPlus.Services.SteamConfigurationMutationResult.FAILED,
+                    configuration == null ? _("Steam configuration is unavailable.") :
+                        _("A default compatibility tool change is already in progress.")
+                );
+
+            default_compatibility_tool_changing = true;
+            var outcome = yield configuration.change_default_compatibility_tool_async (this, value);
+            if (outcome.accepted)
+                publish_default_compatibility_tool (value);
+            default_compatibility_tool_changing = false;
+            return outcome;
+        }
+
+        private void publish_default_compatibility_tool (string value) {
+            compatibility_tool_hashtable.set (0, value);
+            default_compatibility_tool = value;
+            library_state_revision++;
         }
     }
 }

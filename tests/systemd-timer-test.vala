@@ -3,11 +3,12 @@ namespace AppTests.SystemdTimerTest {
     using ProtonPlus.Utils;
 
     private const string SERVICE_TEMPLATE = "[Service]\nExecStart={ExecStart}\n";
-    private const string TIMER_TEMPLATE = "[Timer]\nOnBootSec=1min\nOnUnitActiveSec={OnUnitActiveSec}\n";
+    private const string TIMER_TEMPLATE = "[Timer]\nOnBootSec=1min\nOnActiveSec={OnUnitActiveSec}\nOnUnitActiveSec={OnUnitActiveSec}\n";
 
     private class FakeSystemctlBackend : Object, SystemctlBackend {
         public bool enabled = false;
         public bool active = false;
+        public bool fail_next_reload = false;
         public Gee.ArrayList<string> calls = new Gee.ArrayList<string> ();
 
         public async CommandResult run (string arguments) {
@@ -26,6 +27,11 @@ namespace AppTests.SystemdTimerTest {
                 active = false;
                 return result (0);
             case "daemon-reload":
+                if (fail_next_reload) {
+                    fail_next_reload = false;
+                    return result (1);
+                }
+                return result (0);
             case "restart protonplus.timer":
                 return result (0);
             default:
@@ -47,6 +53,8 @@ namespace AppTests.SystemdTimerTest {
         Test.add_func ("/systemd-timer/flatpak-host-user-directory", test_flatpak_host_user_directory);
         Test.add_func ("/systemd-timer/flatpak-missing-host-directory-fallback", test_flatpak_missing_host_directory_fallback);
         Test.add_func ("/systemd-timer/new-schedule-starts-immediately", test_new_schedule_starts_immediately);
+        Test.add_func ("/systemd-timer/scheduled-only-has-first-trigger", test_scheduled_only_has_first_trigger);
+        Test.add_func ("/systemd-timer/retry-reloads-already-written-units", test_retry_reloads_already_written_units);
         Test.add_func ("/systemd-timer/schedule-change-restarts-active-timer", test_schedule_change_restarts_active_timer);
         Test.add_func ("/systemd-timer/startup-reenables-disabled-timer", test_startup_reenables_disabled_timer);
         Test.add_func ("/systemd-timer/startup-repairs-missing-unit", test_startup_repairs_missing_unit);
@@ -146,6 +154,44 @@ namespace AppTests.SystemdTimerTest {
         }
         assert (timer_contents.contains ("OnBootSec=1min"));
         assert (timer_contents.contains ("OnUnitActiveSec=1h"));
+        assert (!timer_contents.contains ("OnActiveSec="));
+        remove_fixture (root);
+    }
+
+    private void test_scheduled_only_has_first_trigger () {
+        var root = temporary_directory ();
+        var backend = new FakeSystemctlBackend ();
+        assert (reconcile (manager_for (root, backend), false, true, 2));
+        try {
+            string contents;
+            FileUtils.get_contents (Path.build_filename (root, "protonplus.timer"), out contents);
+            assert (contents.contains ("OnActiveSec=6h\n"));
+            assert (contents.contains ("OnUnitActiveSec=6h\n"));
+            assert (!contents.contains ("OnBootSec="));
+        } catch (FileError error) {
+            assert_not_reached ();
+        }
+        remove_fixture (root);
+    }
+
+    private void test_retry_reloads_already_written_units () {
+        var root = temporary_directory ();
+        var backend = new FakeSystemctlBackend ();
+        var manager = manager_for (root, backend);
+        backend.fail_next_reload = true;
+        Test.expect_message (null, LogLevelFlags.LEVEL_WARNING, "*daemon-reload failed*");
+        assert (!reconcile (manager));
+        Test.assert_expected_messages ();
+        assert_calls (backend, { "daemon-reload" });
+        backend.clear_calls ();
+
+        assert (reconcile (manager));
+        assert_calls (backend, {
+            "daemon-reload",
+            "is-enabled --quiet protonplus.timer",
+            "is-active --quiet protonplus.timer",
+            "enable --now protonplus.timer"
+        });
         remove_fixture (root);
     }
 

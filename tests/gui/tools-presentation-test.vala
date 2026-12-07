@@ -80,12 +80,50 @@ class PresentationCachyTool : Models.Tools.ProviderTool {
 
 class OfflineReleaseSource : Object, Providers.Sources.ReleaseSource {
     public uint requests { get; private set; }
+    public bool defer_first;
+    private SourceFunc? resume;
 
     public async Models.Tools.ReleasePageResult fetch_page (
-        Models.Providers.ProviderDefinition definition, int requested_page, int limit
+        Models.Providers.ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
     ) {
         requests++;
+        if (defer_first && requests == 1) {
+            resume = fetch_page.callback;
+            yield;
+        }
         return Models.Tools.ReleasePageResult.failure (ReturnCode.INVALID_DATA);
+    }
+
+    public void finish () {
+        var callback = (owned) resume;
+        assert (callback != null);
+        callback ();
+    }
+}
+
+class DeferredInstalledReleaseSource : Object, Providers.Sources.ReleaseSource {
+    public uint requests;
+    private SourceFunc? resume;
+
+    public async Models.Tools.ReleasePageResult fetch_page (
+        Models.Providers.ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable = null
+    ) {
+        requests++;
+        resume = fetch_page.callback;
+        yield;
+        var releases = new Gee.LinkedList<Models.Release> ();
+        var url = "https://example.test/fixture.tar.gz";
+        var release = new Models.Release ("Latest Fixture Update", "", "",
+            new Models.Assets.Asset ("fixture.tar.gz", url), "", 0, "v2", "v2");
+        release.variants.add (new Models.Variant ("x86", "Default", "", true, url));
+        releases.add (release);
+        return Models.Tools.ReleasePageResult.success (new Models.Tools.ReleasePage (releases, 2, false));
+    }
+
+    public void finish () {
+        var callback = (owned) resume;
+        assert (callback != null);
+        callback ();
     }
 }
 
@@ -282,7 +320,7 @@ void check_build_choices (Models.Group group) {
     assert (box.refresh_button.get_mapped () && !box.refresh_button.hexpand);
     assert (((Adw.ButtonContent) box.refresh_button.child).label == "");
     assert (box.controller_focus_direction (build, Utils.ControllerNavigationDirection.RIGHT));
-    assert (box.refresh_button.has_focus);
+    assert (box.refresh_button.is_focus ());
     build.selected = 1;
     settle ();
     var job = rows[2].get_data<Services.InstallJob> ("job");
@@ -320,9 +358,9 @@ void check_preview_section (Models.Group group) {
     assert (stable.get_parent ().get_parent () == box.variant_box.get_parent ());
     assert (preview.get_parent ().get_next_sibling () == box.refresh_button);
     assert (box.controller_focus_direction (preview, Utils.ControllerNavigationDirection.RIGHT));
-    assert (box.refresh_button.has_focus);
+    assert (box.refresh_button.is_focus ());
     assert (box.controller_focus_direction (box.refresh_button, Utils.ControllerNavigationDirection.LEFT));
-    assert (preview.has_focus);
+    assert (preview.is_focus ());
     assert (rows[0].title == "Latest (cachyos-11.0-20261201-base)");
     assert (rows[0].get_child_visible () && !rows[1].get_child_visible () && rows[2].get_child_visible ());
     assert (box.controller_activate (preview));
@@ -353,11 +391,11 @@ void collect_rows (Gtk.Widget widget, Gee.ArrayList<Widgets.Tools.ReleaseRow> ro
         collect_rows (child, rows);
 }
 
-Gtk.Button? find_button (Gtk.Widget widget, string label) {
-    if (widget is Gtk.Button && ((Gtk.Button) widget).label == label)
+Gtk.Button? find_button (Gtk.Widget widget, string label, bool mapped_only = false) {
+    if (widget is Gtk.Button && ((Gtk.Button) widget).label == label && (!mapped_only || widget.get_mapped ()))
         return (Gtk.Button) widget;
     for (var child = widget.get_first_child (); child != null; child = child.get_next_sibling ()) {
-        var found = find_button (child, label);
+        var found = find_button (child, label, mapped_only);
         if (found != null)
             return found;
     }
@@ -391,19 +429,26 @@ void check_tool_heading (Widgets.Tools.GroupBox group_box, Widgets.Tools.Release
     assert (row.get_data<Gtk.Button> ("repository-button") == null);
     assert (box.refresh_button.get_mapped () && box.refresh_button.hexpand);
     assert (((Adw.ButtonContent) box.refresh_button.child).label == "Check for new releases");
-    assert (box.focus_first_controller_target () && box.refresh_button.has_focus);
+    // The compositor can activate the fixture window independently of GTK focus.
+    assert (box.focus_first_controller_target () && box.refresh_button.is_focus ());
     var state = row.get_data<Gtk.Label> ("state-label");
     // Exercise the layout of an installed status without touching tool storage.
     state.label = "Installed";
     state.visible = true;
     state.get_parent ().visible = true;
-    settle ();
     assert (state.has_css_class ("tool-metadata-pill"));
     var description = find_label (row, "Run Windows games on Linux");
-    Graphene.Rect description_bounds, state_bounds;
-    assert (description.compute_bounds (row, out description_bounds));
-    assert (state.compute_bounds (row, out state_bounds));
-    assert (state_bounds.origin.y >= description_bounds.origin.y + description_bounds.size.height);
+    Graphene.Rect description_bounds = {}, state_bounds = {};
+    var deadline = get_monotonic_time () + 3 * TimeSpan.SECOND;
+    bool allocated = false;
+    while (!allocated && get_monotonic_time () < deadline) {
+        settle (20);
+        allocated = description.compute_bounds (row, out description_bounds) &&
+            state.compute_bounds (row, out state_bounds) &&
+            state.get_mapped () && state_bounds.size.height > 0 &&
+            state_bounds.origin.y >= description_bounds.origin.y + description_bounds.size.height;
+    }
+    assert (allocated);
     assert (Math.fabs (state_bounds.origin.x - description_bounds.origin.x) < 1.0);
 }
 
@@ -450,7 +495,7 @@ void check_inline_transitions (Models.Launcher launcher, Models.Group group) {
     assert (releases.is_showing_tool (second));
     assert (repository.is_ancestor (first_row) && repository.get_mapped ());
     assert (group_box.controller_focus_direction (first_row, Utils.ControllerNavigationDirection.RIGHT));
-    assert (repository.has_focus);
+    assert (repository.is_focus ());
     assert (group_box.controller_focus_direction (repository, Utils.ControllerNavigationDirection.LEFT));
     var focused = window.get_focus ();
     assert (focused != null && (focused == first_row || focused.is_ancestor (first_row)));
@@ -612,6 +657,89 @@ bool has_release_action (MenuModel menu, string action) {
             return true;
     }
     return false;
+}
+
+void check_failed_initial_browse (string root, bool with_cache) {
+    var previous_cpu = Globals.CPU_CAPABILITIES;
+    Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64, Models.X86_64Level.BASELINE);
+    var launcher = new OfflineToolsLauncher (root);
+    var group = new Models.Group ("Proton", "", "", launcher, "proton");
+    var definition = new Models.Providers.ProviderRegistry ().get_by_id ("proton-ge");
+    var source = new OfflineReleaseSource ();
+    source.defer_first = with_cache;
+    var tool = new Models.Tools.ProviderTool.with_catalog (definition, source, group,
+        definition.get_install_layout (launcher.tool_target_family_id));
+    var previous_cache = Globals.CACHE_PATH;
+    Globals.CACHE_PATH = Path.build_filename (root, "failed-browse-cache");
+    var snapshot_time = "2024-02-15T10:30:00Z";
+    var loop = new MainLoop ();
+    if (with_cache) {
+        var fixture = Path.build_filename (Environment.get_variable ("PROTONPLUS_TEST_FIXTURES") ?? "fixtures",
+            "providers", "github", "release.json");
+        var releases = new Providers.Sources.GitHubReleaseSource ().parse_response (definition,
+            Utils.Filesystem.get_file_content (fixture), 1, 25).require_page ().releases;
+        assert (releases.size == 1);
+        var cache = new Models.ReleaseCatalogCache (tool.id, tool.title);
+        cache.save.begin (new Models.ReleaseCatalogSnapshot (releases, 1, false, snapshot_time), (object, result) => {
+            assert (cache.save.end (result));
+            loop.quit ();
+        });
+        loop.run ();
+    }
+
+    var box = new Widgets.Tools.ReleasesBox ();
+    var window = fixture_window (box, 600, 400);
+    window.present ();
+    box.set_selected_tool.begin (tool, (object, result) => {
+        assert (box.set_selected_tool.end (result) == with_cache);
+        loop.quit ();
+    });
+    var rows = new Gee.ArrayList<Widgets.Tools.ReleaseRow> ();
+    var stamp = "Showing cached releases from " + Utils.format_timestamp (snapshot_time);
+    if (with_cache) {
+        while (source.requests == 0)
+            MainContext.default ().iteration (true);
+        settle ();
+        assert (box.is_loading_tool (tool));
+        collect_rows (box, rows);
+        assert (rows.size == 2 && rows[1].get_mapped ());
+        assert (find_label (box, stamp).get_mapped ());
+        rows.clear ();
+        Idle.add (() => {
+            source.finish ();
+            return Source.REMOVE;
+        });
+    }
+    loop.run ();
+    settle ();
+    assert (source.requests == 1);
+    collect_rows (box, rows);
+    var retry = find_button (box, "Retry", true);
+    assert (retry != null);
+    if (with_cache) {
+        assert (rows.size == 2 && rows[0].get_mapped () && rows[1].get_mapped ());
+        assert (rows[1].title == "GE-Proton10-1");
+        assert (find_label (box, "Couldn’t refresh releases · " + stamp).get_mapped ());
+    } else {
+        assert (rows.is_empty);
+        assert (find_label (box, "Failed to Fetch Releases").get_mapped ());
+        var opened_installed = false;
+        box.installed_view_requested.connect (() => opened_installed = true);
+        find_button (box, "View Installed", true).clicked ();
+        assert (opened_installed);
+    }
+    retry.clicked ();
+    settle ();
+    assert (source.requests == 2);
+    rows.clear ();
+    collect_rows (box, rows);
+    assert (rows.size == (with_cache ? 2 : 0));
+    assert (find_button (box, "Retry", true) != null);
+    close_fixture_window (window);
+    if (with_cache)
+        remove_fixture_directory (Globals.CACHE_PATH);
+    Globals.CACHE_PATH = previous_cache;
+    Globals.CPU_CAPABILITIES = previous_cpu;
 }
 
 void check_offline_installed_rows (string root) {
@@ -1010,6 +1138,8 @@ void check_tools_views_and_latest (string root, bool fixture_only = false, bool 
     metadata.install_mode = "latest";
     assert (metadata.save (slot));
     proton.invalidate_installed_state ();
+    settle ();
+    assert (!proton.installed_tool_inventory.is_stale);
     rows[0].refresh_usage_pill ();
     assert (rows[0].title == "Latest (3.0)" && rows[0].subtitle == "Installed");
     assert (!update.visible);
@@ -1039,9 +1169,76 @@ void check_tools_views_and_latest (string root, bool fixture_only = false, bool 
     close_fixture_window (window);
 }
 
-void settle () {
+void check_installed_renders_before_lookup (string root) {
+    var previous_cpu = Globals.CPU_CAPABILITIES;
+    Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64, Models.X86_64Level.BASELINE);
+    var tools = Path.build_filename (root, "deferred-release-tools");
+    assert (DirUtils.create (tools, 0700) == 0);
+    var launcher = new OfflineToolsLauncher (tools);
+    var group = new Models.Group ("Proton", "", "", launcher, "proton");
+    var definition = new Models.Providers.ProviderRegistry ().get_by_id ("proton-ge");
+    var source = new DeferredInstalledReleaseSource ();
+    var tool = new Models.Tools.ProviderTool.with_catalog (definition, source, group,
+        definition.get_install_layout ("default"));
+    group.tools = new Gee.LinkedList<Models.Tool> ();
+    group.tools.add (tool);
+    launcher.groups = { group };
+    var path = Path.build_filename (tools, tool.title + " Latest");
+    assert (DirUtils.create (path, 0700) == 0);
+    var metadata = new Utils.Metadata ();
+    metadata.provider_id = tool.provider_id;
+    metadata.tool_id = tool.id;
+    metadata.launcher_id = launcher.tool_target_id;
+    metadata.variant_id = "x86";
+    metadata.release_id = "v1";
+    metadata.tag = "v1";
+    metadata.install_mode = "latest";
+    assert (metadata.save (path));
+
+    var page = new Widgets.Tools.Box ();
+    page.set_selected_launcher (launcher);
+    var window = fixture_window (page, 600, 440);
+    window.present ();
+    settle ();
+    var installed = find_button (page, "Installed") as Gtk.ToggleButton;
+    assert (installed != null && source.requests == 0);
+    var group_box = find_group_box (page, tool);
+    var displayed_at = (int64) 0;
+    var start = get_monotonic_time ();
     var loop = new MainLoop ();
-    Timeout.add (350, () => { loop.quit (); return Source.REMOVE; });
+    var rows = new Gee.ArrayList<Widgets.Tools.ReleaseRow> ();
+    installed.active = true;
+    Timeout.add (1, () => {
+        rows.clear ();
+        collect_rows (group_box, rows);
+        if (rows.size == 1 && rows[0].get_mapped () && source.requests == 1)
+            displayed_at = get_monotonic_time ();
+        if (displayed_at != 0 || get_monotonic_time () - start >= 2 * TimeSpan.SECOND) {
+            loop.quit ();
+            return Source.REMOVE;
+        }
+        return Source.CONTINUE;
+    });
+    loop.run ();
+    assert (displayed_at != 0 && rows[0].title.contains ("Latest (v1)"));
+    assert (tool.release_catalog.releases.is_empty);
+    // Reprojection replaces rows while the original upstream request is pending.
+    group.installed_tool_inventory.reproject ();
+    source.finish ();
+    settle ();
+    rows.clear ();
+    collect_rows (group_box, rows);
+    assert (rows.size == 1 && rows[0].subtitle.contains ("Update available"));
+    assert (source.requests == 1 && tool.release_catalog.releases.is_empty);
+    stdout.printf ("Installed fixture displayed in %lld us with upstream lookup pending; one request across reprojection.\n",
+        displayed_at - start);
+    close_fixture_window (window);
+    Globals.CPU_CAPABILITIES = previous_cpu;
+}
+
+void settle (uint milliseconds = 350) {
+    var loop = new MainLoop ();
+    Timeout.add (milliseconds, () => { loop.quit (); return Source.REMOVE; });
     loop.run ();
 }
 
@@ -1133,6 +1330,18 @@ int main (string[] args) {
         remove_fixture_directory (root);
         return 0;
     }
+    if (args.length > 1 && args[1] == "--failed-initial-browse") {
+        check_failed_initial_browse (root, false);
+        check_failed_initial_browse (root, true);
+        remove_fixture_directory (root);
+        return 0;
+    }
+    if (args.length > 1 && args[1] == "--measure-installed") {
+        Globals.CPU_CAPABILITIES = new Models.CpuCapabilities (Models.CpuArchitecture.X86_64);
+        check_installed_renders_before_lookup (root);
+        remove_fixture_directory (root);
+        return 0;
+    }
     check_deferred_controller_popover_registration ();
     check_theme_palettes ();
     var launcher = new Models.Launcher ("Fixture", Models.Launcher.InstallationTypes.SYSTEM,
@@ -1217,7 +1426,10 @@ int main (string[] args) {
     check_sarek_build_choices (group);
     check_preview_section (group);
     check_inline_transitions (launcher, group);
+    check_failed_initial_browse (root, false);
+    check_failed_initial_browse (root, true);
     check_offline_installed_rows (root);
+    check_installed_renders_before_lookup (root);
     check_tools_views_and_latest (root);
     check_niche_tool_visibility (root, launcher, group);
     check_tinkergame_visibility (root);

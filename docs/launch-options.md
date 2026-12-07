@@ -295,7 +295,7 @@ On Arch, `xorg-server-xvfb` provides Xvfb.
 
 ## Validation
 
-Run the focused capability, catalog, composer, writer, and projection paths from
+Run the focused capability, catalog, composer, and writer paths from
 `tests/`, then the full Meson suite. GUI validation must separately exercise
 single-game and mass-edit selection, active legacy options, long warning text,
 preview equality, and Apply on disposable fixtures. A successful build does not

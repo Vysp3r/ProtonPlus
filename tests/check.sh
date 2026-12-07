@@ -52,7 +52,7 @@ for area in "$@"; do
         launch-options)
             paths=(
                 /launch-options /launch-command /launch-command-parser
-                /launch-command-composer /launch-command-editor-projection /launch-command-writer
+                /launch-command-composer /launch-command-writer
                 /launch-option-capabilities
             )
             ;;

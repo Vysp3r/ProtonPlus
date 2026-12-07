@@ -86,10 +86,10 @@ namespace ProtonPlus.Services {
                 return ReturnCode.EXTRACTION_FAILED;
             var result = yield base.install (job, replace_existing);
             if (result == ReturnCode.RUNNER_INSTALLED && job.replacement_backup_path != null) {
-                var backup = (!) job.replacement_backup_path;
-                if (!yield Utils.Filesystem.delete_directory (backup))
-                    warning ("Retained TinkerGame backup: %s", backup);
+                var commit = yield commit_replacement (job, (!) job.replacement_backup_path);
                 job.replacement_backup_path = null;
+                if (commit != ReturnCode.RUNNER_UPDATED)
+                    return commit;
             }
             return result;
         }
@@ -227,7 +227,9 @@ namespace ProtonPlus.Services {
         private async Models.ReleaseLookupResult lookup_latest (InstallJob job) {
             if (job.tool.release_catalog == null)
                 return Models.ReleaseLookupResult.failure (ReturnCode.INVALID_CONFIGURATION);
-            return yield job.tool.release_catalog.fetch_latest_eligible_release ();
+            return yield job.tool.release_catalog.fetch_latest_for_update (
+                new Models.ReleaseCatalog.LatestLookupRequest (
+                    job.release_lookup_cancellable ?? job.get_cancellable (), job.release_lookup_batch));
         }
 
         internal async ReturnCode check_available_update (InstallJob job, bool include_repairs) {
@@ -242,12 +244,12 @@ namespace ProtonPlus.Services {
                 return ReturnCode.NOTHING_TO_UPDATE;
             job.step = InstallJob.Step.CHECKING_RELEASE;
             var lookup = yield lookup_latest (job);
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
             if (!lookup.succeeded)
                 return lookup.code;
             if (!lookup.has_release)
                 return ReturnCode.NOTHING_TO_UPDATE;
-            if (job.canceled)
-                return ReturnCode.EXTRACTION_FAILED;
             job.set_release_for_update (lookup.require_release ());
             refresh_state (job);
             if (job.state == InstallJob.State.NOT_INSTALLED)

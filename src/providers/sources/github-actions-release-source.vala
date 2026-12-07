@@ -6,17 +6,19 @@ namespace ProtonPlus.Providers.Sources {
         public async Models.Tools.ReleasePageResult fetch_page (
             Models.Providers.ProviderDefinition definition,
             int requested_page,
-            int limit
+            int limit, Cancellable? cancellable = null
         ) {
             if (definition.preview_only)
-                return yield fetch_preview_page (definition, requested_page, limit);
+                return yield fetch_preview_page (definition, requested_page, limit, cancellable);
 
             var releases = new LinkedList<Models.Release> ();
             var current_page = requested_page;
             var reached_end = false;
 
             while (releases.size == 0 && !reached_end) {
-                var response = yield request_page (definition.endpoint, current_page, limit);
+                var response = yield request_page (definition.endpoint, current_page, limit, cancellable);
+                if (cancellable?.is_cancelled () == true)
+                    return Models.Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
                 if (response.code != ReturnCode.VALID_REQUEST)
                     return Models.Tools.ReleasePageResult.failure (response.code);
 
@@ -36,14 +38,16 @@ namespace ProtonPlus.Providers.Sources {
         }
 
         private async Models.Tools.ReleasePageResult fetch_preview_page (
-            Models.Providers.ProviderDefinition definition, int requested_page, int limit
+            Models.Providers.ProviderDefinition definition, int requested_page, int limit, Cancellable? cancellable
         ) {
             var releases = new LinkedList<Models.Release> ();
             if (requested_page == 1) {
                 var endpoint = "%s?branch=%s&event=push&status=success".printf (
                     definition.endpoint, Uri.escape_string (definition.actions_branch, null, false)
                 );
-                var response = yield request_page (endpoint, 1, int.min (limit, RECENT_RUN_LIMIT));
+                var response = yield request_page (endpoint, 1, int.min (limit, RECENT_RUN_LIMIT), cancellable);
+                if (cancellable?.is_cancelled () == true)
+                    return Models.Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
                 if (response.code != ReturnCode.VALID_REQUEST)
                     return Models.Tools.ReleasePageResult.failure (response.code);
 
@@ -55,7 +59,9 @@ namespace ProtonPlus.Providers.Sources {
                 foreach (var candidate in candidates.require_page ().releases) {
                     if (seen.contains (candidate.source_tag))
                         continue;
-                    var artifacts = yield request_artifacts (candidate.artifacts_url);
+                    var artifacts = yield request_artifacts (candidate.artifacts_url, cancellable);
+                    if (cancellable?.is_cancelled () == true)
+                        return Models.Tools.ReleasePageResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
                     if (artifacts.status_code == 404)
                         continue;
                     if (artifacts.code != ReturnCode.VALID_REQUEST)
@@ -192,15 +198,15 @@ namespace ProtonPlus.Providers.Sources {
 
         // Kept protected so the source's cross-page filtering can be tested
         // without a network request; production still owns HTTP here.
-        protected virtual async Utils.Web.Response request_page (string endpoint, int page, int limit) {
+        protected virtual async Utils.Web.Response request_page (string endpoint, int page, int limit, Cancellable? cancellable = null) {
             return yield Utils.Web.get_request (
                 "%s%sper_page=%i&page=%i".printf (endpoint, endpoint.contains ("?") ? "&" : "?", limit, page),
-                Utils.Web.GetRequestType.GITHUB
+                Utils.Web.GetRequestType.GITHUB, cancellable
             );
         }
 
-        protected virtual async Utils.Web.Response request_artifacts (string endpoint) {
-            return yield Utils.Web.get_request (endpoint, Utils.Web.GetRequestType.GITHUB);
+        protected virtual async Utils.Web.Response request_artifacts (string endpoint, Cancellable? cancellable = null) {
+            return yield Utils.Web.get_request (endpoint, Utils.Web.GetRequestType.GITHUB, cancellable);
         }
     }
 }

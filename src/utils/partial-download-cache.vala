@@ -3,27 +3,11 @@ namespace ProtonPlus.Utils {
     public class PartialDownloadCache : Object {
         [CCode (cname = "flock", cheader_filename = "sys/file.h")]
         private static extern int flock (int fd, int operation);
-        private const int LOCK_SH = 1;
         private const int LOCK_EX = 2;
         private const int LOCK_NB = 4;
         public const int64 MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
         public const int64 MAX_BYTES = 2L * 1024 * 1024 * 1024;
         public const int MAX_ENTRIES = 32;
-
-        // Outside the disposable tree: never unlink a lock inode another process holds.
-        internal static int lock_cache (string root, bool exclusive) throws Error {
-            var parent = Path.get_dirname (root);
-            if (DirUtils.create_with_parents (parent, 0700) != 0)
-                throw new IOError.FAILED (_("Could not create cache parent"));
-            int fd = Posix.open (root + ".downloads.lock", Posix.O_CREAT | Posix.O_RDWR | Posix.O_CLOEXEC | Posix.O_NOFOLLOW, 0600);
-            if (fd < 0)
-                throw new IOError.FAILED (_("Could not open download cache lock"));
-            if (flock (fd, (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB) != 0) {
-                Posix.close (fd);
-                return -1;
-            }
-            return fd;
-        }
 
         public class Lease : Object {
             public string path { get; private set; }
@@ -39,7 +23,7 @@ namespace ProtonPlus.Utils {
             internal Lease (string root, string identity, string endpoint) throws Error {
                 this.identity = identity;
                 this.endpoint = endpoint;
-                cache_fd = lock_cache (root, false);
+                cache_fd = CacheManager.lock_cache (root, false);
                 if (cache_fd < 0)
                     throw new IOError.BUSY (_("The download cache is busy. Try again later."));
                 var directory = Path.build_filename (root, "partials", Checksum.compute_for_string (ChecksumType.SHA256, identity));
@@ -145,7 +129,7 @@ namespace ProtonPlus.Utils {
         ) {
             error_message = null;
             var root = Globals.CACHE_PATH;
-            yield prune (root);
+            yield CacheManager.prune (root);
             Lease? lease = null;
             bool result = false;
             try {
@@ -159,7 +143,7 @@ namespace ProtonPlus.Utils {
             if (lease != null)
                 lease.release ();
             lease = null;
-            yield prune (root);
+            yield CacheManager.prune (root);
             return result;
         }
 
@@ -167,70 +151,52 @@ namespace ProtonPlus.Utils {
             return new Lease (root, identity, endpoint);
         }
 
-        /// Run off the GTK thread. Exclusive tree lock makes pruning safe across processes.
-        public static async void prune (string root) {
-            SourceFunc resume = prune.callback;
-            new Thread<void> ("partial-cache-prune", () => {
-                int fd = -1;
-                try {
-                    fd = lock_cache (root, true);
-                    if (fd >= 0) {
-                        if (FileUtils.test (root, FileTest.IS_SYMLINK))
-                            throw new IOError.INVALID_DATA ("Invalid cache root");
-                        var directory = File.new_for_path (Path.build_filename (root, "partials"));
-                        if (directory.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) != FileType.DIRECTORY)
-                            throw new IOError.INVALID_DATA ("Invalid partial cache directory");
-                        var entries = new Gee.ArrayList<FileInfo> ();
-                        var enumerator = directory.enumerate_children ("standard::name,standard::type,time::modified", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
-                        FileInfo? info;
-                        while ((info = enumerator.next_file ()) != null)
-                            entries.add (info);
-                        entries.sort ((a, b) => {
-                            var x = a.get_attribute_uint64 ("time::modified");
-                            var y = b.get_attribute_uint64 ("time::modified");
-                            return x > y ? -1 : x < y ? 1 : 0;
-                        });
-                        int count = 0;
-                        int64 bytes = 0;
-                        foreach (var entry in entries) {
-                            var child = directory.get_child (entry.get_name ());
-                            if (entry.get_file_type () != FileType.DIRECTORY) {
-                                FileUtils.remove (child.get_path ());
-                                continue;
-                            }
-                            bool keep = false;
-                            try {
-                                var body = child.get_child ("body").query_info ("standard::size,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
-                                var metadata_info = child.get_child ("metadata").query_info ("standard::type,standard::size", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
-                                if (metadata_info.get_file_type () != FileType.REGULAR || metadata_info.get_size () > 16384)
-                                    throw new IOError.INVALID_DATA ("Invalid metadata");
-                                var metadata = new KeyFile ();
-                                metadata.load_from_file (child.get_child ("metadata").get_path (), KeyFileFlags.NONE);
-                                var age = new DateTime.now_utc ().to_unix () - metadata.get_int64 ("download", "updated");
-                                keep = body.get_file_type () == FileType.REGULAR && age >= 0 && age <= MAX_AGE_SECONDS &&
-                                    count < MAX_ENTRIES && body.get_size () <= MAX_BYTES - bytes;
-                                if (keep) {
-                                    count++;
-                                    bytes += body.get_size ();
-                                }
-                            } catch (Error e) { }
-                            if (!keep) {
-                                // Only fixed owned files; never traverse extracted trees or links.
-                                FileUtils.remove (child.get_child ("body").get_path ());
-                                FileUtils.remove (child.get_child ("metadata").get_path ());
-                                FileUtils.remove (child.get_child ("lock").get_path ());
-                                DirUtils.remove (child.get_path ());
-                            }
-                        }
-                    }
-                } catch (Error e) {
-                    debug ("Partial cache cleanup: %s", e.message);
-                }
-                if (fd >= 0)
-                    Posix.close (fd);
-                Idle.add ((owned) resume);
+        internal static void prune_entries (string root) throws Error {
+            var directory = File.new_for_path (Path.build_filename (root, "partials"));
+            if (directory.query_file_type (FileQueryInfoFlags.NOFOLLOW_SYMLINKS) != FileType.DIRECTORY)
+                return;
+            var entries = new Gee.ArrayList<FileInfo> ();
+            var enumerator = directory.enumerate_children ("standard::name,standard::type,time::modified", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+            FileInfo? info;
+            while ((info = enumerator.next_file ()) != null)
+                entries.add (info);
+            entries.sort ((a, b) => {
+                var x = a.get_attribute_uint64 ("time::modified");
+                var y = b.get_attribute_uint64 ("time::modified");
+                return x > y ? -1 : x < y ? 1 : 0;
             });
-            yield;
+            int count = 0;
+            int64 bytes = 0;
+            foreach (var entry in entries) {
+                var child = directory.get_child (entry.get_name ());
+                if (entry.get_file_type () != FileType.DIRECTORY) {
+                    FileUtils.remove (child.get_path ());
+                    continue;
+                }
+                bool keep = false;
+                try {
+                    var body = child.get_child ("body").query_info ("standard::size,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+                    var metadata_info = child.get_child ("metadata").query_info ("standard::type,standard::size", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+                    if (metadata_info.get_file_type () != FileType.REGULAR || metadata_info.get_size () > 16384)
+                        throw new IOError.INVALID_DATA ("Invalid metadata");
+                    var metadata = new KeyFile ();
+                    metadata.load_from_file (child.get_child ("metadata").get_path (), KeyFileFlags.NONE);
+                    var age = new DateTime.now_utc ().to_unix () - metadata.get_int64 ("download", "updated");
+                    keep = body.get_file_type () == FileType.REGULAR && age >= 0 && age <= MAX_AGE_SECONDS &&
+                        count < MAX_ENTRIES && body.get_size () <= MAX_BYTES - bytes;
+                    if (keep) {
+                        count++;
+                        bytes += body.get_size ();
+                    }
+                } catch (Error e) { }
+                if (!keep) {
+                    // Only fixed owned files; never traverse extracted trees or links.
+                    FileUtils.remove (child.get_child ("body").get_path ());
+                    FileUtils.remove (child.get_child ("metadata").get_path ());
+                    FileUtils.remove (child.get_child ("lock").get_path ());
+                    DirUtils.remove (child.get_path ());
+                }
+            }
         }
     }
 }

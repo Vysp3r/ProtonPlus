@@ -4,6 +4,7 @@ namespace ProtonPlus.Widgets.Tools {
         public signal void changelog_requested (Services.InstallJob job, Models.Release release);
         public signal void games_requested (Services.InstallJob job);
         public signal void reset_filter_requested ();
+        public signal void installed_view_requested ();
 
         Gtk.Box tool_box { get; set; }
         public Gtk.Button refresh_button { get; private set; }
@@ -15,6 +16,7 @@ namespace ProtonPlus.Widgets.Tools {
         Adw.Banner error_banner { get; set; }
         Gtk.Button empty_action_button { get; set; }
         Gtk.Button error_retry_button { get; set; }
+        Gtk.Button error_installed_button;
 
         private Models.Tool? current_tool;
         // State changes are observed only for rows in the currently displayed
@@ -199,13 +201,23 @@ namespace ProtonPlus.Widgets.Tools {
             };
             error_retry_button.add_css_class ("suggested-action");
             error_retry_button.clicked.connect (retry_current_request);
+            error_installed_button = new Gtk.Button.with_label (_("View Installed")) {
+                halign = Gtk.Align.CENTER
+            };
+            error_installed_button.clicked.connect (() => installed_view_requested ());
+            var error_actions = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
+                halign = Gtk.Align.CENTER
+            };
+            error_actions.append (error_retry_button);
+            error_actions.append (error_installed_button);
             error_page = new Adw.StatusPage () {
                 title = _("Failed to Fetch Releases"),
                 icon_name = "dialog-error-symbolic",
-                child = error_retry_button
+                child = error_actions
             };
 
             error_banner = new Adw.Banner (_("Couldn’t load releases"));
+            error_banner.set_use_markup (false);
             error_banner.set_button_label (_("Retry"));
             error_banner.set_focusable (true);
             error_banner.button_clicked.connect (retry_current_request);
@@ -317,19 +329,39 @@ namespace ProtonPlus.Widgets.Tools {
                 return true;
             }
 
-            var result = yield catalog.load (false);
+            Gee.LinkedList<Models.Release>? shown_releases = null;
+            var result = yield catalog.load_with_cached_snapshot (() => {
+                if (!is_current_tool_request (tool, request_generation) || !has_usable_cached_releases (catalog))
+                    return;
+                shown_releases = catalog.releases;
+                show_loaded_releases (tool, catalog, (!) shown_releases);
+                error_banner.set_title (cached_release_summary (catalog));
+                error_banner.set_button_label (null);
+                error_banner.set_revealed (true);
+                announce_state (error_banner.get_title ());
+            });
 
             if (!is_current_tool_request (tool, request_generation))
                 return false;
             set_request_in_progress (false);
             refresh_button.sensitive = true;
 
-            if (!result.succeeded) {
+            if (!result.succeeded && !has_usable_cached_releases (catalog)) {
                 show_error (result.code);
                 return false;
             }
 
-            show_loaded_releases (tool, catalog, result.releases);
+            if (shown_releases == result.releases) {
+                error_banner.set_revealed (false);
+                reset_load_more_button ();
+                update_visibility ();
+                if (!result.succeeded)
+                    show_error (result.code);
+                else
+                    announce_state (_("Releases loaded"));
+            } else {
+                show_loaded_releases (tool, catalog, result.releases, result.code);
+            }
             return true;
         }
 
@@ -376,7 +408,8 @@ namespace ProtonPlus.Widgets.Tools {
         void show_error (ReturnCode code) {
             var presentation = InlineReleasePresentation.evaluate (
                 last_request_kind, false, has_release_rows (), true,
-                background_request_started_empty
+                background_request_started_empty || (last_request_kind == InlineReleaseRequestKind.INITIAL &&
+                    content_stack.get_visible_child_name () == "empty")
             );
             error_active = presentation.view == InlineReleaseView.ERROR;
             error_page.set_description (get_return_code_message (code));
@@ -384,7 +417,12 @@ namespace ProtonPlus.Widgets.Tools {
                 var title = last_request_kind == InlineReleaseRequestKind.LOAD_MORE
                     ? _("Couldn’t load more releases")
                     : _("Couldn’t refresh releases");
+                var catalog = browse_catalog (current_tool);
+                if (last_request_kind != InlineReleaseRequestKind.LOAD_MORE &&
+                    catalog != null && catalog.last_updated != "")
+                    title = "%s · %s".printf (title, cached_release_summary (catalog));
                 error_banner.set_title (title);
+                error_banner.set_button_label (_("Retry"));
                 error_banner.set_revealed (true);
                 announce_state (title);
             } else {
@@ -395,10 +433,17 @@ namespace ProtonPlus.Widgets.Tools {
             warning ("Release catalog request failed: %s", get_return_code_message (code));
         }
 
+        string cached_release_summary (Models.ReleaseCatalog catalog) {
+            var timestamp = Utils.format_timestamp (catalog.last_updated);
+            return timestamp == "" ? _("Showing cached releases")
+                : _("Showing cached releases from %s").printf (timestamp);
+        }
+
         void retry_current_request () {
             if (current_tool == null || request_in_progress)
                 return;
-            if (last_request_kind == InlineReleaseRequestKind.REFRESH)
+            if (last_request_kind == InlineReleaseRequestKind.REFRESH ||
+                (last_request_kind == InlineReleaseRequestKind.INITIAL && error_banner.get_revealed ()))
                 set_selected_tool_forced.begin ((!) current_tool);
             else if (last_request_kind == InlineReleaseRequestKind.LOAD_MORE)
                 on_load_more_clicked.begin ();
@@ -591,7 +636,12 @@ namespace ProtonPlus.Widgets.Tools {
             }
 
             if (focused == error_retry_button || ((!) focused).is_ancestor (error_retry_button) ||
+                focused == error_installed_button || ((!) focused).is_ancestor (error_installed_button) ||
                 focused == empty_action_button || ((!) focused).is_ancestor (empty_action_button)) {
+                if (direction == Utils.ControllerNavigationDirection.RIGHT && focused == error_retry_button)
+                    return error_installed_button.grab_focus ();
+                if (direction == Utils.ControllerNavigationDirection.LEFT && focused == error_installed_button)
+                    return error_retry_button.grab_focus ();
                 if (direction == Utils.ControllerNavigationDirection.UP) {
                     var target = focusable_inline_control (active_channel_button ()) ??
                         focusable_inline_control (variant_dropdown) ?? focusable_inline_control (refresh_button);
@@ -717,13 +767,17 @@ namespace ProtonPlus.Widgets.Tools {
 
         private void show_loaded_releases (
             Models.Tool tool, Models.ReleaseCatalog catalog,
-            Gee.LinkedList<Models.Release> releases
+            Gee.LinkedList<Models.Release> releases, ReturnCode code = ReturnCode.RELEASES_LOADED
         ) {
+            var focused = get_root ()?.get_focus ();
+            var focused_row = focused as ReleaseRow ?? focused?.get_ancestor (typeof (ReleaseRow)) as ReleaseRow;
+            var focused_job = focused_row?.get_parent () == list_box
+                ? focused_row.get_data<Services.InstallJob> ("job") : null;
+            var focused_operation = focused_job?.operation_id;
             disconnect_job_state_handlers ();
             list_box.remove_all ();
             // Legacy installed-state fallback depends on the new release names.
-            // Refresh once at this read boundary; list filters remain pure readers.
-            tool.group.refresh_installed_state ();
+            tool.group.installed_tool_inventory.reproject ();
             var stable = catalog.latest_stable_release ();
             if (tool is Models.Tools.ProviderTool && stable != null)
                 add_release_row (stable, Services.InstallJob.Mode.LATEST);
@@ -736,9 +790,31 @@ namespace ProtonPlus.Widgets.Tools {
             error_banner.set_revealed (false);
             update_refresh_tooltip ();
             update_visibility ();
-            refresh_button.sensitive = true;
+            refresh_button.sensitive = !request_in_progress;
             reset_load_more_button ();
-            announce_state (_("Releases loaded"));
+            if (focused_operation != null) {
+                for (var child = list_box.get_first_child (); child != null; child = child.get_next_sibling ()) {
+                    if (child.get_data<Services.InstallJob> ("job")?.operation_id == focused_operation && child.grab_focus ())
+                        break;
+                }
+            }
+            if (code == ReturnCode.RELEASES_LOADED && !request_in_progress)
+                announce_state (_("Releases loaded"));
+            else if (code != ReturnCode.RELEASES_LOADED)
+                show_error (code);
+        }
+
+        private bool has_usable_cached_releases (Models.ReleaseCatalog catalog) {
+            if (catalog.last_updated == "" || !can_show_provider_release_rows ())
+                return false;
+            foreach (var release in catalog.releases) {
+                if (channel_selector.visible && release.is_preview != preview_button.active)
+                    continue;
+                if (!(current_tool is Models.Tools.ProviderTool) ||
+                    !Models.VariantSelector.available_variants (release, Globals.CPU_CAPABILITIES).is_empty)
+                    return true;
+            }
+            return false;
         }
 
         private void update_variant_row (Models.Tool tool) {
@@ -1155,7 +1231,7 @@ namespace ProtonPlus.Widgets.Tools {
                 list_box.remove (load_more_row);
                 foreach (var release in result.releases)
                     add_release_row (release);
-                tool.group.refresh_installed_state ();
+                tool.group.installed_tool_inventory.reproject ();
                 list_box.append (load_more_row);
             } else {
                 reset_load_more_button ();
@@ -1173,7 +1249,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         void reset_load_more_button () {
-            load_more_button.sensitive = true;
+            load_more_button.sensitive = !request_in_progress;
             load_more_button.set_label (_("Load More"));
         }
 
@@ -1242,7 +1318,8 @@ namespace ProtonPlus.Widgets.Tools {
             if (filter == Filter.ALL)
                 return true;
 
-            var usage_count = job.tool.group.launcher.get_compatibility_tool_usage_count (job.get_usage_identifier ());
+            var usage_count = job.tool.group.launcher.get_installed_tool_usage_count (
+                job.get_usage_identifier (), job.install_location);
 
             if (filter == Filter.USED)
                 return usage_count > 0;

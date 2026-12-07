@@ -121,19 +121,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             }
         }
 
-        public void append_command_segments (Gee.LinkedList<string> segments) {
-            int value = 0;
-            if (is_active () && try_get_value (out value)) {
-                segments.add ("%s%d".printf (this.env_prefix, value));
-
-                foreach (var child in this._children) {
-                    if (child.is_active ()) {
-                        child.append_command_segments (segments);
-                    }
-                }
-            }
-        }
-
         public void add_child (ILaunchOption child) {
             this._children.add (child);
         }

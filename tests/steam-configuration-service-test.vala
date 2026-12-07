@@ -4,15 +4,23 @@ namespace AppTests.SteamConfigurationServiceTest {
     using ProtonPlus.Models;
     using ProtonPlus.Services;
 
+    private delegate void InspectionHook ();
+
     private class SessionFixture : Object, SteamSessionBackend {
         public NativeProcessQuery native_query = new NativeProcessQuery (true);
         public NativeProcessQuery? next_native_query;
+        public InspectionHook? inspection_hook;
+        public int inspections_before_hook;
         public FlatpakProcessQuery flatpak_query = new FlatpakProcessQuery (true);
         public string? get_boot_id () { return "configuration-fixture"; }
         public int64 get_monotonic_time_usec () { return 60 * 1000 * 1000; }
         public int64 get_clock_ticks_per_second () { return 100; }
         public NativeProcessQuery query_native_processes () {
             var query = native_query;
+            if (inspection_hook != null && inspections_before_hook-- == 0) {
+                var hook = (owned) inspection_hook;
+                hook ();
+            }
             if (next_native_query != null) {
                 native_query = (!) next_native_query;
                 next_native_query = null;
@@ -190,6 +198,35 @@ namespace AppTests.SteamConfigurationServiceTest {
         write (config, "not VDF");
         assert (service.change_default_compatibility_tool (launcher, "proton-c").result == SteamConfigurationMutationResult.FAILED);
         assert (read (config) == "not VDF");
+    }
+
+    private void test_async_default_tool_preserves_staged_intent () {
+        var root = temporary_root (); string config; string localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var backend = new SessionFixture ();
+        set_running (backend, launcher.get_steam_restart_target ());
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+        SteamConfigurationService.configure (service);
+
+        var loop = new MainLoop ();
+        var calling_thread = Thread.self<void*> ();
+        backend.inspection_hook = () => {
+            assert (Thread.self<void*> () != calling_thread);
+        };
+        launcher.change_default_compatibility_tool_async.begin ("proton-a", (obj, response) => {
+            var result = launcher.change_default_compatibility_tool_async.end (response);
+            assert (result.result == SteamConfigurationMutationResult.STAGED);
+            assert (launcher.default_compatibility_tool == "proton-a");
+            assert (!launcher.default_compatibility_tool_changing);
+            assert (manager.pending_count () == 1);
+            assert (read (config) == CONFIG);
+            loop.quit ();
+        });
+        assert (launcher.default_compatibility_tool_changing);
+        loop.run ();
+        SteamConfigurationService.reset_configuration ();
     }
 
     private void test_replaced_executable_keeps_changes_staged () {
@@ -1157,7 +1194,186 @@ namespace AppTests.SteamConfigurationServiceTest {
         }
     }
 
+    private void test_competing_configuration_writes (bool binary, bool same_field, bool staged) {
+        var root = temporary_root ();
+        string config, localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var target = launcher.get_steam_restart_target ();
+        var userdata = Path.build_filename (root, "userdata", "1");
+        launcher.profile = new SteamProfile (launcher, "Fixture", "76561197960265729", userdata);
+        var shortcuts_path = Path.build_filename (userdata, "config", "shortcuts.vdf");
+        var backend = new SessionFixture ();
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+        var game = binary
+            ? new Games.Steam.non_steam (42, "Fixture", "--old", "Default", launcher)
+            : new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
+        if (binary) {
+            append_shortcut (shortcuts_path, 42, "--old", "/fixture/a");
+            append_shortcut (shortcuts_path, 43, "--other", "/fixture/b");
+        } else {
+            write (localconfig, "\"UserLocalConfigStore\" { \"Software\" { \"Valve\" { \"Steam\" { \"apps\" { " +
+                "\"42\" { \"LaunchOptions\" \"--old\" } \"43\" { \"LaunchOptions\" \"--other\" } } } } } }");
+        }
+        if (staged) {
+            set_running (backend, target);
+            assert (service.change_game_launch_options (game, "--requested", localconfig).result == SteamConfigurationMutationResult.STAGED);
+            backend.native_query = new NativeProcessQuery (true);
+        }
+        backend.inspections_before_hook = 1;
+        backend.inspection_hook = () => {
+            if (binary) {
+                try {
+                    var fresh = ProtonPlus.Utils.VDF.Shortcuts.load (shortcuts_path);
+                    assert (fresh.set_launch_options (same_field ? 42 : 43, "--competing-writer"));
+                    fresh.save ();
+                } catch (Error error) { assert_not_reached (); }
+            } else {
+                var content = read (localconfig);
+                write (localconfig, content.replace (same_field ? "--old" : "--other", "--competing-writer"));
+            }
+        };
+        var result = staged ? service.reconcile_target (target)
+            : service.change_game_launch_options (game, "--requested", localconfig);
+        assert (result.result == (same_field ? SteamConfigurationMutationResult.CONFLICT : SteamConfigurationMutationResult.CHANGED));
+        if (binary) {
+            try {
+                var shortcuts = ProtonPlus.Utils.VDF.Shortcuts.load (shortcuts_path);
+                assert (shortcuts.get_launch_options (42) == (same_field ? "--competing-writer" : "--requested"));
+                assert (shortcuts.get_launch_options (43) == (same_field ? "--other" : "--competing-writer"));
+            } catch (Error error) { assert_not_reached (); }
+        } else {
+            var content = read (localconfig);
+            assert (content.contains ("--competing-writer"));
+            assert (content.contains ("--requested") == !same_field);
+        }
+        assert (manager.pending_count () == (staged ? 1 : 0));
+    }
+
+    private LaunchCommandWriteRequest logging_edit (string expected) {
+        return new LaunchCommandWriteRequest (new LaunchCommandParser ().parse (expected),
+            { new LaunchCommandSelection ("proton-debug-log") }, { "proton-debug-log" },
+            {}, new LaunchCommandCapabilityContext ({ LaunchOptionCapability.PROTON }));
+    }
+
+    private void test_stale_launch_editor_sources () {
+        var root = temporary_root ();
+        string config, localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var first = new Games.Steam (42, "First game", "First", 0, root, launcher);
+        var second = new Games.Steam (43, "Second game", "Second", 0, root, launcher);
+        var backend = new SessionFixture ();
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+        write (localconfig, "\"UserLocalConfigStore\" { \"Software\" { \"Valve\" { \"Steam\" { \"apps\" { " +
+            "\"42\" {} \"43\" {} } } } } }");
+        var first_source = "%command% --first --first";
+        var second_source = "OTHER='quoted space' %command% --second";
+        assert (service.change_game_launch_options (first, first_source, localconfig).accepted);
+        assert (service.change_game_launch_options (second, second_source, localconfig).accepted);
+        var first_edit = logging_edit (first_source);
+        var second_edit = logging_edit (second_source);
+        var newer_first = "EXTRA='raw value' mangohud " + first_source;
+        assert (service.change_game_launch_options (first, newer_first, localconfig).accepted);
+
+        string effective;
+        var rebased = new LaunchCommandWriter ().prepare_against_current (first_edit, newer_first);
+        assert (rebased != null);
+        if (!rebased.writing_allowed) {
+            foreach (var diagnostic in rebased.writer_diagnostics)
+                Test.message (diagnostic);
+            foreach (var diagnostic in rebased.composition_diagnostics)
+                Test.message (diagnostic.message);
+        }
+        assert (rebased.writing_allowed);
+        var applied = service.apply_launch_command (first, first_edit, localconfig, out effective);
+        if (!applied.accepted)
+            Test.message (applied.error ?? "No Steam configuration error reported");
+        assert (applied.result == SteamConfigurationMutationResult.CHANGED);
+        assert (effective.contains ("EXTRA='raw value'") && effective.contains ("PROTON_LOG=1"));
+        assert (effective.has_suffix ("mangohud %command% --first --first"));
+        assert (service.apply_launch_command (second, second_edit, localconfig, out effective).result ==
+            SteamConfigurationMutationResult.CHANGED);
+        assert (effective.contains ("OTHER='quoted space'") && effective.contains ("PROTON_LOG=1"));
+        assert (effective.has_suffix ("%command% --second"));
+
+        var before_clear = read (localconfig);
+        var clear = new LaunchCommandWriteRequest (new LaunchCommandParser ().parse (first_source), {}, {},
+            {}, null, true);
+        assert (service.apply_launch_command (first, clear, localconfig, out effective).result ==
+            SteamConfigurationMutationResult.CONFLICT);
+        assert (read (localconfig) == before_clear);
+        assert (service.apply_launch_command (first, first_edit, localconfig, out effective).result ==
+            SteamConfigurationMutationResult.CONFLICT);
+    }
+
+    private void test_stale_launch_editor_against_pending () {
+        var root = temporary_root ();
+        string config, localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var target = launcher.get_steam_restart_target ();
+        var game = new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
+        var backend = new SessionFixture ();
+        set_running (backend, target);
+        SteamRestartManager manager;
+        var service = service_for (root, backend, out manager);
+
+        var edit = logging_edit ("");
+        assert (service.change_game_launch_options (game, "NEW='raw value' %command% --keep", localconfig).result ==
+            SteamConfigurationMutationResult.STAGED);
+        string effective;
+        assert (service.apply_launch_command (game, edit, localconfig, out effective).result ==
+            SteamConfigurationMutationResult.STAGED);
+        assert (effective.contains ("NEW='raw value'") && effective.contains ("PROTON_LOG=1"));
+        assert (effective.has_suffix ("%command% --keep"));
+        var clear = new LaunchCommandWriteRequest (new LaunchCommandParser ().parse (""), {}, {}, {}, null, true);
+        assert (service.apply_launch_command (game, clear, localconfig, out effective).result ==
+            SteamConfigurationMutationResult.CONFLICT);
+        assert (read (localconfig) == LOCALCONFIG);
+        assert (manager.pending_count () == 1);
+        assert (manager.get_pending_changes ()[0].receipt.configuration_intent.desired.contains ("--keep"));
+    }
+
+    private void test_periodic_reconciliation_requires_confirmed_stop () {
+        var root = temporary_root ();
+        string config, localconfig;
+        prepare_text_files (root, out config, out localconfig);
+        var launcher = steam (root);
+        var target = launcher.get_steam_restart_target ();
+        var game = new Games.Steam (42, "Fixture", "Fixture", 0, root, launcher);
+        var backend = new SessionFixture ();
+        set_running (backend, target);
+        var sessions = new SteamSessionService (backend);
+        var manager = new SteamRestartManager (sessions,
+            new SteamRestartStateStore (Path.build_filename (root, "restart-state.json")));
+        var service = new SteamConfigurationService (sessions, manager);
+        manager.configure_configuration_reconciler (service);
+        assert (service.change_game_launch_options (game, "--staged", localconfig).result ==
+            SteamConfigurationMutationResult.STAGED);
+        manager.start_observation ();
+        var loop = new MainLoop ();
+        foreach (var query in new NativeProcessQuery[] {
+            backend.native_query, new NativeProcessQuery (false, null, "Fixture unavailable"),
+            new NativeProcessQuery (true)
+        }) {
+            backend.native_query = query;
+            sessions.poll_monitored_async.begin ((obj, result) => {
+                sessions.poll_monitored_async.end (result);
+                loop.quit ();
+            });
+            loop.run ();
+            assert (read (localconfig).contains ("--staged") == (query.available && query.processes.is_empty));
+        }
+        manager.stop_observation ();
+    }
+
     public void register_tests () {
+        Test.add_func ("/steam-configuration/periodic-reconciliation-requires-confirmed-stop", test_periodic_reconciliation_requires_confirmed_stop);
+        Test.add_func ("/steam-configuration/stale-launch-editor-sources", test_stale_launch_editor_sources);
+        Test.add_func ("/steam-configuration/stale-launch-editor-pending", test_stale_launch_editor_against_pending);
         Test.add_func ("/steam-configuration/optiscaler-shortcut-settings", test_optiscaler_shortcut_settings);
         Test.add_func ("/steam-configuration/optiscaler-requires-stopped-and-current", test_optiscaler_configuration_requires_stopped_and_current_options);
         Test.add_func ("/steam-configuration/shared-lifecycle-preserves-pending-edits", test_shared_lifecycle_preserves_pending_edits);
@@ -1167,6 +1383,11 @@ namespace AppTests.SteamConfigurationServiceTest {
         Test.add_func ("/steam-configuration/automatic-reconciliation-diagnostics", test_automatic_reconciliation_reports_failure);
         Test.add_func ("/steam-configuration/pending-changes-key-casing", test_pending_changes_survive_steam_key_casing);
         Test.add_func ("/steam-configuration/default-and-game-compatibility-lifecycle", test_default_and_game_compatibility_lifecycle);
+        Test.add_func ("/steam-configuration/async-default-tool-preserves-staged-intent", test_async_default_tool_preserves_staged_intent);
+        Test.add_func ("/steam-configuration/competing-text-unrelated", () => test_competing_configuration_writes (false, false, false));
+        Test.add_func ("/steam-configuration/competing-text-targeted", () => test_competing_configuration_writes (false, true, true));
+        Test.add_func ("/steam-configuration/competing-binary-unrelated", () => test_competing_configuration_writes (true, false, true));
+        Test.add_func ("/steam-configuration/competing-binary-targeted", () => test_competing_configuration_writes (true, true, false));
         Test.add_func ("/steam-configuration/macos-tool-only-per-game", test_macos_tool_can_only_be_assigned_per_game);
         Test.add_func ("/steam-configuration/staged-reconciliation-and-conflict", test_staged_configuration_reconciles_or_detects_conflict);
         Test.add_func ("/steam-configuration/flatpak-root-alias-preserves-staged-configuration", test_flatpak_root_alias_preserves_staged_configuration);

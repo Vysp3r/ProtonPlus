@@ -7,7 +7,8 @@ runs:
       shell: bash
       run: |
         tar -xf "ProtonPlus-$VERSION-source.tar.gz" \
-          "ProtonPlus-$VERSION/packaging/appimage/build-container.sh"
+          "ProtonPlus-$VERSION/packaging/appimage/build-container.sh" \
+          "ProtonPlus-$VERSION/packaging/appimage/build-inputs.sh"
         sh "ProtonPlus-$VERSION/packaging/appimage/build-container.sh" --stock-only
 
     - name: Check update metadata and launch in a clean container
@@ -16,6 +17,9 @@ runs:
         file="ProtonPlus-$VERSION-anylinux-$ARCH.AppImage"
         appimage="ProtonPlus-$VERSION/dist/$file"
         test -s "$appimage"
+        test -s "$appimage.build-inputs"
+        grep -Fx "architecture=$ARCH" "$appimage.build-inputs"
+        grep -Fx "dependency_mode=--stock-only" "$appimage.build-inputs"
         grep -aFx "Filename: $file" "$appimage.zsync"
         grep -aFx "URL: $file" "$appimage.zsync"
         repo="${GITHUB_REPOSITORY:-Vysp3r/ProtonPlus}"

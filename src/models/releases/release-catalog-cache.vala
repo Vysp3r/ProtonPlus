@@ -110,6 +110,17 @@ namespace ProtonPlus.Models {
             if (releases_node == null || releases_node.get_node_type () != Json.NodeType.ARRAY)
                 return null;
 
+            var page_node = root_obj.get_member ("page");
+            if (page_node != null && page_node.get_value_type () != typeof (int64))
+                return null;
+            var page = page_node != null ? page_node.get_int () : 1;
+            var has_more_node = root_obj.get_member ("has_more");
+            if (has_more_node != null && has_more_node.get_value_type () != typeof (bool))
+                return null;
+            var has_more = has_more_node != null && has_more_node.get_boolean ();
+            if (page < (has_more ? 2 : 1) || page > int.MAX)
+                return null;
+
             var releases = new Gee.LinkedList<Release> ();
             var releases_array = releases_node.get_array ();
             for (var i = 0; i < releases_array.get_length (); i++) {
@@ -128,8 +139,8 @@ namespace ProtonPlus.Models {
 
             return new ReleaseCatalogSnapshot (
                 releases,
-                (int) root_obj.get_int_member_with_default ("page", 1),
-                root_obj.get_boolean_member_with_default ("has_more", false),
+                (int) page,
+                has_more,
                 root_obj.get_string_member_with_default ("last_updated", "")
             );
         }

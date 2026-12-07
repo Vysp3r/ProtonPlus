@@ -80,6 +80,17 @@ namespace ProtonPlus.Widgets.Tools {
                     list_box.append (row);
                     has_games = true;
                 }
+                select_all_row.visible = has_games;
+                var lutris_games = steam_launcher.get_lutris_tool_usage_games (job.install_location);
+                if (lutris_games != null) {
+                    foreach (var label in lutris_games) {
+                        list_box.append (new Adw.ActionRow () {
+                            title = label,
+                            use_markup = false
+                        });
+                        has_games = true;
+                    }
+                }
             }
 
             Gtk.Widget content;

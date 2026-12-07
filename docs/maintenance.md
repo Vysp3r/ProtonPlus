@@ -68,6 +68,13 @@ with stock dependencies in a fresh container if the helper fails.
 For a prepared Arch environment, build directly with
 `make package TARGET=appimage`.
 
+Update the builder index and platform digests, helper revision, and helper
+SHA-256 values together in `packaging/appimage/build-inputs.sh`. The container
+build publishes an architecture-specific `.AppImage.build-inputs` file with
+the resolved image, source archive checksum, verified helper inputs, dependency
+mode, and installed Arch packages. Release signing covers this file alongside
+the AppImage and its zsync metadata.
+
 ## Prepare a release
 
 After merging the draft workflow and before pushing its first release tag, enable

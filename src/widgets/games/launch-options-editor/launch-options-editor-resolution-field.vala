@@ -145,29 +145,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             }
         }
 
-        public void append_command_segments (Gee.LinkedList<string> segments) {
-            if (!toggle.get_active ()) {
-                return;
-            }
-
-            if (this.is_scopebuddy && this.is_auto ()) {
-                segments.add ("SCB_AUTO_RES=1");
-                return;
-            }
-
-            int width, height;
-            if (try_get_resolution (out width, out height)) {
-                segments.add ("-W %d".printf (width));
-                segments.add ("-H %d".printf (height));
-            }
-
-            foreach (var child in this._children) {
-                if (child.is_active ()) {
-                    child.append_command_segments (segments);
-                }
-            }
-        }
-
         public void reset () {
             toggle.set_active (false);
             dropdown.set_selected (0);

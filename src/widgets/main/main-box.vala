@@ -1,6 +1,6 @@
 namespace ProtonPlus.Widgets.Main {
     public class Box : Gtk.Box, Utils.ControllerNavigationHost,
-        Utils.ControllerPageShortcuts {
+        Utils.ControllerPageShortcuts, Utils.ControllerScrollHost {
         public Adw.ViewStack view_stack { get; set; }
         public Adw.ViewSwitcher view_switcher { get; set; }
         public Adw.ViewSwitcherBar view_switcher_bar { get; set; }
@@ -322,31 +322,8 @@ namespace ProtonPlus.Widgets.Main {
         public async void check_for_updates (Gee.LinkedList<Models.Launcher> launchers) {
             send_toast (_ ("Checking for updates"));
 
-            var list = new List<Models.Launcher> ();
-            foreach (var launcher in launchers) {
-                list.append (launcher);
-            }
-
-            var code = yield Services.InstallationService.instance.check_for_updates (list);
-
-            switch (code) {
-                case ReturnCode.RUNNERS_IN_USE:
-                    send_toast (_ ("Can't update while a game is running"));
-                    break;
-                case ReturnCode.NOTHING_TO_UPDATE:
-                    send_toast (_ ("Nothing to update"));
-                    break;
-                case ReturnCode.SYMLINKED_TOOL_DIRECTORY:
-                    send_toast (get_return_code_message (code));
-                    break;
-                case ReturnCode.RUNNERS_UPDATED:
-                case ReturnCode.RUNNER_UPDATED:
-                    send_toast (_ ("Everything is now up-to-date"));
-                    break;
-                default:
-                    send_toast (_ ("Couldn't check for updates (Reason: %s)").printf (get_return_code_message (code)));
-                    break;
-            }
+            var batch = yield Services.InstallationService.instance.update_batch (launchers);
+            send_toast (Markup.escape_text (batch.summary ()));
         }
 
         void on_download_added (Services.InstallJob job) {
@@ -359,7 +336,7 @@ namespace ProtonPlus.Widgets.Main {
 
         void on_download_finished (Services.InstallJob job, bool success) {
             if (success) {
-                send_notification (_ ("Download finished"), job.displayed_title);
+                send_notification (_ ("Download finished"), job.cleanup_warning ?? job.displayed_title);
             } else if (job.canceled) {
                 send_notification (_ ("Download canceled"), job.displayed_title);
             } else {
@@ -396,7 +373,7 @@ namespace ProtonPlus.Widgets.Main {
         }
 
         void send_notification (string title, string body, string icon = "folder-download-symbolic") {
-            send_toast ("%s: %s".printf (title, body));
+            send_toast (Markup.escape_text ("%s: %s".printf (title, body)));
             send_background_notification (title, body, icon);
         }
 
@@ -451,6 +428,11 @@ namespace ProtonPlus.Widgets.Main {
 
         Utils.ControllerNavigationHost? get_visible_controller_host () {
             return view_stack.get_visible_child () as Utils.ControllerNavigationHost;
+        }
+
+        public Gtk.ScrolledWindow? get_controller_scroll_target () {
+            var host = view_stack.get_visible_child () as Utils.ControllerScrollHost;
+            return host?.get_controller_scroll_target ();
         }
 
         public string get_controller_page_id () {

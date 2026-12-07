@@ -7,6 +7,7 @@ namespace ProtonPlus.Utils {
                 "width", "height", "is-maximized", "is-fullscreen",
                 "check-updates-on-launch", "background-updates", "background-updates-frequency", "check-updates-on-boot",
                 "github-api-key", "gitlab-api-key", "selected-tool-variants", "steam-selected-profile-id",
+                "steam-selected-profile-ids",
                 "first-run", "theme", "language", "experimental-features", "show-legacy-tools", "show-niche-tools",
                 "migrate-default-prefix", "proxy-mode", "proxy-url", "github-download-mirror", "download-speed-limit-bps", "controller-confirm-button",
                 "controller-haptics-enabled", "last-version"
@@ -18,6 +19,15 @@ namespace ProtonPlus.Utils {
                 }
             }
             return true;
+        }
+
+        internal static bool is_tool_transaction_artifact (string path) {
+            var name = Path.get_basename (path);
+            return name.has_prefix (".protonplus-stage-") ||
+                name.has_prefix (".protonplus-previous-") ||
+                name.has_prefix (".protonplus-stl-stage-") ||
+                name.has_prefix (".protonplus-stl-previous-") ||
+                name.has_prefix (".protonplus-stl-external-");
         }
 
         // Miscellaneous.
@@ -240,30 +250,6 @@ namespace ProtonPlus.Utils {
                 uint8[] contents;
                 string etag_out;
                 file.load_contents (null, out contents, out etag_out);
-
-                output = bytes_to_string (contents);
-            } catch (Error e) {
-                warning (e.message);
-            }
-
-            return output;
-        }
-
-        public async static string get_file_content_async (string path, bool use_uri = false) {
-            string output = "";
-
-            try {
-                File file;
-
-                if (use_uri) {
-                    file = File.new_for_uri (path);
-                } else {
-                    file = File.new_for_path (path);
-                }
-
-                uint8[] contents;
-                string etag_out;
-                yield file.load_contents_async (null, out contents, out etag_out);
 
                 output = bytes_to_string (contents);
             } catch (Error e) {

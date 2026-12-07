@@ -12,9 +12,6 @@ namespace AppTests.ParserTest {
         Test.add_func ("/launch-options/catalog-semantic-definitions", test_launch_option_catalog_semantic_definitions);
         Test.add_func ("/launch-options/catalog-semantic-validation", test_launch_option_catalog_semantic_validation);
         Test.add_func ("/launch-options/catalog-source-backed-support", test_launch_option_catalog_source_backed_support);
-        Test.add_func ("/launch-options/catalog-active-options-survive-filters", test_launch_option_catalog_active_options_survive_filters);
-        Test.add_func ("/launch-options/presentation-parent-visibility", test_launch_option_presentation_parent_visibility);
-        Test.add_func ("/launch-options/launch-backend-chrome", test_launch_backend_chrome_visibility);
         Test.add_func ("/system/gpu-vendor-from-pci-devices", test_gpu_vendor_from_pci_devices);
     }
 
@@ -133,12 +130,6 @@ namespace AppTests.ParserTest {
 
         var winealsa = catalog.search ("WINEALSA_SPACIAL")[0];
         assert (winealsa.category == LaunchOptionCategory.INPUT_AUDIO);
-        assert (catalog.should_display (
-            winealsa,
-            LaunchOptionView.PERFORMANCE,
-            "WINEALSA_SPACIAL",
-            false
-        ));
     }
 
     private void test_launch_option_catalog_semantic_definitions () {
@@ -364,134 +355,6 @@ namespace AppTests.ParserTest {
                 return true;
         }
         return false;
-    }
-
-    private void test_launch_option_catalog_active_options_survive_filters () {
-        var catalog = new LaunchOptionCatalog ();
-        var nvidia_option = catalog.lookup ("nvidia-nvapi");
-        assert (nvidia_option != null);
-
-        assert (catalog.should_display (
-            nvidia_option,
-            LaunchOptionView.QUICK,
-            "AMD",
-            true
-        ));
-        assert (!catalog.should_display (
-            nvidia_option,
-            LaunchOptionView.QUICK,
-            "AMD",
-            false
-        ));
-    }
-
-    private void test_launch_option_presentation_parent_visibility () {
-        var catalog = new LaunchOptionCatalog ();
-        var presentations = new ProtonPlus.Widgets.Games.LaunchOptionsEditor.LaunchOptionPresentationRegistry (catalog);
-        var performance = new TestLaunchOption ("mangohud");
-        var graphics = new TestLaunchOption ("DXVK_FRAME_RATE=");
-        var proton = new TestLaunchOption ("PROTON_USE_WINED3D=1");
-        var gamescope = new TestLaunchOption ("-r");
-
-        presentations.register ("performance-overlay", null, performance);
-        presentations.register ("dxvk-frame-limit", null, graphics);
-        presentations.register ("wined3d", null, proton);
-        presentations.register ("gamescope-frame-limit", null, gamescope, false);
-
-        presentations.apply_filter (LaunchOptionView.QUICK, "");
-        assert (presentations.has_visible_in_category (LaunchOptionCategory.PERFORMANCE));
-        assert (presentations.has_registered_in_category (LaunchOptionCategory.PERFORMANCE));
-        assert (!presentations.has_registered_in_category (LaunchOptionCategory.INPUT_AUDIO));
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.PROTON));
-        assert (!presentations.has_visible_in_subsection (
-            LaunchOptionCategory.GRAPHICS, "DXVK"
-        ));
-
-        presentations.apply_filter (LaunchOptionView.ACTIVE, "");
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.PERFORMANCE));
-        performance.active = true;
-        presentations.apply_filter (LaunchOptionView.ACTIVE, "");
-        assert (presentations.has_visible_in_category (LaunchOptionCategory.PERFORMANCE));
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.GRAPHICS));
-
-        presentations.apply_filter (LaunchOptionView.ALL, "Gamescope");
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.GRAPHICS));
-        assert (presentations.has_visible_in_category (LaunchOptionCategory.DISPLAY));
-        assert (presentations.has_visible_in_subsection (
-            LaunchOptionCategory.DISPLAY, "Gamescope"
-        ));
-
-        proton.active = true;
-        presentations.apply_filter (LaunchOptionView.PERFORMANCE, "");
-        assert (presentations.has_visible_in_category (LaunchOptionCategory.PERFORMANCE));
-        assert (presentations.has_visible_in_category (LaunchOptionCategory.PROTON));
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.GRAPHICS));
-
-        presentations.apply_filter (LaunchOptionView.ALL, "");
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.INPUT_AUDIO));
-        presentations.apply_filter (LaunchOptionView.QUICK, "");
-        assert (!presentations.has_visible_in_subsection (
-            LaunchOptionCategory.GRAPHICS, "DXVK"
-        ));
-    }
-
-    private void test_launch_backend_chrome_visibility () {
-        assert (!ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups.WrapperGroup.should_show_backend_chrome (
-            false, false, false
-        ));
-        assert (ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups.WrapperGroup.should_show_backend_chrome (
-            true, false, false
-        ));
-        assert (ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups.WrapperGroup.should_show_backend_chrome (
-            false, true, false
-        ));
-        assert (ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups.WrapperGroup.should_show_backend_chrome (
-            false, false, true
-        ));
-
-        assert (!ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups.WrapperGroup.should_show_backend_group (
-            true, false
-        ));
-        assert (ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups.WrapperGroup.should_show_backend_group (
-            true, true
-        ));
-    }
-
-    private class TestLaunchOption : Object, ProtonPlus.Widgets.Games.LaunchOptionsEditor.ILaunchOption {
-        public LaunchLineType line_type { get; set; default = LaunchLineType.ENVIRONMENT; }
-        public bool is_advanced { get; set; default = false; }
-        public bool active { get; set; default = false; }
-        string token;
-
-        public TestLaunchOption (string token) {
-            this.token = token;
-        }
-
-        public void add_child (ProtonPlus.Widgets.Games.LaunchOptionsEditor.ILaunchOption child) {
-        }
-
-        public void parse_tokens (string[] tokens, bool[] consumed) {
-            for (var index = 0; index < tokens.length; index++) {
-                if (!consumed[index] && tokens[index] == token) {
-                    active = true;
-                    consumed[index] = true;
-                    return;
-                }
-            }
-        }
-
-        public void clear () {
-            active = false;
-        }
-
-        public void append_command_segments (Gee.LinkedList<string> segments) {
-            if (active)
-                segments.add (token);
-        }
-
-        public bool is_active () {
-            return active;
-        }
     }
 
     private void test_gpu_vendor_from_pci_devices () {

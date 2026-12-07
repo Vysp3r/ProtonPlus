@@ -1,25 +1,12 @@
 namespace AppTests.LaunchOptionCapabilityResolverTest {
     using GLib;
-    using Gee;
     using ProtonPlus.Models;
     using ProtonPlus.Utils;
     using ProtonPlus.LaunchOptions;
-    using ProtonPlus.Widgets.Games.LaunchOptionsEditor;
-
-    private class ActiveOption : Object, ILaunchOption {
-        public LaunchLineType line_type { get; set; default = LaunchLineType.ENVIRONMENT; }
-        public bool is_advanced { get; set; default = false; }
-        public bool active { get; set; default = false; }
-        public void add_child (ILaunchOption child) {}
-        public void parse_tokens (string[] tokens, bool[] consumed) {}
-        public void clear () { active = false; }
-        public void append_command_segments (LinkedList<string> segments) {}
-        public bool is_active () { return active; }
-    }
 
     public void register_tests () {
         Test.add_func ("/launch-option-capabilities/runtime-and-components", test_runtime_and_components);
-        Test.add_func ("/launch-option-capabilities/eligibility-and-presentation", test_eligibility_and_presentation);
+        Test.add_func ("/launch-option-capabilities/eligibility", test_eligibility);
         Test.add_func ("/launch-option-capabilities/variant-specific-policy", test_variant_specific_policy);
         Test.add_func ("/launch-option-capabilities/installed-tool-feature-intersection", test_installed_tool_feature_intersection);
         Test.add_func ("/launch-option-capabilities/launcher-feature-intersection", test_launcher_feature_intersection);
@@ -75,7 +62,7 @@ namespace AppTests.LaunchOptionCapabilityResolverTest {
             == CompatibilityToolRuntimeKind.UNKNOWN);
     }
 
-    private void test_eligibility_and_presentation () {
+    private void test_eligibility () {
         var catalog = new LaunchOptionCatalog ();
         var resolver = new LaunchOptionCapabilityResolver (catalog);
         var proton = resolver.resolve ({ CompatibilityToolRuntimeKind.PROTON }, true, components (), GpuVendor.UNKNOWN);
@@ -104,16 +91,6 @@ namespace AppTests.LaunchOptionCapabilityResolverTest {
             assert (option != null);
             assert (resolver.evaluate (option, native).kind == LaunchOptionEligibilityKind.UNAVAILABLE_COMPONENT);
         }
-        var presentations = new LaunchOptionPresentationRegistry (catalog);
-        var option = new ActiveOption ();
-        presentations.register ("wined3d", null, option);
-        presentations.apply_filter (LaunchOptionView.ALL, "", resolver, native);
-        assert (!presentations.has_visible_in_category (LaunchOptionCategory.PROTON));
-        assert (!presentations.has_presentable_in_category (LaunchOptionCategory.PROTON));
-        option.active = true;
-        presentations.apply_filter (LaunchOptionView.ACTIVE, "", resolver, native);
-        assert (presentations.has_visible_in_category (LaunchOptionCategory.PROTON));
-        assert (presentations.lookup ("wined3d").eligibility.keep_visible_when_active);
     }
 
     private void test_variant_specific_policy () {
@@ -179,21 +156,6 @@ namespace AppTests.LaunchOptionCapabilityResolverTest {
             assert (metadata != null);
             assert (!resolver.evaluate (metadata, proton_amd).may_activate);
         }
-
-        var presentations = new LaunchOptionPresentationRegistry (catalog);
-        var discord = new ActiveOption ();
-        presentations.register ("discord-bridge", null, discord);
-        presentations.apply_filter (LaunchOptionView.ALL, "", resolver, proton_amd);
-        assert (presentations.lookup ("discord-bridge").currently_visible);
-        assert (presentations.has_presentable_in_category (LaunchOptionCategory.PROTON));
-        presentations.apply_filter (LaunchOptionView.ALL, "Discord", resolver, proton_amd);
-        assert (presentations.lookup ("discord-bridge").currently_visible);
-        presentations.apply_filter (LaunchOptionView.PROTON, "", resolver, native_amd);
-        assert (!presentations.lookup ("discord-bridge").currently_visible);
-        assert (!presentations.has_presentable_in_category (LaunchOptionCategory.PROTON));
-        discord.active = true;
-        presentations.apply_filter (LaunchOptionView.ACTIVE, "", resolver, native_amd);
-        assert (presentations.lookup ("discord-bridge").currently_visible);
     }
 
     private void test_installed_tool_feature_intersection () {

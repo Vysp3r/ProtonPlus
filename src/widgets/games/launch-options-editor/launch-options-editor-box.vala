@@ -54,7 +54,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         LaunchOptionsList launch_option_handlers;
         LaunchOptionCatalog catalog;
         LaunchOptionPresentationRegistry presentations;
-        LaunchCommandEditorProjection projection;
         LaunchCommandWriter writer;
         LaunchOptionCapabilityResolver capability_resolver;
         LaunchCommandCapabilityContext? capability_context;
@@ -100,7 +99,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             launch_option_handlers = new LaunchOptionsList ();
             catalog = new LaunchOptionCatalog ();
             presentations = new LaunchOptionPresentationRegistry (catalog);
-            projection = new LaunchCommandEditorProjection (catalog);
             writer = new LaunchCommandWriter (catalog);
             capability_resolver = new LaunchOptionCapabilityResolver (catalog);
             edit_state = new LaunchCommandEditState ();
@@ -419,32 +417,34 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
             refresh_state (true);
         }
 
-        public LaunchCommandEditorProjectionState projection_state { get { return projection.state; } }
-        public string managed_candidate { get { return projection.managed_candidate; } }
-        public bool has_managed_candidate { get { return projection.has_managed_candidate; } }
-        public Gee.List<string> projection_diagnostics { get { return projection.adapter_diagnostics; } }
-        public Gee.List<LaunchCommandCompositionDiagnostic> projection_composition_diagnostics {
-            get { return projection.composition_diagnostics; }
-        }
         public bool is_dirty { get { return edit_state.is_dirty || removed_options.size > 0; } }
         public bool writing_allowed { get; private set; }
         public bool has_changes_to_write { get; private set; }
         public bool can_clear { get; private set; }
-        public Gee.List<string> write_diagnostics { get { return prepare_write ().writer_diagnostics; } }
 
         public LaunchCommandWriteResult prepare_write () {
             return prepare_write_for_source (loaded_source);
         }
 
         public LaunchCommandWriteResult prepare_write_for_source (string source) {
+            return writer.prepare (prepare_request_for_source (source));
+        }
+
+        public LaunchCommandWriteRequest prepare_request_for_source (string source) {
             var diagnostics = new Gee.ArrayList<string> ();
             diagnostics.add_all (adapter_diagnostics);
             bool has_draft_options;
             var selections = collect_managed_selections (diagnostics, out has_draft_options);
-            return write_source (source, selections.to_array (), diagnostics.to_array ());
+            return request_for_source (source, selections.to_array (), diagnostics.to_array ());
         }
 
         LaunchCommandWriteResult write_source (
+            string source, LaunchCommandSelection[] selections, string[] diagnostics
+        ) {
+            return writer.prepare (request_for_source (source, selections, diagnostics));
+        }
+
+        LaunchCommandWriteRequest request_for_source (
             string source, LaunchCommandSelection[] selections, string[] diagnostics
         ) {
             var modified = edit_state.get_modified_option_ids ();
@@ -469,8 +469,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 if (lsfg_vk.owns_config (original.config_path) && !(LsfgVkOptions.CONFIG_ID in modified))
                     modified += LsfgVkOptions.CONFIG_ID;
             }
-            return writer.prepare_source (source, selections, modified,
-                diagnostics, capability_context, edit_state.explicit_clear, false,
+            var parsed = new LaunchCommandParser (catalog).parse (source);
+            var retain_placeholder = !edit_state.explicit_clear &&
+                parsed.command_boundary_indexes.size == 1 && parsed.command_boundary_indexes[0] == 0;
+            return new LaunchCommandWriteRequest (parsed, selections, modified,
+                diagnostics, capability_context, edit_state.explicit_clear, retain_placeholder,
                 source != loaded_source && !removed_options.contains (LaunchOptionArgumentList.OPTION_ID),
                 source != loaded_source && !removed_options.contains (LaunchCustomEnvironmentInput.OPTION_ID));
         }
@@ -602,19 +605,13 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         }
 
         void refresh_state (bool notify_change = false) {
-            refresh_projection ();
             refresh_preview ();
             refresh_current_options ();
             if (notify_change)
                 content_changed ();
         }
 
-        void refresh_projection () {
-            var sources = collect_sources (true);
-            projection.update (loaded_source, sources, adapter_diagnostics, capability_context);
-        }
-
-        Gee.ArrayList<ILaunchCommandSelectionSource> collect_sources (bool exclude_unavailable = false) {
+        Gee.ArrayList<ILaunchCommandSelectionSource> collect_sources () {
             var sources = new Gee.ArrayList<ILaunchCommandSelectionSource> ();
             foreach (var source in presentations.get_selection_sources ()) {
                 if (source.option_id == "launch-backend") {
@@ -624,14 +621,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                             ? new LaunchCommandSelection ("launch-backend", {}, selected) : null
                     ));
                     continue;
-                }
-                if (exclude_unavailable) {
-                    var selection = source.get_selection ();
-                    var metadata = catalog.lookup (source.option_id);
-                    if (selection != null && metadata != null
-                        && !capability_resolver.evaluate_selection (metadata, selection,
-                            capability_context, true).may_activate)
-                        continue;
                 }
                 sources.add (source);
             }
@@ -773,7 +762,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
                 else
                     detail = presentations.describe (metadata, eligibility, backend_reason);
                 if (control != null) {
-                    control.eligibility = eligibility;
                     control.apply_metadata (detail);
                 }
                 var tile = row as LaunchOptionTile;

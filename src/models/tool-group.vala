@@ -24,7 +24,10 @@ namespace ProtonPlus.Models {
 
         public void refresh_installed_state (bool migrate_legacy_metadata = true) {
             installed_tool_inventory.refresh (migrate_legacy_metadata);
-            installed_state_refreshed ();
+        }
+
+        public async void refresh_installed_state_async () {
+            yield installed_tool_inventory.refresh_async ();
         }
 
         public void invalidate_installed_state () {

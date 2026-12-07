@@ -25,43 +25,11 @@
     </gresource>
     <gresource prefix="/com/vysp3r/ProtonPlus/icons">
         <file alias="scalable/actions/trash-symbolic.svg" compressed="true">icons/trash.svg</file>
-        <file alias="scalable/actions/circle-info-symbolic.svg" compressed="true">icons/circle-info.svg</file>
-        <file alias="scalable/actions/dots-symbolic.svg" compressed="true">icons/dots.svg</file>
-        <file alias="scalable/actions/globe-symbolic.svg" compressed="true">icons/globe.svg</file>
-        <file alias="scalable/actions/gamepad-symbolic.svg" compressed="true">icons/gamepad.svg</file>
-        <file alias="scalable/actions/bolt-2-symbolic.svg" compressed="true">icons/bolt.svg</file>
-        <file alias="scalable/actions/rocket-symbolic.svg" compressed="true">icons/rocket.svg</file>
         <file alias="scalable/actions/proton-symbolic.svg" compressed="true">icons/proton.svg</file>
-        <file alias="scalable/actions/bug-symbolic.svg" compressed="true">icons/bug.svg</file>
-        <file alias="scalable/actions/folder-open-2-symbolic.svg" compressed="true">icons/folder-open.svg</file>
-        <file alias="scalable/actions/list-symbolic.svg" compressed="true">icons/list.svg</file>
-        <file alias="scalable/actions/eye-symbolic.svg" compressed="true">icons/eye.svg</file>
-        <file alias="scalable/actions/grip-symbolic.svg" compressed="true">icons/grip.svg</file>
-        <file alias="scalable/actions/info-2-symbolic.svg" compressed="true">icons/info.svg</file>
-        <file alias="scalable/actions/bookmark-symbolic.svg" compressed="true">icons/bookmark.svg</file>
-        <file alias="scalable/actions/flask-symbolic.svg" compressed="true">icons/flask.svg</file>
         <file alias="scalable/actions/right-left-symbolic.svg" compressed="true">icons/right-left.svg</file>
         <file alias="scalable/actions/gitlab-symbolic.svg" compressed="true">icons/gitlab.svg</file>
-        <file alias="scalable/actions/palette-2-symbolic.svg" compressed="true">icons/palette.svg</file>
-        <file alias="scalable/actions/arrows-rotate-symbolic.svg" compressed="true">icons/arrows-rotate.svg</file>
-        <file alias="scalable/actions/update-check-symbolic.svg" compressed="true">icons/update-check.svg</file>
-        <file alias="scalable/actions/layer-group-symbolic.svg" compressed="true">icons/layer-group.svg</file>
-        <file alias="scalable/actions/chart-area-symbolic.svg" compressed="true">icons/chart-area.svg</file>
-        <file alias="scalable/actions/gauge-high-symbolic.svg" compressed="true">icons/gauge-high.svg</file>
-        <file alias="scalable/actions/box-archive-symbolic.svg" compressed="true">icons/box-archive.svg</file>
-        <file alias="scalable/actions/box-open-symbolic.svg" compressed="true">icons/box-open.svg</file>
-        <file alias="scalable/actions/boxes-stacked-symbolic.svg" compressed="true">icons/boxes-stacked.svg</file>
-        <file alias="scalable/actions/home-symbolic.svg" compressed="true">icons/home.svg</file>
-        <file alias="scalable/actions/toolbox-symbolic.svg" compressed="true">icons/toolbox.svg</file>
         <file alias="scalable/actions/github-symbolic.svg" compressed="true">icons/github.svg</file>
         <file alias="scalable/actions/copy-symbolic.svg" compressed="true">icons/copy.svg</file>
-        <file alias="scalable/actions/plus-symbolic.svg" compressed="true">icons/plus.svg</file>
-        <file alias="scalable/actions/gear-symbolic.svg" compressed="true">icons/gear.svg</file>
         <file alias="scalable/actions/filter-2-symbolic.svg" compressed="true">icons/filter.svg</file>
-        <file alias="scalable/actions/book-open-symbolic.svg" compressed="true">icons/book-open.svg</file>
-        <file alias="scalable/actions/square-poll-vertical-symbolic.svg" compressed="true">icons/square-poll-vertical.svg</file>
-        <file alias="scalable/actions/square-poll-horizontal-symbolic.svg" compressed="true">icons/square-poll-horizontal.svg</file>
-        <file alias="scalable/actions/screwdriver-wrench-symbolic.svg" compressed="true">icons/screwdriver-wrench.svg</file>
-        <file alias="scalable/actions/play-fill-symbolic.svg" compressed="true">icons/play-fill.svg</file>
     </gresource>
 </gresources>

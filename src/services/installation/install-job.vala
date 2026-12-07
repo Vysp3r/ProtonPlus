@@ -40,8 +40,12 @@ namespace ProtonPlus.Services {
         public string install_location { get; private set; default = ""; }
         private string? installation_location_override = null;
         internal string? retry_target { get; set; default = null; }
+        internal bool require_cached_archive { get; set; default = false; }
         // A replacement backup is a short-lived handoff from the archive
         // transaction to its update finalization, never persisted job state.
+        internal Models.ReleaseCatalog.LatestLookupBatch? release_lookup_batch;
+        internal Cancellable? release_lookup_cancellable;
+
         internal string? replacement_backup_path { get; set; default = null; }
         public SteamTinkerLaunchContext? steam_tinker_launch_context { get; private set; default = null; }
 
@@ -66,6 +70,8 @@ namespace ProtonPlus.Services {
         public string download_status {
             owned get {
                 switch (download_phase) {
+                case Utils.Web.DownloadPhase.WAITING_FOR_CONNECTION:
+                    return _("Waiting for connection");
                 case Utils.Web.DownloadPhase.WAITING:
                     return ngettext ("Waiting to retry in %d second (attempt %d)",
                                      "Waiting to retry in %d seconds (attempt %d)", retry_delay_seconds)
@@ -83,6 +89,7 @@ namespace ProtonPlus.Services {
         public bool is_finished { get; internal set; default = false; }
         public bool install_success { get; internal set; default = false; }
         public string? error_message { get; internal set; default = null; }
+        public string? cleanup_warning { get; internal set; default = null; }
         /* Recording a restart reminder is advisory.  Keep its outcome on the
          * job so CLI and tests can report it without changing install success. */
         public bool has_steam_restart_record_result { get; internal set; default = false; }
@@ -288,6 +295,10 @@ namespace ProtonPlus.Services {
             return yield Utils.Filesystem.move_directory_atomic (staged_install_path, install_location);
         }
 
+        public virtual async bool delete_replacement_backup (string path) {
+            return yield Utils.Filesystem.delete_directory (path);
+        }
+
         internal Cancellable get_cancellable () {
             return operation_cancellable;
         }
@@ -300,6 +311,7 @@ namespace ProtonPlus.Services {
             is_finished = false;
             install_success = false;
             error_message = null;
+            cleanup_warning = null;
             step = Step.NOTHING;
             last_step = Step.NOTHING;
             progress = null;

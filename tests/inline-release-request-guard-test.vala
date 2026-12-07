@@ -112,9 +112,10 @@ namespace AppTests.InlineReleaseRequestGuardTest {
         assert (!presentation.show_error_banner);
 
         presentation = InlineReleasePresentation.evaluate (
-            InlineReleaseRequestKind.INITIAL, false, true, false
+            InlineReleaseRequestKind.INITIAL, false, true, true
         );
         assert (presentation.view == InlineReleaseView.LIST);
+        assert (presentation.show_error_banner);
     }
 
     private void test_presentation_load_more_retry_keeps_content () {

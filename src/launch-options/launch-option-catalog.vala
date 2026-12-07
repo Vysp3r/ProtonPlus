@@ -14,20 +14,6 @@ namespace ProtonPlus.LaunchOptions {
         DIAGNOSTICS
     }
 
-    public enum LaunchOptionView {
-        QUICK,
-        ACTIVE,
-        ALL,
-        PERFORMANCE,
-        DISPLAY,
-        PROTON,
-        GRAPHICS,
-        HARDWARE,
-        INPUT_AUDIO,
-        GAME_ARGUMENTS,
-        DIAGNOSTICS
-    }
-
     public enum LaunchOptionExpertise {
         STANDARD,
         ADVANCED,
@@ -487,10 +473,6 @@ namespace ProtonPlus.LaunchOptions {
             }
         }
 
-        public static LaunchOptionView category_view (LaunchOptionCategory category) {
-            return (LaunchOptionView) ((int) category + (int) LaunchOptionView.PERFORMANCE);
-        }
-
         public LaunchOptionMetadata? lookup (string id) {
             return by_id.get (id);
         }
@@ -532,20 +514,6 @@ namespace ProtonPlus.LaunchOptions {
                     results.add (entry);
             }
             return results;
-        }
-
-        public bool should_display (LaunchOptionMetadata metadata, LaunchOptionView view, string query, bool active) {
-            if (active)
-                return true;
-            if (query.strip () != "")
-                return metadata.matches_search (query);
-            if (view == LaunchOptionView.ALL)
-                return true;
-            if (view == LaunchOptionView.QUICK)
-                return metadata.quick_setting;
-            if (view == LaunchOptionView.ACTIVE)
-                return false;
-            return category_view (metadata.category) == view;
         }
 
         public bool is_valid () {

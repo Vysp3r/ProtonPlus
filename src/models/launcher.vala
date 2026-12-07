@@ -163,20 +163,21 @@ namespace ProtonPlus.Models {
             return candidates;
         }
 
-        public static async bool get_all (bool read_only, out Gee.LinkedList<Launcher> launchers) {
-            var _launchers = new Gee.LinkedList<Launcher> ();
-            var definitions = new ProviderRegistry ();
-
+        internal static async Gee.LinkedList<Launcher> detect_installed () {
+            var launchers = new Gee.LinkedList<Launcher> ();
             foreach (var launcher in yield detect_candidates_async ()) {
                 if (launcher.installed)
-                    _launchers.add (launcher);
+                    launchers.add (launcher);
             }
+            return launchers;
+        }
 
-            launchers = (owned) _launchers;
-
-            if (launchers == null || launchers.size == 0)
+        public static async bool get_all (bool read_only, out Gee.LinkedList<Launcher> launchers) {
+            launchers = yield detect_installed ();
+            if (launchers.is_empty)
                 return true;
 
+            var definitions = new ProviderRegistry ();
             if (read_only)
                 return yield initialize_launcher_groups (launchers, definitions);
             return yield initialize_launchers (launchers, definitions);
@@ -454,6 +455,10 @@ namespace ProtonPlus.Models {
 
         public virtual int get_compatibility_tool_usage_count (string compatibility_tool_name) {
             return 0;
+        }
+
+        public virtual int get_installed_tool_usage_count (string compatibility_tool_name, string path) {
+            return get_compatibility_tool_usage_count (compatibility_tool_name);
         }
 
         public virtual void register_compatibility_tool_from_path (string tool_path) {}

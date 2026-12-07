@@ -116,7 +116,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         public void clear () { text = ""; }
         public void add_child (ILaunchOption child) {}
         public void parse_tokens (string[] tokens, bool[] consumed) {}
-        public void append_command_segments (Gee.LinkedList<string> segments) {}
     }
 
     class LaunchOptionWrapperValueField : Adw.EntryRow, ILaunchOption, ILaunchCommandSelectionSource {
@@ -159,7 +158,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         public void clear () { text = ""; }
         public void add_child (ILaunchOption child) {}
         public void parse_tokens (string[] tokens, bool[] consumed) {}
-        public void append_command_segments (Gee.LinkedList<string> segments) {}
     }
 
     class LaunchCustomWrapperField : Adw.EntryRow, ILaunchOption, ILaunchCommandSelectionSource {
@@ -205,6 +203,5 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor {
         public void clear () { text = ""; }
         public void add_child (ILaunchOption child) {}
         public void parse_tokens (string[] tokens, bool[] consumed) {}
-        public void append_command_segments (Gee.LinkedList<string> segments) {}
     }
 }

@@ -92,6 +92,9 @@
         <key name="steam-selected-profile-id" type="s">
             <default>''</default>
         </key>
+        <key name="steam-selected-profile-ids" type="a{ss}">
+            <default>{}</default>
+        </key>
         <key name="first-run" type="b">
             <default>true</default>
         </key>

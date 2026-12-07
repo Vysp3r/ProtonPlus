@@ -341,6 +341,51 @@ namespace ProtonPlus.LaunchOptions {
                 retain_placeholder_for_arguments_only, preserve_unedited_custom_arguments, preserve_unedited_custom_environment));
         }
 
+        // Rebase only when the changed options have stable semantic identities.
+        // Token-indexed edits and full replacements require the original source.
+        public LaunchCommandWriteResult? prepare_against_current (LaunchCommandWriteRequest request, string current) {
+            if (request.parsed.original_input == current)
+                return prepare (request);
+            if (request.explicit_clear)
+                return null;
+            var fresh = parser.parse (current);
+            var changed = new HashSet<string> ();
+            changed.add_all_array (request.modified_option_ids);
+            if (!safe_to_merge (request.parsed, changed) || !safe_to_merge (fresh, changed))
+                return null;
+            var selections = new ArrayList<LaunchCommandSelection> ();
+            foreach (var id in request.modified_option_ids) {
+                var semantics = catalog.lookup (id)?.semantics;
+                if (semantics == null || semantics.wrapper_id != "" ||
+                    (semantics.kind != LaunchOptionSemanticKind.ENVIRONMENT_ASSIGNMENT &&
+                     !(semantics.kind == LaunchOptionSemanticKind.GAME_ARGUMENT &&
+                       semantics.emission_mode == LaunchOptionEmissionMode.FIXED_TOKENS)))
+                    return null;
+                if (edited_tokens (request.parsed, id, semantics.environment_key) !=
+                    edited_tokens (fresh, id, semantics.environment_key))
+                    return null;
+                foreach (var selection in request.selections)
+                    if (selection.option_id == id)
+                        selections.add (selection);
+            }
+            return prepare_source (current, selections.to_array (), request.modified_option_ids,
+                request.adapter_diagnostics, request.capabilities, false,
+                request.retain_placeholder_for_arguments_only, true, true);
+        }
+
+        private string edited_tokens (LaunchCommandParseResult parsed, string id, string key) {
+            var result = new StringBuilder ();
+            for (var index = 0; index < parsed.tokens.size; index++) {
+                var token = parsed.tokens[index];
+                var occurrence = occurrence_at (parsed, index);
+                if ((occurrence != null && (occurrence.option_id == id ||
+                     (key != "" && occurrence.environment_key == key))) ||
+                    (key != "" && unrecognized_environment_at (parsed, index) && environment_key (token.raw) == key))
+                    result.append_printf ("%d:%s", token.raw.length, token.raw);
+            }
+            return result.str;
+        }
+
         public string prepare_optiscaler_override (string source, string dll) throws Error {
             if (!Regex.match_simple ("\\A[a-z0-9]+\\z", dll))
                 throw new IOError.INVALID_ARGUMENT (_("Choose a supported OptiScaler DLL name."));

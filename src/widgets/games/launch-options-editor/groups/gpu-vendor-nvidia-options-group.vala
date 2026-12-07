@@ -10,7 +10,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
         LaunchOptionTile nvidia_libs_tile { get; set; }
 
         public GpuVendorNvidiaOptionsGroup (LaunchOptionsList launch_option_handlers, LaunchOptionPresentationRegistry? presentation_registry = null) {
-            base (launch_option_handlers, true, presentation_registry, false);
+            base (launch_option_handlers, true, presentation_registry);
             nvapi_tile = create_tile ("nvidia-nvapi");
             nvidia_ngx_updater_tile = create_tile ("nvidia-dlss-updater");
             nvidia_hide_gpu_tile = create_tile ("nvidia-report-amd");

@@ -25,6 +25,11 @@ namespace ProtonPlus.Utils {
         public abstract bool controller_switch_page (int delta);
     }
 
+    /* The active page can supply a scroll target when focus is on its toolbar. */
+    public interface ControllerScrollHost : Object {
+        public abstract Gtk.ScrolledWindow? get_controller_scroll_target ();
+    }
+
     /* Composite widgets can provide controller-only directional routes when
      * GTK's geometric focus choice does not match the visible interaction. */
     public interface ControllerDirectionalFocus : Object {

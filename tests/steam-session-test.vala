@@ -11,13 +11,19 @@ namespace AppTests.SteamSessionTest {
         public int64 now_usec = 100 * 1000 * 1000;
         public SteamDesktopEntry? desktop_entry = new SteamDesktopEntry ("steam.desktop", "/fixture/steam.desktop", true);
         public int native_calls = 0;
+        public ulong native_delay_usec;
         public int flatpak_calls = 0;
         public bool gaming_mode = false;
 
         public string? get_boot_id () { return boot_id; }
         public int64 get_monotonic_time_usec () { return now_usec; }
         public int64 get_clock_ticks_per_second () { return 1000 * 1000; }
-        public NativeProcessQuery query_native_processes () { native_calls++; return native_query; }
+        public NativeProcessQuery query_native_processes () {
+            native_calls++;
+            if (native_delay_usec > 0)
+                Thread.usleep (native_delay_usec);
+            return native_query;
+        }
         public FlatpakProcessQuery query_flatpak_processes () { flatpak_calls++; return flatpak_query; }
         public SteamDesktopEntry? find_desktop_entry (string? id) { return desktop_entry; }
         public bool is_steamos_gaming_mode () { return gaming_mode; }
@@ -32,6 +38,7 @@ namespace AppTests.SteamSessionTest {
         Test.add_func ("/steam-session/native-ambiguity-and-blocker-evidence", test_native_ambiguity_and_blockers);
         Test.add_func ("/steam-session/flatpak-exact-match-and-unavailable", test_flatpak_states);
         Test.add_func ("/steam-session/flatpak-runtime-only-rows", test_flatpak_runtime_only_rows);
+        Test.add_func ("/steam-session/worker-poll-overlap-and-stop", test_worker_poll);
         Test.add_func ("/steam-session/generation-and-monitor-lifecycle", test_generation_and_monitor_lifecycle);
     }
 
@@ -270,6 +277,57 @@ namespace AppTests.SteamSessionTest {
         backend.flatpak_query = FlatpakProcessQuery.from_command_result (new ProtonPlus.Utils.CommandResult (
             "3000\t\t30\t31\n", "", 0));
         assert (service.inspect (target).state == SteamSessionState.UNKNOWN);
+    }
+
+    private void test_worker_poll () {
+        var backend = new FakeBackend ();
+        backend.native_delay_usec = 80000;
+        backend.native_query = new NativeProcessQuery (false, null, "Fixture unavailable");
+        var service = new SteamSessionService (backend);
+        service.watch_target (native_target ("/fixture/native"));
+        service.watch_target (SteamRestartTarget.for_snap ("/fixture/snap"));
+        service.watch_target (SteamRestartTarget.for_flatpak ("/fixture/flatpak"));
+        var main_thread = Thread.self<void*> ();
+        var emissions = 0;
+        service.state_changed.connect ((target, snapshot) => {
+            assert (Thread.self<void*> () == main_thread);
+            if (target.installation_kind != SteamInstallationKind.FLATPAK) {
+                assert (snapshot.state == SteamSessionState.UNKNOWN);
+                assert (snapshot.state_confidence == SteamEvidenceLevel.NONE);
+            } else {
+                assert (snapshot.state == SteamSessionState.STOPPED);
+                assert (snapshot.state_confidence == SteamEvidenceLevel.CONFIRMED);
+            }
+            emissions++;
+        });
+        service.start_monitoring ();
+        var loop = new MainLoop ();
+        var ran_while_polling = false;
+        service.poll_monitored_async.begin ((obj, result) => {
+            service.poll_monitored_async.end (result);
+            loop.quit ();
+        });
+        Idle.add (() => {
+            assert (emissions == 0);
+            service.poll_monitored_async.begin ();
+            ran_while_polling = true;
+            return Source.REMOVE;
+        });
+        loop.run ();
+        assert (ran_while_polling && emissions == 3);
+        assert (backend.native_calls == 1 && backend.flatpak_calls == 1);
+
+        service.poll_monitored_async.begin ((obj, result) => {
+            service.poll_monitored_async.end (result);
+            loop.quit ();
+        });
+        service.stop_monitoring ();
+        service.start_monitoring ();
+        service.poll_monitored_async.begin ();
+        loop.run ();
+        assert (emissions == 3);
+        assert (backend.native_calls == 2 && backend.flatpak_calls == 2);
+        service.stop_monitoring ();
     }
 
     private void test_generation_and_monitor_lifecycle () {

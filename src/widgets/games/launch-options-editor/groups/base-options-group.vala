@@ -6,7 +6,6 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
     public class BaseOptionsGroup : PreferencesGroup {
         protected unowned LaunchOptionsList launch_option_handlers;
         protected unowned LaunchOptionPresentationRegistry? presentation_registry;
-        protected bool presentation_movable;
         LaunchOptionCatalog catalog;
         public signal void changed ();
         internal bool is_advanced_group { get; set; default = false; }
@@ -14,13 +13,11 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
         public BaseOptionsGroup (
             LaunchOptionsList launch_option_handlers,
             bool is_advanced_group = false,
-            LaunchOptionPresentationRegistry? presentation_registry = null,
-            bool presentation_movable = true
+            LaunchOptionPresentationRegistry? presentation_registry = null
         ) {
             this.launch_option_handlers = launch_option_handlers;
             this.is_advanced_group = is_advanced_group;
             this.presentation_registry = presentation_registry;
-            this.presentation_movable = presentation_movable;
             catalog = presentation_registry != null
                 ? presentation_registry.catalog : new LaunchOptionCatalog ();
         }
@@ -40,7 +37,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
 
             this.launch_option_handlers.add (tile);
             if (presentation_registry != null)
-                presentation_registry.register (id, tile, tile, presentation_movable);
+                presentation_registry.register (id, tile, tile);
 
             return tile;
         }
@@ -98,7 +95,7 @@ namespace ProtonPlus.Widgets.Games.LaunchOptionsEditor.Groups {
 
         protected void register_option (string id, Gtk.Widget widget, ILaunchOption? option = null) {
             if (presentation_registry != null)
-                presentation_registry.register (id, widget, option, presentation_movable);
+                presentation_registry.register (id, widget, option);
         }
 
         public bool matches_search (string query) {

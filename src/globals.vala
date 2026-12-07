@@ -26,6 +26,7 @@ namespace ProtonPlus.Globals {
     public static bool OBS_VKCAPTURE_FLATPAK_PLUGIN_INSTALLED;
     public static bool VKBASALT_INSTALLED;
     private static bool loaded = false;
+    private static bool settings_loaded = false;
     private static bool system_language_saved = false;
     private static string? system_language;
 
@@ -115,8 +116,10 @@ namespace ProtonPlus.Globals {
             Utils.Filesystem.create_directory (CACHE_PATH);
     }
 
-    private static void load_environment () {
-        loaded = true;
+    internal static void load_settings () {
+        if (settings_loaded)
+            return;
+        settings_loaded = true;
 
         var schema_source = SettingsSchemaSource.get_default ();
 
@@ -127,6 +130,11 @@ namespace ProtonPlus.Globals {
                 SETTINGS = new Settings.full (schema, null, null);
             }
         }
+    }
+
+    private static void load_environment () {
+        loaded = true;
+        load_settings ();
 
         Globals.IS_FLATPAK = FileUtils.test ("/.flatpak-info", FileTest.IS_REGULAR);
 

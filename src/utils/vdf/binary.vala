@@ -133,21 +133,54 @@ namespace ProtonPlus.Utils.VDF {
             writer.put_byte (BIN_TYPES.BIN_TYPE_END);
         }
 
+        private bool check_save_revision;
+        private string? expected_save_etag;
+
+        internal void require_save_revision (string? etag) {
+            check_save_revision = true;
+            expected_save_etag = etag;
+        }
+
         public void save (string? etag = null) throws Error {
-            var output_stream = file.replace (etag, false, FileCreateFlags.PRIVATE);
+            var output_stream = new MemoryOutputStream.resizable ();
             writer = new DataOutputStream (output_stream);
             writer.set_byte_order (DataStreamByteOrder.LITTLE_ENDIAN);
+            writer.set_close_base_stream (false);
 
             var node_names = nodes.keys;
             foreach (var node_name in node_names) {
                 if (!node_name.contains ("."))
                     save_node (node_name, 0, node_names);
             }
-
             writer.put_byte (BIN_TYPES.BIN_TYPE_END);
+            writer.close ();
+            output_stream.close ();
+            var contents = output_stream.steal_as_bytes ();
 
-            output_stream.flush ();
-            output_stream.close (null);
+            if (etag == null && check_save_revision && expected_save_etag == null) {
+                publish_new_file (contents);
+                return;
+            }
+            file.replace_contents (contents.get_data (), etag ?? expected_save_etag, false, FileCreateFlags.PRIVATE, null);
+        }
+
+        private void publish_new_file (Bytes contents) throws Error {
+            var path = file.get_path ();
+            var staging = Filesystem.create_temporary_directory (Path.get_dirname (path), ".protonplus-vdf-");
+            if (staging == "")
+                throw new IOError.FAILED ("Could not create a temporary shortcuts directory.");
+            var temporary = Path.build_filename (staging, "shortcuts.vdf");
+            try {
+                File.new_for_path (temporary).replace_contents (contents.get_data (), null, false, FileCreateFlags.PRIVATE, null);
+                if (Posix.link (temporary, path) == 0)
+                    return;
+                if (Posix.errno == Posix.EEXIST)
+                    throw new IOError.WRONG_ETAG ("shortcuts.vdf was created by another writer.");
+                throw new IOError.FAILED ("Could not publish shortcuts.vdf.");
+            } finally {
+                FileUtils.unlink (temporary);
+                DirUtils.remove (staging);
+            }
         }
 
         protected Binary (string path) {

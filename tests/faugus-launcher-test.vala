@@ -14,7 +14,7 @@ namespace AppTests.FaugusLauncherTest {
         public async ReleasePageResult fetch_page (
             ProviderDefinition definition,
             int requested_page,
-            int limit
+            int limit, Cancellable? cancellable = null
         ) {
             requests++;
             var releases = new Gee.LinkedList<Release> ();
