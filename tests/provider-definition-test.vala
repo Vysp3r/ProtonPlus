@@ -110,6 +110,8 @@ namespace AppTests.ProviderDefinitionTest {
             return "https://github.com/MrLGamer/proton-anime";
         case "proton-hevc":
             return "https://github.com/changeforan/zzz-cloud-hevc";
+        case "we-proton":
+            return "https://github.com/SHORiN-KiWATA/we-proton";
         case "rosemary":
             return "https://github.com/microlift/rosemary";
         case "wine-proton":

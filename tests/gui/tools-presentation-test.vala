@@ -580,12 +580,14 @@ void check_niche_tool_visibility (string root, Models.Launcher launcher, Models.
     var registry = new Models.Providers.ProviderRegistry ();
     var anime = Models.Providers.ProviderCatalog.create_tool (registry.get_by_id ("proton-anime"), group);
     var hevc = Models.Providers.ProviderCatalog.create_tool (registry.get_by_id ("proton-hevc"), group);
+    var we_proton = Models.Providers.ProviderCatalog.create_tool (registry.get_by_id ("we-proton"), group);
     var boxtron = Models.Providers.ProviderCatalog.create_tool (registry.get_by_id ("boxtron"), group);
     var tinkergame = new Models.Tools.TinkerGame (group, new OfflineReleaseSource ());
     group.tools = new Gee.LinkedList<Models.Tool> ();
     group.tools.add (new PresentationFixtureTool (group));
     group.tools.add (anime);
     group.tools.add (hevc);
+    group.tools.add (we_proton);
     group.tools.add (boxtron);
     group.tools.add (tinkergame);
     launcher.groups = { group };
@@ -627,13 +629,17 @@ void check_niche_tool_visibility (string root, Models.Launcher launcher, Models.
     var tinker_title = find_label (page, tinkergame.title);
     var tinker_row = (Adw.ExpanderRow) tinker_title.get_ancestor (typeof (Adw.ExpanderRow));
     var obsolete_row = (Adw.ExpanderRow) obsolete_pill.get_ancestor (typeof (Adw.ExpanderRow));
-    foreach (var title in new Gtk.Label[] { anime_title, hevc_title }) {
+    var we_proton_title = find_label (page, we_proton.title);
+    assert (we_proton_title != null && we_proton_title.get_mapped ());
+    var previous_row_index = tinker_row.get_index ();
+    foreach (var title in new Gtk.Label[] { we_proton_title, anime_title, hevc_title }) {
         var tool_row = (Adw.ExpanderRow) title.get_ancestor (typeof (Adw.ExpanderRow));
         var niche_pill = find_label (tool_row, "Niche");
         assert (niche_pill != null && niche_pill.get_mapped () && niche_pill.has_css_class ("tool-metadata-pill"));
         assert (niche_pill.get_has_tooltip ());
-        assert (tinker_row.get_index () < tool_row.get_index ());
+        assert (previous_row_index < tool_row.get_index ());
         assert (tool_row.get_index () < obsolete_row.get_index ());
+        previous_row_index = tool_row.get_index ();
     }
     snapshot (window, "niche-and-obsolete-pills");
     assert (Globals.SETTINGS.set_boolean ("show-niche-tools", false));

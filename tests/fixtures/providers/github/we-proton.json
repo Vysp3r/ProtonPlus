@@ -1,0 +1,23 @@
+[
+  {
+    "tag_name": "we-proton-ge11-14-33",
+    "name": "we-proton-ge11-14-33",
+    "assets": [
+      {
+        "name": "we-proton-ge11-14-33-source.tar.xz",
+        "browser_download_url": "https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-ge11-14-33/we-proton-ge11-14-33-source.tar.xz",
+        "size": 73679216
+      },
+      {
+        "name": "we-proton-ge11-14-33.sha512sum",
+        "browser_download_url": "https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-ge11-14-33/we-proton-ge11-14-33.sha512sum",
+        "size": 158
+      },
+      {
+        "name": "we-proton-ge11-14-33.tar.xz",
+        "browser_download_url": "https://github.com/SHORiN-KiWATA/we-proton/releases/download/we-proton-ge11-14-33/we-proton-ge11-14-33.tar.xz",
+        "size": 392398168
+      }
+    ]
+  }
+]
