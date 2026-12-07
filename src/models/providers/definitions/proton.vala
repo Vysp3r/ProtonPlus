@@ -170,7 +170,7 @@ namespace ProtonPlus.Models.Providers {
                     description = N_ ("GE-Proton fork with fixes for anime gacha games and their launchers."),
                     endpoint = "https://api.github.com/repos/MrLGamer/proton-anime/releases",
                     repository_url = "https://github.com/MrLGamer/proton-anime",
-                    sort_priority = 10,
+                    sort_priority = 11,
                     niche = true,
                     variants = {
                         new VariantDefinition ("x86-64", "x86_64", "$tag_name.tar.gz", true, VariantCompatibility.for_x86_64_level (X86_64Level.BASELINE)),
@@ -186,10 +186,25 @@ namespace ProtonPlus.Models.Providers {
                     description = N_ ("Experimental Proton build with hardware HEVC decoding in Direct3D 11 for supported cloud gaming clients."),
                     endpoint = "https://api.github.com/repos/changeforan/zzz-cloud-hevc/releases",
                     repository_url = "https://github.com/changeforan/zzz-cloud-hevc",
-                    sort_priority = 11,
+                    sort_priority = 12,
                     niche = true,
                     variants = {
                         new VariantDefinition ("x86-64", "x86_64", "$tag_name.tar.gz", true, VariantCompatibility.for_x86_64_level (X86_64Level.BASELINE))
+                    },
+                    install_layouts = { InstallLayout.template ("default", "$release_name") }
+                }),
+                new ProviderDefinition (new ProviderConfig () {
+                    category = Category.PROTON,
+                    source_type = SourceType.GITHUB,
+                    provider_id = "we-proton",
+                    title = "WE-Proton",
+                    description = N_ ("Custom Proton build with download, windowing, and black screen fixes for Tencent WeGame and games without kernel-level anti-cheat."),
+                    endpoint = "https://api.github.com/repos/SHORiN-KiWATA/we-proton/releases",
+                    repository_url = "https://github.com/SHORiN-KiWATA/we-proton",
+                    sort_priority = 10,
+                    niche = true,
+                    variants = {
+                        new VariantDefinition ("x86-64", "x86_64", "$tag_name.tar.xz", true, VariantCompatibility.for_x86_64_level (X86_64Level.BASELINE))
                     },
                     install_layouts = { InstallLayout.template ("default", "$release_name") }
                 }),

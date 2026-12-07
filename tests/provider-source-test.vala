@@ -10,6 +10,7 @@ namespace AppTests.ProviderSourceTest {
         Test.add_func ("/providers/github/cachyos-preview-drafts", test_cachyos_preview_drafts);
         Test.add_func ("/providers/github/proton-anime-variants", test_proton_anime_variants);
         Test.add_func ("/providers/github/proton-hevc-binary-asset", test_proton_hevc_binary_asset);
+        Test.add_func ("/providers/github/we-proton-binary-asset", test_we_proton_binary_asset);
         Test.add_func ("/providers/github/rosemary-steam-assets", test_rosemary_steam_assets);
         Test.add_func ("/providers/github-compatible/sarek-release-variants", test_sarek_release_variants);
         Test.add_func ("/providers/gitlab/canonical-release-page", test_gitlab_release_page);
@@ -205,6 +206,29 @@ namespace AppTests.ProviderSourceTest {
         try {
             var root = Json.from_string (content);
             root.get_array ().get_object_element (0).get_array_member ("assets").remove_element (1);
+            var source_only = source.parse_response (definition, Json.to_string (root, false), 1, 25);
+            assert (source_only.require_page ().releases.is_empty);
+        } catch (Error e) {
+            assert_not_reached ();
+        }
+    }
+
+    private void test_we_proton_binary_asset () {
+        var definition = new ProviderRegistry ().get_by_id ("we-proton");
+        var source = new GitHubReleaseSource ();
+        var content = fixture ("github", "we-proton.json");
+        var releases = source.parse_response (definition, content, 1, 25).require_page ().releases;
+        assert (releases.size == 1);
+        var release = releases[0];
+        assert (release.source_tag == "we-proton-ge11-14-33");
+        assert (release.asset.name == "we-proton-ge11-14-33.tar.xz");
+        assert (release.asset.download_size == 392398168);
+        assert (release.variants.size == 1 && release.variants[0].id == "x86-64");
+        assert (release.variants[0].download_url == release.asset.download_url);
+
+        try {
+            var root = Json.from_string (content);
+            root.get_array ().get_object_element (0).get_array_member ("assets").remove_element (2);
             var source_only = source.parse_response (definition, Json.to_string (root, false), 1, 25);
             assert (source_only.require_page ().releases.is_empty);
         } catch (Error e) {

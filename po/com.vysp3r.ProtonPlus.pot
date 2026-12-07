@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 16:41-0500\n"
+"POT-Creation-Date: 2026-12-07 16:17-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3088,6 +3088,12 @@ msgid ""
 msgstr ""
 
 #: src/models/providers/definitions/proton.vala:201
+msgid ""
+"Custom Proton build with download, windowing, and black screen fixes for "
+"Tencent WeGame and games without kernel-level anti-cheat."
+msgstr ""
+
+#: src/models/providers/definitions/proton.vala:216
 msgid "Steam compatibility tool for running macOS games on Linux."
 msgstr ""
 
