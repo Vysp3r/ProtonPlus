@@ -173,7 +173,12 @@ namespace ProtonPlus.Services {
                     stopped = true;
                     return yield reconcile_and_launch (target, original_identity, shutdown_sent, stopped, cancellable);
                 }
-                if (observed.state == SteamSessionState.UNKNOWN || observed.state == SteamSessionState.STARTING || observed.state == SteamSessionState.UPDATING)
+                // `flatpak run ... -shutdown` briefly adds another Steam
+                // sandbox to the listing. Keep polling for a confirmed exit.
+                var flatpak_sandboxes_exiting = target.installation_kind == SteamInstallationKind.FLATPAK
+                    && observed.matching_process_found;
+                if ((observed.state == SteamSessionState.UNKNOWN && !flatpak_sandboxes_exiting)
+                    || observed.state == SteamSessionState.STARTING || observed.state == SteamSessionState.UPDATING)
                     return fail (target, SteamRestartFailureReason.STATE_UNKNOWN_OR_AMBIGUOUS, shutdown_sent, stopped, launch_sent, started, "Unsafe Steam state while waiting for shutdown.");
                 if (!yield backend.delay (poll_interval_msec, cancellable))
                     return cancelled_result (target, shutdown_sent, stopped, launch_sent, started, "Shutdown was dispatched; polling was cancelled.");

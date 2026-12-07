@@ -172,12 +172,17 @@ namespace ProtonPlus.Services {
         public string application_id { get; private set; }
         public int wrapper_pid { get; private set; }
         public int child_pid { get; private set; }
+        public string app_path { get; private set; }
+        public string original_app_path { get; private set; }
 
-        public FlatpakProcessRecord (string instance_id, string application_id, int wrapper_pid, int child_pid) {
+        public FlatpakProcessRecord (string instance_id, string application_id, int wrapper_pid, int child_pid,
+            string app_path = "", string original_app_path = "") {
             this.instance_id = instance_id;
             this.application_id = application_id;
             this.wrapper_pid = wrapper_pid;
             this.child_pid = child_pid;
+            this.app_path = app_path;
+            this.original_app_path = original_app_path;
         }
     }
 
@@ -202,7 +207,7 @@ namespace ProtonPlus.Services {
                 var fields = line.split ("\t");
                 var wrapper_pid = 0;
                 var child_pid = 0;
-                if (fields.length < 4 || fields.length > 5 || fields[0] == ""
+                if (fields.length < 4 || (fields.length > 5 && fields.length != 7) || fields[0] == ""
                     || !int.try_parse (fields[2], out wrapper_pid)
                     || !int.try_parse (fields[3], out child_pid))
                     return new FlatpakProcessQuery (false, processes, "flatpak ps returned incomplete process metadata.");
@@ -213,7 +218,10 @@ namespace ProtonPlus.Services {
                         continue;
                     return new FlatpakProcessQuery (false, processes, "flatpak ps returned a sandbox with no application or runtime ID.");
                 }
-                processes.add (new FlatpakProcessRecord (fields[0], fields[1], wrapper_pid, child_pid));
+                var app_path = fields.length == 7 ? fields[5] : "";
+                var original_app_path = fields.length == 7 ? fields[6] : "";
+                processes.add (new FlatpakProcessRecord (fields[0], fields[1], wrapper_pid, child_pid,
+                    app_path, original_app_path));
             }
             return new FlatpakProcessQuery (true, processes);
         }
@@ -589,14 +597,27 @@ namespace ProtonPlus.Services {
                 return snapshot (target, SteamSessionState.UNKNOWN, false, 0, null, null, null, relaunch, blockers, SteamEvidenceLevel.NONE, session_mode, diagnostics);
             }
             FlatpakProcessRecord? match = null;
+            var runtime_processes = new Gee.ArrayList<FlatpakProcessRecord> ();
             foreach (var process in query.processes) {
                 if (process.application_id != target.flatpak_application_id)
                     continue;
+                if (is_flatpak_steam_runtime (process, target)) {
+                    runtime_processes.add (process);
+                    continue;
+                }
                 if (match != null) {
                     diagnostics.add ("More than one Flatpak Steam instance matched the exact application ID.");
                     return snapshot (target, SteamSessionState.UNKNOWN, true, 0, null, null, null, relaunch, blockers, SteamEvidenceLevel.NONE, session_mode, diagnostics);
                 }
                 match = process;
+            }
+            foreach (var process in runtime_processes) {
+                // Pressure Vessel inherits Steam's app ID. Keep the launcher
+                // instance as the identity and wait for every sandbox to exit.
+                if (match == null || process.original_app_path == "" || process.original_app_path != match.app_path) {
+                    diagnostics.add ("A Steam Runtime sandbox has no matching Flatpak Steam launcher instance.");
+                    return snapshot (target, SteamSessionState.UNKNOWN, true, 0, null, null, null, relaunch, blockers, SteamEvidenceLevel.NONE, session_mode, diagnostics);
+                }
             }
             if (match == null) {
                 diagnostics.add ("No Flatpak Steam process matched the exact application ID.");
@@ -606,6 +627,15 @@ namespace ProtonPlus.Services {
             var generation = new SteamProcessGeneration (pid, 0, evidence.get_boot_id ());
             diagnostics.add ("Flatpak Steam process matched the exact application ID; UI readiness is not inferred.");
             return snapshot (target, SteamSessionState.RUNNING, true, pid, generation, match.instance_id, null, relaunch, blockers, SteamEvidenceLevel.CONFIRMED, session_mode, diagnostics);
+        }
+
+        private bool is_flatpak_steam_runtime (FlatpakProcessRecord process, SteamRestartTarget target) {
+            if (!process.app_path.has_suffix ("/app") || Filename.canonicalize (process.app_path) != process.app_path)
+                return false;
+            var sandbox = Path.get_dirname (process.app_path);
+            return Path.get_basename (sandbox).has_prefix ("tmp-")
+                && Path.get_dirname (sandbox) == Path.build_filename (target.data_root,
+                    "steamrt64", "pv-runtime", "steam-runtime-steamrt", "var");
         }
 
         private SteamSessionSnapshot snapshot (
