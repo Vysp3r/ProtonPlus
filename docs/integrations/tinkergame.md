@@ -50,11 +50,13 @@ visible in Installed so users can inspect or remove them.
 
 ProtonPlus installs the source runtime under the selected Steam instance's
 `compatibilitytools.d/TinkerGame`. It retains the executable, all modules and
-runtime data. Required files in the reviewed source's `lib`, `collections`, `data`,
-`eval`, `guicfgs`, `lang` and `misc` trees must be present as regular files
-with no symlink component. TinkerGame loads the optional stylesheets shipped
-with each release. Other extracted links are preserved without following them.
-Validation runs off the GTK thread.
+runtime data. The `tinkergame` executable, every `lib` module it sources as
+`source "$TG_LIBDIR/<module>"` and `lib/core/paths.sh` must be regular files
+with no symlink component, and a sourced module must stay inside `lib`. The
+`collections`, `data`, `eval`, `guicfgs`, `lang` and `misc` directories must
+exist. Their contents are not checked, so upstream can add, rename or remove
+data files without a ProtonPlus update. Other extracted links are preserved
+without following them. Validation runs off the GTK thread.
 
 The executable loads adjacent modules. ProtonPlus changes the exact verified
 `SYSTEMSTLCFGDIR` assignment in `lib/core/paths.sh` to `$TG_LIBDIR/..`, binding

@@ -185,17 +185,19 @@ namespace ProtonPlus.Services {
                 manifest.get_child ("commandline_waitforexitandrun")?.value == "/tinkergame waitforexitandrun";
         }
 
+        // Only the entry, the modules it sources and the patched paths.sh are
+        // required, so upstream data file changes do not invalidate releases.
         private static bool validate_runtime (string path) {
-            foreach (var relative in required_files ()) {
-                var current = path;
-                foreach (var component in relative.split ("/")) {
-                    current = Path.build_filename (current, component);
-                    if (FileUtils.test (current, FileTest.IS_SYMLINK))
-                        return false;
-                }
-                if (!FileUtils.test (current, FileTest.IS_REGULAR))
+            if (!is_regular_file (path, "tinkergame"))
+                return false;
+            var modules = sourced_modules (Utils.Filesystem.get_file_content (Path.build_filename (path, "tinkergame")));
+            if (modules == null || modules.is_empty)
+                return false;
+            if (!modules.contains ("lib/core/paths.sh"))
+                modules.add ("lib/core/paths.sh");
+            foreach (var relative in modules)
+                if (!is_regular_file (path, relative))
                     return false;
-            }
             string[] directories = { "collections", "data", "eval", "guicfgs", "lang", "misc" };
             foreach (var directory in directories) {
                 var entry = Path.build_filename (path, directory);
@@ -203,6 +205,36 @@ namespace ProtonPlus.Services {
                     return false;
             }
             return true;
+        }
+
+        private static bool is_regular_file (string root, string relative) {
+            var current = root;
+            foreach (var component in relative.split ("/")) {
+                current = Path.build_filename (current, component);
+                if (FileUtils.test (current, FileTest.IS_SYMLINK))
+                    return false;
+            }
+            return FileUtils.test (current, FileTest.IS_REGULAR);
+        }
+
+        // Modules sourced as `source "$TG_LIBDIR/<module>"`, relative to the
+        // runtime. Null when such a line is malformed or escapes lib/.
+        public static Gee.List<string>? sourced_modules (string entry) {
+            const string PREFIX = "source \"$TG_LIBDIR/";
+            var modules = new Gee.ArrayList<string> ();
+            foreach (var raw in entry.split ("\n")) {
+                var line = raw.strip ();
+                if (!line.has_prefix (PREFIX))
+                    continue;
+                var module = line.substring (PREFIX.length);
+                if (!module.has_suffix ("\""))
+                    return null;
+                module = module.substring (0, module.length - 1);
+                if (module == "" || module.has_prefix ("/") || "\"" in module || ".." in module.split ("/"))
+                    return null;
+                modules.add ("lib/" + module);
+            }
+            return modules;
         }
 
         protected override bool persist_runner_install_metadata (InstallJob job, string path) {
@@ -297,245 +329,6 @@ namespace ProtonPlus.Services {
             job.step = InstallJob.Step.REMOVING;
             return (yield Utils.Filesystem.delete_directory (job.install_location))
                 ? ReturnCode.RUNNER_REMOVED : ReturnCode.FILESYSTEM_ERROR;
-        }
-
-        internal static string[] required_files () {
-            return { "tinkergame",
-                "lib/cli/compat.sh",
-                "lib/cli/dispatch.sh",
-                "lib/cli/help.sh",
-                "lib/cli/registry.sh",
-                "lib/config/defaults.sh",
-                "lib/config/load.sh",
-                "lib/config/manage.sh",
-                "lib/config/migrate.sh",
-                "lib/config/save.sh",
-                "lib/config/schema.sh",
-                "lib/core/bootstrap.sh",
-                "lib/core/cleanup.sh",
-                "lib/core/common.sh",
-                "lib/core/deps.sh",
-                "lib/core/i18n.sh",
-                "lib/core/log.sh",
-                "lib/core/notify.sh",
-                "lib/core/paths.sh",
-                "lib/core/update.sh",
-                "lib/core/util.sh",
-                "lib/core/vdf.sh",
-                "lib/deck/deck.sh",
-                "lib/gui/dialogs.sh",
-                "lib/gui/geometry.sh",
-                "lib/gui/menu-core.sh",
-                "lib/gui/menus.sh",
-                "lib/gui/prepare.sh",
-                "lib/gui/search.sh",
-                "lib/gui/settings-entries.sh",
-                "lib/gui/settings.sh",
-                "lib/gui/tabs.sh",
-                "lib/launch/args.sh",
-                "lib/launch/custom.sh",
-                "lib/launch/exec.sh",
-                "lib/launch/firstinstall.sh",
-                "lib/launch/gamescope.sh",
-                "lib/launch/pipeline.sh",
-                "lib/launch/postrun.sh",
-                "lib/launch/prefix.sh",
-                "lib/launch/proton-vars.sh",
-                "lib/launch/proton.sh",
-                "lib/launch/reshade.sh",
-                "lib/launch/specialk.sh",
-                "lib/launch/start.sh",
-                "lib/launch/vr.sh",
-                "lib/mods/hmm.sh",
-                "lib/mods/mo2.sh",
-                "lib/mods/vortex.sh",
-                "lib/steam/config-vdf.sh",
-                "lib/steam/libraries.sh",
-                "lib/steam/nonsteam.sh",
-                "lib/steam/sgdbnames.sh",
-                "lib/tools/debug.sh",
-                "lib/tools/deps.sh",
-                "lib/tools/download.sh",
-                "lib/tools/watch.sh",
-                "data/commands.def",
-                "data/options.def",
-                "collections/Backup.conf",
-                "collections/BlockInternet.conf",
-                "collections/Conty.conf",
-                "collections/DLSS.conf",
-                "collections/DOSBox.conf",
-                "collections/DelCompat.conf",
-                "collections/Dependencies.conf",
-                "collections/FSR.conf",
-                "collections/FWS.conf",
-                "collections/GDB.conf",
-                "collections/Geo11-VR.conf",
-                "collections/Geo11.conf",
-                "collections/Luxtorpeda.conf",
-                "collections/MO2.conf",
-                "collections/MangoApp.conf",
-                "collections/MangoHud.conf",
-                "collections/MangoHudCfg.conf",
-                "collections/OpenVR-FSR.conf",
-                "collections/PEV.conf",
-                "collections/PrimeRun.conf",
-                "collections/Raytracing.conf",
-                "collections/ReShade.conf",
-                "collections/ReShadeSBS.conf",
-                "collections/ReShadeVR.conf",
-                "collections/Regedit.conf",
-                "collections/SBS-VR.conf",
-                "collections/SBS.conf",
-                "collections/ScummVM.conf",
-                "collections/SortGameArgs.conf",
-                "collections/SpecialK.conf",
-                "collections/Vortex.conf",
-                "collections/Wine.conf",
-                "collections/Wineconsole.conf",
-                "collections/Zink.conf",
-                "collections/x64dbg.conf",
-                "eval/order.txt",
-                "eval/packages/directx2010",
-                "eval/packages/dotnet35",
-                "eval/packages/dotnet40",
-                "eval/packages/dotnet40-client-profile",
-                "eval/packages/dotnet452",
-                "eval/packages/dotnet46",
-                "eval/packages/dotnet472",
-                "eval/packages/dotnet48",
-                "eval/packages/openal",
-                "eval/packages/physx-9.12",
-                "eval/packages/physx-9.14",
-                "eval/packages/vcredist2005",
-                "eval/packages/vcredist2008",
-                "eval/packages/vcredist2010",
-                "eval/packages/vcredist2012",
-                "eval/packages/vcredist2013",
-                "eval/packages/vcredist2015",
-                "eval/packages/vcredist2017",
-                "eval/packages/vcredist2019",
-                "eval/packages/vcredist2022",
-                "eval/packages/xna40",
-                "eval/sets/evaluatorscript_depressurizer.vdf",
-                "guicfgs/1920x1080/template/TinkerGame-AddVortexStage.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Ask_Recreate_Compatdata.conf",
-                "guicfgs/1920x1080/template/TinkerGame-CategorySelection.conf",
-                "guicfgs/1920x1080/template/TinkerGame-CreateCustomEvaluatorScript.conf",
-                "guicfgs/1920x1080/template/TinkerGame-DXVK-Hud-Options.conf",
-                "guicfgs/1920x1080/template/TinkerGame-DownloadCustomProton.conf",
-                "guicfgs/1920x1080/template/TinkerGame-DownloadWine.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Editor.conf",
-                "guicfgs/1920x1080/template/TinkerGame-EntryBlockSelection.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Favorites.conf",
-                "guicfgs/1920x1080/template/TinkerGame-FavoritesSelection.conf",
-                "guicfgs/1920x1080/template/TinkerGame-FetchSteamGridDBArtwork.conf",
-                "guicfgs/1920x1080/template/TinkerGame-GameScopeGui.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Gui.conf",
-                "guicfgs/1920x1080/template/TinkerGame-HMM.conf",
-                "guicfgs/1920x1080/template/TinkerGame-HelpUrlMenu.conf",
-                "guicfgs/1920x1080/template/TinkerGame-MainMenu.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Misc.conf",
-                "guicfgs/1920x1080/template/TinkerGame-OneTimeRunGui.conf",
-                "guicfgs/1920x1080/template/TinkerGame-PressureVessel.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Proton.conf",
-                "guicfgs/1920x1080/template/TinkerGame-SetWineDebugChannels.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Shader.conf",
-                "guicfgs/1920x1080/template/TinkerGame-SortCategories.conf",
-                "guicfgs/1920x1080/template/TinkerGame-SteamGridDB.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Stl.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Tools.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Urls.conf",
-                "guicfgs/1920x1080/template/TinkerGame-VR.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Vortex.conf",
-                "guicfgs/1920x1080/template/TinkerGame-VortexOptions.conf",
-                "guicfgs/1920x1080/template/TinkerGame-Wine.conf",
-                "guicfgs/1920x1080/template/TinkerGame-WinetricksPackageSelection-dlls.conf",
-                "guicfgs/1920x1080/template/TinkerGame-chooseWinetricksPrefix.conf",
-                "guicfgs/1920x1080/template/TinkerGame-installVortexGui.conf",
-                "guicfgs/1920x1080/template/TinkerGame-launchGameMenu.conf",
-                "guicfgs/1920x1080/template/TinkerGame-launchGameTemplateMenu.conf",
-                "guicfgs/1920x1080/template/TinkerGame-launchGlobalMenu.conf",
-                "guicfgs/1920x1080/template/TinkerGame-non-steam game.conf",
-                "guicfgs/1920x1080/template/TinkerGame-set game artwork.conf",
-                "guicfgs/3840x2160/template/TinkerGame-AddVortexStage.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Ask_Recreate_Compatdata.conf",
-                "guicfgs/3840x2160/template/TinkerGame-CategorySelection.conf",
-                "guicfgs/3840x2160/template/TinkerGame-DXVK-Hud-Options.conf",
-                "guicfgs/3840x2160/template/TinkerGame-DownloadCustomProton.conf",
-                "guicfgs/3840x2160/template/TinkerGame-DownloadWine.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Editor.conf",
-                "guicfgs/3840x2160/template/TinkerGame-EntryBlockSelection.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Favorites.conf",
-                "guicfgs/3840x2160/template/TinkerGame-FavoritesSelection.conf",
-                "guicfgs/3840x2160/template/TinkerGame-FetchSteamGridDBArtwork.conf",
-                "guicfgs/3840x2160/template/TinkerGame-GameScopeGui.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Gui.conf",
-                "guicfgs/3840x2160/template/TinkerGame-HMM.conf",
-                "guicfgs/3840x2160/template/TinkerGame-HelpUrlMenu.conf",
-                "guicfgs/3840x2160/template/TinkerGame-MainMenu.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Misc.conf",
-                "guicfgs/3840x2160/template/TinkerGame-OneTimeRunGui.conf",
-                "guicfgs/3840x2160/template/TinkerGame-PressureVessel.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Proton.conf",
-                "guicfgs/3840x2160/template/TinkerGame-SetWineDebugChannels.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Shader.conf",
-                "guicfgs/3840x2160/template/TinkerGame-SortCategories.conf",
-                "guicfgs/3840x2160/template/TinkerGame-SteamCollectionSelection.conf",
-                "guicfgs/3840x2160/template/TinkerGame-SteamGridDB.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Stl.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Tools.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Urls.conf",
-                "guicfgs/3840x2160/template/TinkerGame-VR.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Vortex Toggle.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Vortex.conf",
-                "guicfgs/3840x2160/template/TinkerGame-VortexOptions.conf",
-                "guicfgs/3840x2160/template/TinkerGame-Wine.conf",
-                "guicfgs/3840x2160/template/TinkerGame-WinetricksPackageSelection-dlls.conf",
-                "guicfgs/3840x2160/template/TinkerGame-chooseWinetricksPrefix.conf",
-                "guicfgs/3840x2160/template/TinkerGame-installVortexGui.conf",
-                "guicfgs/3840x2160/template/TinkerGame-launchGameMenu.conf",
-                "guicfgs/3840x2160/template/TinkerGame-launchGameTemplateMenu.conf",
-                "guicfgs/3840x2160/template/TinkerGame-launchGlobalMenu.conf",
-                "guicfgs/3840x2160/template/TinkerGame-non-steam game.conf",
-                "guicfgs/3840x2160/template/TinkerGame-set game artwork.conf",
-                "lang/chinese.txt",
-                "lang/dutch.txt",
-                "lang/english.txt",
-                "lang/englishUK.txt",
-                "lang/french.txt",
-                "lang/german.txt",
-                "lang/italian.txt",
-                "lang/polish.txt",
-                "lang/russian.txt",
-                "misc/appinfo.txt",
-                "misc/dxvk-no-nvapiHack.conf",
-                "misc/favorites.conf",
-                "misc/helpurls.txt",
-                "misc/hmmgames.txt",
-                "misc/mo2games.txt",
-                "misc/repocustomlist.txt",
-                "misc/sbstweaks/108800.conf",
-                "misc/sbstweaks/108800.sh",
-                "misc/sbstweaks/1282690.conf",
-                "misc/sbstweaks/208200.conf",
-                "misc/sbstweaks/214490.conf",
-                "misc/sbstweaks/319910.conf",
-                "misc/sbstweaks/35700.conf",
-                "misc/sbstweaks/35720.conf",
-                "misc/sbstweaks/391220.conf",
-                "misc/sbstweaks/425210.conf",
-                "misc/sbstweaks/444000.conf",
-                "misc/sbstweaks/539330.conf",
-                "misc/sbstweaks/71340.conf",
-                "misc/sbstweaks/750920.conf",
-                "misc/steamworks-shared.txt",
-                "misc/tinkergame-steamdeck-control.vdf",
-                "misc/tinkergame-vr-patch",
-                "misc/tinkergame.desktop",
-                "misc/tinkergame.svg",
-                "misc/vortexgames.txt",
-                "misc/winedebugchannels.txt",
-                "misc/x64dbg.reg" };
         }
     }
 }
