@@ -38,6 +38,8 @@ namespace AppTests.SteamRestartOrchestratorTest {
         public bool reuse_original_identity = false;
         public bool simulate_fresh_process = false;
         public bool host_flatpak_available = false;
+        public FlatpakProcessQuery? flatpak_query_after_launch = null;
+        public FlatpakProcessQuery? flatpak_query_during_shutdown = null;
         public Gee.List<uint> delays = new Gee.ArrayList<uint> ();
         public int shutdown_requests = 0;
         public int launch_requests = 0;
@@ -65,7 +67,7 @@ namespace AppTests.SteamRestartOrchestratorTest {
             last_argv.add ("flatpak"); last_argv.add ("run");
             last_argv.add ("com.valvesoftware.Steam"); last_argv.add ("-shutdown");
             if (shutdown_status == SteamRestartCommandStatus.ACCEPTED && stop_on_shutdown)
-                session.flatpak_query = new FlatpakProcessQuery (true);
+                session.flatpak_query = flatpak_query_during_shutdown ?? new FlatpakProcessQuery (true);
             return new SteamRestartCommandResult (shutdown_status, last_argv, "fixture Flatpak shutdown");
         }
         public async SteamRestartCommandResult launch_desktop_application (string desktop_id, Cancellable? cancellable) {
@@ -97,6 +99,8 @@ namespace AppTests.SteamRestartOrchestratorTest {
         }
         public async bool delay (uint milliseconds, Cancellable? cancellable) {
             delays.add (milliseconds);
+            if (flatpak_query_during_shutdown != null && shutdown_requests > 0 && launch_requests == 0)
+                session.flatpak_query = new FlatpakProcessQuery (true);
             if (simulate_fresh_process)
                 session.now_usec += (int64) milliseconds * 1000;
             if (update_before_second_launch && launch_requests == 1)
@@ -113,6 +117,10 @@ namespace AppTests.SteamRestartOrchestratorTest {
         }
         private void start_target () {
             if (target.installation_kind == SteamInstallationKind.FLATPAK) {
+                if (flatpak_query_after_launch != null) {
+                    session.flatpak_query = (!) flatpak_query_after_launch;
+                    return;
+                }
                 var records = new Gee.ArrayList<FlatpakProcessRecord> ();
                 records.add (new FlatpakProcessRecord ("fixture-new-instance", "com.valvesoftware.Steam", 201, 202));
                 session.flatpak_query = new FlatpakProcessQuery (true, records);
@@ -329,6 +337,34 @@ namespace AppTests.SteamRestartOrchestratorTest {
         assert (manager.pending_count () == 0);
     }
 
+    private void test_flatpak_startup_evidence (string output, bool expect_confirmed) {
+        var path = state_path ();
+        var target = SteamRestartTarget.for_flatpak (Path.build_filename (Path.get_dirname (path), "FlatpakSteam"));
+        var session = new SessionFixture ();
+        session.flatpak_query = FlatpakProcessQuery.from_command_result (new ProtonPlus.Utils.CommandResult (
+            "101\tcom.valvesoftware.Steam\t1001\t1002\torg.freedesktop.Platform\n", "", 0));
+        var service = new SteamSessionService (session);
+        var manager = new SteamRestartManager (service, new SteamRestartStateStore (path));
+        assert (manager.record (receipt (target)) == SteamRestartRecordResult.ADDED);
+
+        var control = new ControlFixture (session, target);
+        control.flatpak_query_after_launch = FlatpakProcessQuery.from_command_result (
+            new ProtonPlus.Utils.CommandResult (output.replace ("@steam-root@", target.data_root), "", 0));
+        var orchestrator = new SteamRestartOrchestrator (service, manager, control, 0, 1, 2);
+        var result = run (orchestrator, target);
+
+        assert (result.shutdown_request_sent && result.steam_confirmed_stopped && result.launch_request_sent);
+        assert (control.shutdown_requests == 1 && control.launch_requests == 1);
+        assert (result.new_running_session_confirmed == expect_confirmed);
+        if (expect_confirmed) {
+            assert (result.final_state == SteamRestartOperationState.SUCCEEDED);
+            assert (manager.pending_count () == 0);
+        } else {
+            assert (result.reason == SteamRestartFailureReason.START_TIMEOUT);
+            assert (manager.pending_count () == 1);
+        }
+    }
+
     private void test_sandbox_flatpak_restart_requires_host_launch () {
         var original_flatpak = ProtonPlus.Globals.IS_FLATPAK;
         ProtonPlus.Globals.IS_FLATPAK = true;
@@ -342,13 +378,18 @@ namespace AppTests.SteamRestartOrchestratorTest {
         var manager = new SteamRestartManager (service, new SteamRestartStateStore (path));
         assert (manager.record (receipt (target)) == SteamRestartRecordResult.ADDED);
         var control = new ControlFixture (session, target);
-        var orchestrator = new SteamRestartOrchestrator (service, manager, control, 0, 1, 2);
+        var orchestrator = new SteamRestartOrchestrator (service, manager, control, 0, 2, 2);
         assert (run (orchestrator, target).reason == SteamRestartFailureReason.RELAUNCH_UNAVAILABLE);
         assert (control.shutdown_requests == 0 && control.launch_requests == 0);
         assert (manager.pending_count () == 1);
 
         control.host_flatpak_available = true;
+        var exiting_processes = new Gee.ArrayList<FlatpakProcessRecord> ();
+        exiting_processes.add (processes[0]);
+        exiting_processes.add (new FlatpakProcessRecord ("fixture-shutdown-instance", "com.valvesoftware.Steam", 103, 104));
+        control.flatpak_query_during_shutdown = new FlatpakProcessQuery (true, exiting_processes);
         assert (run (orchestrator, target).final_state == SteamRestartOperationState.SUCCEEDED);
+        assert (control.delays.size == 1);
         assert (control.shutdown_requests == 1 && control.launch_requests == 1);
         assert (control.last_desktop_id == null);
         assert (control.last_argv.size == 6 && control.last_argv[0] == "flatpak-spawn"
@@ -718,6 +759,31 @@ namespace AppTests.SteamRestartOrchestratorTest {
         Test.add_func ("/steam-restart-orchestrator/second-request-rejected", test_second_request_is_rejected_without_disturbing_first);
         Test.add_func ("/steam-restart-orchestrator/cancel-before-dispatch", test_cancel_before_dispatch);
         Test.add_func ("/steam-restart-orchestrator/flatpak-shutdown-and-relaunch", test_flatpak_shutdown_and_relaunch_use_exact_id);
+        Test.add_func ("/steam-restart-orchestrator/flatpak-startup/new-instance", () => {
+            test_flatpak_startup_evidence ("202\tcom.valvesoftware.Steam\t2001\t2002\torg.freedesktop.Platform\n", true);
+        });
+        Test.add_func ("/steam-restart-orchestrator/flatpak-startup/same-instance", () => {
+            test_flatpak_startup_evidence ("101\tcom.valvesoftware.Steam\t2001\t2002\torg.freedesktop.Platform\n", false);
+        });
+        Test.add_func ("/steam-restart-orchestrator/flatpak-startup/multiple-instances", () => {
+            test_flatpak_startup_evidence ("202\tcom.valvesoftware.Steam\t2001\t2002\torg.freedesktop.Platform\n" +
+                "203\tcom.valvesoftware.Steam\t3001\t3002\torg.freedesktop.Platform\n", false);
+        });
+        Test.add_func ("/steam-restart-orchestrator/flatpak-startup/nested-steam-runtime", () => {
+            test_flatpak_startup_evidence (
+                "203\tcom.valvesoftware.Steam\t3001\t3002\torg.freedesktop.Platform\t" +
+                "@steam-root@/steamrt64/pv-runtime/steam-runtime-steamrt/var/tmp-fixture/app\t/fixture/deployment/files\n" +
+                "202\tcom.valvesoftware.Steam\t2001\t2002\torg.freedesktop.Platform\t/fixture/deployment/files\t\n", true);
+        });
+        Test.add_func ("/steam-restart-orchestrator/flatpak-startup/steam-runtime-without-launcher", () => {
+            test_flatpak_startup_evidence (
+                "203\tcom.valvesoftware.Steam\t3001\t3002\torg.freedesktop.Platform\t" +
+                "@steam-root@/steamrt64/pv-runtime/steam-runtime-steamrt/var/tmp-fixture/app\t/fixture/deployment/files\n", false);
+        });
+        Test.add_func ("/steam-restart-orchestrator/flatpak-startup/incomplete-unrelated-row", () => {
+            test_flatpak_startup_evidence ("202\tcom.valvesoftware.Steam\t2001\t2002\torg.freedesktop.Platform\n" +
+                "203\t\t3001\t3002\t\n", false);
+        });
         Test.add_func ("/steam-restart-orchestrator/sandbox-flatpak-restart-requires-host-launch", test_sandbox_flatpak_restart_requires_host_launch);
         Test.add_func ("/steam-restart-orchestrator/steamos-installation-handoff", test_steamos_installation_handoff_preserves_pending_state);
         Test.add_func ("/steam-restart-orchestrator/steamos-game-process-warning", test_steamos_game_process_is_warning_not_blocker);
