@@ -320,7 +320,7 @@ namespace ProtonPlus.Widgets.Tools {
                 case Filter.USED:
                     status_page.set_title (_ ("No tools in use"));
                     status_page.set_description (_ ("No games currently use a tool from this group."));
-                    status_page.set_icon_name ("input-gaming-symbolic");
+                    status_page.set_icon_name ("protonplus-gamepad-symbolic");
                     break;
                 default:
                     status_page.set_title (_ ("No tools found"));
@@ -590,7 +590,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         static Gtk.Button create_repository_button (Models.Tool tool) {
-            var repository = new Gtk.Button.from_icon_name ("web-browser-symbolic") {
+            var repository = new Gtk.Button.from_icon_name ("protonplus-external-link-symbolic") {
                 valign = Gtk.Align.CENTER,
                 css_classes = { "flat" },
                 tooltip_text = _("Open Repository")

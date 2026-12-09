@@ -75,7 +75,7 @@ namespace ProtonPlus.Widgets.Tools {
             installed_empty = new Adw.StatusPage () {
                 title = _("No installed tools"),
                 description = _("Install a compatibility tool to see it here."),
-                icon_name = "package-x-generic-symbolic",
+                icon_name = "protonplus-box-archive-symbolic",
                 child = browse_tools_button,
                 visible = false
             };

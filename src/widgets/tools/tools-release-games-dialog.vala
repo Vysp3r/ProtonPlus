@@ -117,7 +117,7 @@ namespace ProtonPlus.Widgets.Tools {
             } else {
                 content = new Adw.StatusPage () {
                     title = _("No games use this tool"),
-                    icon_name = "input-gaming-symbolic",
+                    icon_name = "protonplus-gamepad-symbolic",
                     vexpand = true
                 };
             }

@@ -69,7 +69,7 @@ namespace ProtonPlus.Widgets.Main {
             view_stack = new Adw.ViewStack ();
             view_stack.notify["visible-child-name"].connect (view_stack_visible_child_name_changed);
             view_stack.add_titled_with_icon (tools_box, "tools", _ ("Tools"), "applications-system-symbolic");
-            view_stack.add_titled_with_icon (games_box, "games", _ ("Games"), "input-gaming-symbolic");
+            view_stack.add_titled_with_icon (games_box, "games", _ ("Games"), "protonplus-gamepad-symbolic");
 
             view_switcher = new Adw.ViewSwitcher ();
             view_switcher.set_stack (view_stack);

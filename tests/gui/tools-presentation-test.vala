@@ -431,13 +431,14 @@ void check_tool_heading (Widgets.Tools.GroupBox group_box, Widgets.Tools.Release
     assert (((Adw.ButtonContent) box.refresh_button.child).label == "Check for new releases");
     // The compositor can activate the fixture window independently of GTK focus.
     assert (box.focus_first_controller_target () && box.refresh_button.is_focus ());
+}
+
+void check_installed_heading_layout (Gtk.Widget row, string tool_description) {
     var state = row.get_data<Gtk.Label> ("state-label");
-    // Exercise the layout of an installed status without touching tool storage.
-    state.label = "Installed";
-    state.visible = true;
-    state.get_parent ().visible = true;
+    assert (state.label == "Installed");
     assert (state.has_css_class ("tool-metadata-pill"));
-    var description = find_label (row, "Run Windows games on Linux");
+    var description = find_label (row, tool_description);
+    assert (description != null);
     Graphene.Rect description_bounds = {}, state_bounds = {};
     var deadline = get_monotonic_time () + 3 * TimeSpan.SECOND;
     bool allocated = false;
@@ -445,10 +446,11 @@ void check_tool_heading (Widgets.Tools.GroupBox group_box, Widgets.Tools.Release
         settle (20);
         allocated = description.compute_bounds (row, out description_bounds) &&
             state.compute_bounds (row, out state_bounds) &&
-            state.get_mapped () && state_bounds.size.height > 0 &&
-            state_bounds.origin.y >= description_bounds.origin.y + description_bounds.size.height;
+            description.get_mapped () && state.get_mapped () &&
+            description_bounds.size.height > 0 && state_bounds.size.height > 0;
     }
     assert (allocated);
+    assert (state_bounds.origin.y >= description_bounds.origin.y + description_bounds.size.height);
     assert (Math.fabs (state_bounds.origin.x - description_bounds.origin.x) < 1.0);
 }
 
@@ -629,6 +631,7 @@ void check_niche_tool_visibility (string root, Models.Launcher launcher, Models.
     var tinker_title = find_label (page, tinkergame.title);
     var tinker_row = (Adw.ExpanderRow) tinker_title.get_ancestor (typeof (Adw.ExpanderRow));
     var obsolete_row = (Adw.ExpanderRow) obsolete_pill.get_ancestor (typeof (Adw.ExpanderRow));
+    check_installed_heading_layout (obsolete_row, boxtron.description);
     var we_proton_title = find_label (page, we_proton.title);
     assert (we_proton_title != null && we_proton_title.get_mapped ());
     var previous_row_index = tinker_row.get_index ();

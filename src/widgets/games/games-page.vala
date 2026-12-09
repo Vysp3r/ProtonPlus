@@ -498,7 +498,7 @@ namespace ProtonPlus.Widgets.Games {
             copy_diagnostics_button.set_visible (false);
             var installation = _("%s (%s)").printf (launcher.title, launcher.get_installation_type_title ());
             show_status_box (
-                loading ? "input-gaming-symbolic" : "dialog-error-symbolic",
+                loading ? "protonplus-gamepad-symbolic" : "dialog-error-symbolic",
                 loading ? _("Loading %s games").printf (launcher.title) : _("%s games couldn’t be loaded").printf (launcher.title),
                 launcher.game_library_error != null && !loading
                     ? "%s\n%s".printf (installation, launcher.game_library_error) : installation
@@ -514,7 +514,7 @@ namespace ProtonPlus.Widgets.Games {
             retry_button.set_visible (!loading);
             copy_diagnostics_button.set_visible (!loading && issue != null);
             show_status_box (
-                loading ? "input-gaming-symbolic" : "dialog-error-symbolic",
+                loading ? "protonplus-gamepad-symbolic" : "dialog-error-symbolic",
                 loading ? _("Loading Steam games") : _("Steam games couldn’t be loaded"),
                 issue != null ? "%s\n%s".printf (installation, issue.describe ()) : installation
             );
@@ -625,7 +625,7 @@ namespace ProtonPlus.Widgets.Games {
                 empty_status_page.set_description (
                     _("No games are available for this launcher.")
                 );
-                empty_status_page.set_icon_name ("input-gaming-symbolic");
+                empty_status_page.set_icon_name ("protonplus-gamepad-symbolic");
                 empty_action_button.set_visible (false);
             }
         }

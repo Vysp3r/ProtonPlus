@@ -186,7 +186,7 @@ namespace ProtonPlus.Widgets.Tools {
             status_page = new Adw.StatusPage () {
                 title = _("No releases available"),
                 description = _("Check again for new releases."),
-                icon_name = "package-x-generic-symbolic"
+                icon_name = "protonplus-box-archive-symbolic"
             };
             empty_action_button = new Gtk.Button () {
                 label = _("Refresh"),
@@ -487,7 +487,7 @@ namespace ProtonPlus.Widgets.Tools {
             if (filter == Filter.INSTALLED) {
                 status_page.set_title (_("No installed builds"));
                 status_page.set_description (_("Install a compatibility tool to see it here."));
-                status_page.set_icon_name ("package-x-generic-symbolic");
+                status_page.set_icon_name ("protonplus-box-archive-symbolic");
                 empty_action_button.set_label (_("Reset Filters"));
                 empty_action_button.set_visible (true);
                 return;
@@ -514,7 +514,7 @@ namespace ProtonPlus.Widgets.Tools {
                 status_page.set_title (channel_selector.visible && preview_button.active
                     ? _("No preview releases available") : _("No releases available"));
                 status_page.set_description (_("Check again for new releases."));
-                status_page.set_icon_name ("package-x-generic-symbolic");
+                status_page.set_icon_name ("protonplus-box-archive-symbolic");
                 empty_action_button.set_label (_("Refresh"));
                 break;
             }
