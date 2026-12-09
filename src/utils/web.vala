@@ -142,9 +142,11 @@ namespace ProtonPlus.Utils {
             Cancellable? cancellable = null
         ) {
             var message = new Soup.Message ("GET", uri);
+            var is_github = get_request_type == GetRequestType.GITHUB ||
+                get_request_type == GetRequestType.STEAMTINKERLAUNCH;
 
             if (Globals.SETTINGS != null) {
-                if (get_request_type == GetRequestType.GITHUB || get_request_type == GetRequestType.STEAMTINKERLAUNCH) {
+                if (is_github) {
                     var key = Globals.SETTINGS.get_string ("github-api-key");
                     if (key.length > 0)
                         message.request_headers.append ("Authorization", "token %s".printf (key));
@@ -171,11 +173,20 @@ namespace ProtonPlus.Utils {
 
             if (((!) response).status_code == 403 || ((!) response).status_code == 429) {
                 ((!) response).code = ReturnCode.API_LIMIT_REACHED;
+                if (is_github) {
+                    var headers = message.response_headers;
+                    warning ("GitHub API HTTP %d (X-RateLimit-Limit=%s, X-RateLimit-Remaining=%s, " +
+                        "X-RateLimit-Reset=%s, X-RateLimit-Resource=%s, Retry-After=%s)",
+                        ((!) response).status_code,
+                        headers.get_one ("X-RateLimit-Limit")?.escape () ?? "absent",
+                        headers.get_one ("X-RateLimit-Remaining")?.escape () ?? "absent",
+                        headers.get_one ("X-RateLimit-Reset")?.escape () ?? "absent",
+                        headers.get_one ("X-RateLimit-Resource")?.escape () ?? "absent",
+                        headers.get_one ("Retry-After")?.escape () ?? "absent");
+                }
             } else if (((!) response).status_code == 401 &&
-                       (get_request_type == GetRequestType.GITHUB ||
-                        get_request_type == GetRequestType.GITLAB ||
-                        get_request_type == GetRequestType.FORGEJO ||
-                        get_request_type == GetRequestType.STEAMTINKERLAUNCH)) {
+                       (is_github || get_request_type == GetRequestType.GITLAB ||
+                        get_request_type == GetRequestType.FORGEJO)) {
                 ((!) response).code = ReturnCode.INVALID_ACCESS_TOKEN;
             }
 
