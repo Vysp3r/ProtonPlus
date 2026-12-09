@@ -52,7 +52,7 @@ namespace AppTests.TinkerGameTest {
             assert (flock (fd, 2 | 4) != 0);
             Posix.close (fd);
             foreach (var relative in missing)
-                FileUtils.remove (Path.build_filename (path, relative));
+                assert (FileUtils.remove (Path.build_filename (path, relative)) == 0);
             if (unsafe_manifest)
                 assert (yield Utils.Filesystem.make_symlink (Path.build_filename (path, "compatibilitytool.vdf"),
                     Path.build_filename (Path.get_dirname (job.install_location), "untouched")));
@@ -160,6 +160,8 @@ namespace AppTests.TinkerGameTest {
         Test.add_func ("/tinkergame/incomplete-archive", () => run (3));
         Test.add_func ("/tinkergame/missing-entry", () => run (23));
         Test.add_func ("/tinkergame/unsourced-data-files-are-optional", () => run (24));
+        Test.add_func ("/tinkergame/missing-settings-schema", () => run (25));
+        Test.add_func ("/tinkergame/repair-missing-settings-schema-at-current-revision", () => run (26));
         Test.add_func ("/tinkergame/sourced-modules", test_sourced_modules);
         Test.add_func ("/tinkergame/cancel", () => run (4));
         Test.add_func ("/tinkergame/active-process-guard", () => run (5));
@@ -235,7 +237,10 @@ namespace AppTests.TinkerGameTest {
             workflow.missing = { "tinkergame" };
         else if (scenario == 24)
             workflow.missing = { "collections/PrimeRun.conf", "misc/tinkergame.desktop" };
-        if (scenario == 3 || scenario == 4 || scenario == 8 || scenario == 9 || scenario == 10 || scenario == 12 || scenario == 23) {
+        else if (scenario == 25)
+            workflow.missing = { "data/options.def" };
+        var invalid_archive = scenario == 3 || scenario == 10 || scenario == 23 || scenario == 25;
+        if (invalid_archive || scenario == 4 || scenario == 8 || scenario == 9 || scenario == 12) {
             workflow.unsafe_manifest = scenario == 10;
             workflow.cancel_after_preparation = scenario == 12;
             if (scenario == 9) {
@@ -253,7 +258,7 @@ namespace AppTests.TinkerGameTest {
                 launcher.installation_type = Launcher.InstallationTypes.FLATPAK;
             }
             var result = yield job.install ();
-            assert (result == (scenario == 3 || scenario == 10 || scenario == 23 ? ReturnCode.INVALID_DATA : scenario == 4 || scenario == 12
+            assert (result == (invalid_archive ? ReturnCode.INVALID_DATA : scenario == 4 || scenario == 12
                 ? ReturnCode.EXTRACTION_FAILED : scenario == 9 ? ReturnCode.INVALID_CONFIGURATION : ReturnCode.UNSUPPORTED_OPERATION));
             if (scenario == 9) {
                 assert ((yield job.remove ()) == ReturnCode.INVALID_CONFIGURATION);
@@ -399,12 +404,12 @@ namespace AppTests.TinkerGameTest {
                 assert (!FileUtils.test (Path.build_filename (job.install_location, "collections", "PrimeRun.conf"), FileTest.EXISTS));
                 // The same-release check validates the runtime without the removed data files.
                 assert ((yield job.update ()) == ReturnCode.NOTHING_TO_UPDATE);
-            } else if (scenario == 13 || scenario == 15) {
-                var module = scenario == 15 ? Path.build_filename (job.install_location, "toolmanifest.vdf")
-                    : Path.build_filename (job.install_location, "lib", "core", "common.sh");
-                assert (FileUtils.remove (module) == 0);
+            } else if (scenario == 13 || scenario == 15 || scenario == 26) {
+                var relative = scenario == 15 ? "toolmanifest.vdf" : scenario == 26 ? "data/options.def" : "lib/core/common.sh";
+                var required_file = Path.build_filename (job.install_location, relative);
+                assert (FileUtils.remove (required_file) == 0);
                 assert ((yield job.update ()) == ReturnCode.RUNNER_UPDATED);
-                assert (FileUtils.test (module, FileTest.IS_REGULAR));
+                assert (FileUtils.test (required_file, FileTest.IS_REGULAR));
                 assert (Utils.Metadata.load (job.install_location).release_id == "fixture-1");
             } else {
                 workflow.revoke_ownership = scenario == 14;
@@ -494,10 +499,16 @@ namespace AppTests.TinkerGameTest {
             "#!/bin/bash\n# shellcheck source=/dev/null\nsource \"$TG_LIBDIR/core/common.sh\"\n\tsource \"$TG_LIBDIR/gui/menus.sh\"\n");
         assert (modules != null && modules.size == 2);
         assert (modules[0] == "lib/core/common.sh" && modules[1] == "lib/gui/menus.sh");
+        var commented = TinkerGameWorkflow.sourced_modules (
+            "source \"$TG_LIBDIR/core/common.sh\" # \"core helpers\"\nsource \"$TG_LIBDIR/gui/menus.sh\"\t# menus\n");
+        assert (commented != null && commented.size == 2);
+        assert (commented[0] == "lib/core/common.sh" && commented[1] == "lib/gui/menus.sh");
         assert (TinkerGameWorkflow.sourced_modules ("exit 0\n").is_empty);
         assert (TinkerGameWorkflow.sourced_modules ("source \"$TG_LIBDIR/../outside.sh\"\n") == null);
         assert (TinkerGameWorkflow.sourced_modules ("source \"$TG_LIBDIR//etc/profile\"\n") == null);
         assert (TinkerGameWorkflow.sourced_modules ("source \"$TG_LIBDIR/core/a.sh\" \"b\"\n") == null);
+        assert (TinkerGameWorkflow.sourced_modules ("source \"$TG_LIBDIR/core/a.sh\"#suffix\n") == null);
+        assert (TinkerGameWorkflow.sourced_modules ("source \"$TG_LIBDIR/core/a.sh\\\" # escaped quote\n") == null);
     }
 
     private void test_identities () {

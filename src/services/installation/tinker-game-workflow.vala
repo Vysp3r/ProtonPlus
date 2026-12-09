@@ -185,10 +185,8 @@ namespace ProtonPlus.Services {
                 manifest.get_child ("commandline_waitforexitandrun")?.value == "/tinkergame waitforexitandrun";
         }
 
-        // Only the entry, the modules it sources and the patched paths.sh are
-        // required, so upstream data file changes do not invalidate releases.
         private static bool validate_runtime (string path) {
-            if (!is_regular_file (path, "tinkergame"))
+            if (!is_regular_file (path, "tinkergame") || !is_regular_file (path, "data/options.def"))
                 return false;
             var modules = sourced_modules (Utils.Filesystem.get_file_content (Path.build_filename (path, "tinkergame")));
             if (modules == null || modules.is_empty)
@@ -218,7 +216,7 @@ namespace ProtonPlus.Services {
         }
 
         // Modules sourced as `source "$TG_LIBDIR/<module>"`, relative to the
-        // runtime. Null when such a line is malformed or escapes lib/.
+        // runtime. Allow a trailing shell comment after the quoted path.
         public static Gee.List<string>? sourced_modules (string entry) {
             const string PREFIX = "source \"$TG_LIBDIR/";
             var modules = new Gee.ArrayList<string> ();
@@ -226,11 +224,14 @@ namespace ProtonPlus.Services {
                 var line = raw.strip ();
                 if (!line.has_prefix (PREFIX))
                     continue;
-                var module = line.substring (PREFIX.length);
-                if (!module.has_suffix ("\""))
+                var closing_quote = line.index_of_char ('"', PREFIX.length);
+                if (closing_quote < 0)
                     return null;
-                module = module.substring (0, module.length - 1);
-                if (module == "" || module.has_prefix ("/") || "\"" in module || ".." in module.split ("/"))
+                var suffix = line.substring (closing_quote + 1);
+                if (suffix != "" && ((suffix[0] != ' ' && suffix[0] != '\t') || !suffix.strip ().has_prefix ("#")))
+                    return null;
+                var module = line.substring (PREFIX.length, closing_quote - PREFIX.length);
+                if (module == "" || module.has_prefix ("/") || module.has_suffix ("\\") || ".." in module.split ("/"))
                     return null;
                 modules.add ("lib/" + module);
             }
