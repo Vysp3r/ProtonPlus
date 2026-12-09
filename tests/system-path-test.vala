@@ -93,7 +93,9 @@ namespace AppTests.SystemPathTest {
 
             var marker = "PROTONPLUS_READ_ONLY_RUNNER_PROBE=1";
             FileUtils.set_contents (Path.build_filename (probe, "info"), "[Environment]\n" + marker + "\n");
-            FileUtils.set_contents (Path.build_filename (running, "info"), "[Instance]\n" + marker + "\n");
+            FileUtils.set_contents (Path.build_filename (running, "info"),
+                "[Application]\nname=com.valvesoftware.Steam\n[Instance]\ninstance-id=102\n" + marker +
+                "\napp-path=/fixture/steam-runtime/app\noriginal-app-path=/fixture/steam-deployment/files\n");
             FileUtils.set_contents (flatpak, """#!/bin/sh
 [ "$1" = ps ] || exit 2
 case "$2" in
@@ -132,6 +134,8 @@ exec "$@"
                     ProtonPlus.Utils.System.query_flatpak_application_processes ());
                 assert (processes.available && processes.processes.size == 1);
                 assert (processes.processes[0].instance_id == "102");
+                assert (processes.processes[0].app_path == "/fixture/steam-runtime/app");
+                assert (processes.processes[0].original_app_path == "/fixture/steam-deployment/files");
                 FileUtils.set_contents (snapshot, "101\tcom.valvesoftware.Steam\tbad\t1002\tplatform\n");
                 processes = ProtonPlus.Services.FlatpakProcessQuery.from_command_result (
                     ProtonPlus.Utils.System.query_flatpak_application_processes ());

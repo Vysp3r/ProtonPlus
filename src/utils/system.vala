@@ -286,6 +286,21 @@ printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
         close(info)
         return 0
     }
+    function steam_app_paths(instance,    info, section, line, id, name, path, original) {
+        if (instance !~ /^[0-9]+$/) return ""
+        info = runtime "/.flatpak/" instance "/info"
+        while ((getline line < info) > 0) {
+            if (line ~ /^\[/) section = line
+            if (section == "[Application]" && line ~ /^name=/) name = substr(line, 6)
+            if (section != "[Instance]") continue
+            if (line ~ /^instance-id=/) id = substr(line, 13)
+            if (line ~ /^app-path=/) path = substr(line, 10)
+            if (line ~ /^original-app-path=/) original = substr(line, 19)
+        }
+        close(info)
+        if (id != instance || name != "com.valvesoftware.Steam" || path == "" || path ~ /\t/ || original ~ /\t/) return ""
+        return "\t" path "\t" original
+    }
     app != "" {
         if ($2 == app && !is_probe($1)) {
             running = 1
@@ -295,8 +310,14 @@ printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
     }
     {
         count = split($0, fields, "\t")
-        if (count < 4 || count > 5 || fields[2] == "" || fields[3] !~ /^[0-9]+$/ ||
-            fields[4] !~ /^[0-9]+$/ || !is_probe(fields[1])) print
+        if (count < 4 || count > 5 || fields[2] == "" || fields[3] !~ /^[0-9]+$/ || fields[4] !~ /^[0-9]+$/) {
+            print
+            next
+        }
+        if (is_probe(fields[1])) next
+        paths = fields[2] == "com.valvesoftware.Steam" ? steam_app_paths(fields[1]) : ""
+        if (paths != "" && count == 4) paths = "\t" paths
+        print $0 paths
     }
     END { if (app != "") print running ? "running" : "closed" }
 '
