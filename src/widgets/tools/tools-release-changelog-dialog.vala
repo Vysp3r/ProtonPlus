@@ -13,7 +13,7 @@ namespace ProtonPlus.Widgets.Tools {
             if (release.description == null || release.description.strip () == "") {
                 content = new Adw.StatusPage () {
                     title = _("No Changelog Available"),
-                    icon_name = "help-browser-symbolic",
+                    icon_name = "protonplus-book-open-symbolic",
                     vexpand = true
                 };
             } else {

@@ -117,7 +117,7 @@ namespace ProtonPlus.Widgets.Loading {
             button_label.set_hexpand (true);
             button_label.set_xalign (0);
 
-            var external_icon = new Gtk.Image.from_icon_name ("web-browser-symbolic");
+            var external_icon = new Gtk.Image.from_icon_name ("protonplus-external-link-symbolic");
             external_icon.add_css_class ("dim-label");
 
             var button_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);

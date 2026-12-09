@@ -31,5 +31,9 @@
         <file alias="scalable/actions/github-symbolic.svg" compressed="true">icons/github.svg</file>
         <file alias="scalable/actions/copy-symbolic.svg" compressed="true">icons/copy.svg</file>
         <file alias="scalable/actions/filter-2-symbolic.svg" compressed="true">icons/filter.svg</file>
+        <file alias="scalable/actions/protonplus-external-link-symbolic.svg" compressed="true">icons/external-link.svg</file>
+        <file alias="scalable/actions/protonplus-gamepad-symbolic.svg" compressed="true">icons/gamepad.svg</file>
+        <file alias="scalable/actions/protonplus-box-archive-symbolic.svg" compressed="true">icons/box-archive.svg</file>
+        <file alias="scalable/actions/protonplus-book-open-symbolic.svg" compressed="true">icons/book-open.svg</file>
     </gresource>
 </gresources>

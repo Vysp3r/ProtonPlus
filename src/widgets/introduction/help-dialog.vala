@@ -56,7 +56,7 @@ namespace ProtonPlus.Widgets.Introduction {
                     _("Scheduled updates can run while ProtonPlus is closed. System-startup and app-startup updates are separate options.")
                 }, _("Open Update Preferences"), "tools");
             add_topic (tasks, "controller", _("Use a Controller"),
-                _("Navigation, buttons, and text input"), "input-gaming-symbolic", {
+                _("Navigation, buttons, and text input"), "protonplus-gamepad-symbolic", {
                     _("Use the D-pad or sticks to move between controls. Use the shoulder buttons to switch sections where available."),
                     _("Follow the on-screen button hints for Confirm, Back, Search, and Filter. Hints match the controller’s button labels."),
                     _("Choose the Confirm button and enable vibration in Preferences → General"),
