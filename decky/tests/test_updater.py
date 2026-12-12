@@ -3,10 +3,12 @@ import fcntl
 import io
 import json
 import os
+import stat
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from py_modules import protonplus_updater as updater
@@ -44,6 +46,40 @@ class SchedulerTest(unittest.IsolatedAsyncioTestCase):
         if scheduler.task:
             await scheduler.task
 
+    async def test_session_probe_recognizes_graphical_desktops_on_linux(self):
+        for properties, expected in (
+            ("Desktop=GNOME\nType=wayland\nActive=yes\nUser=1000", ("7", False)),
+            ("Desktop=gamescope\nType=wayland\nActive=yes\nUser=1000", ("7", True)),
+            ("Type=x11\nActive=yes\nUser=1001", (None, None)),
+            ("Type=tty\nActive=yes\nUser=1000", (None, None)),
+        ):
+            with (
+                self.subTest(properties=properties),
+                patch.object(updater, "session_probe", side_effect=("7", properties)),
+            ):
+                self.assertEqual(await updater.steam_session(1000), expected)
+
+    async def test_desktop_restart_reopens_big_picture_only_in_the_original_session(self):
+        home = self.state.path.parent
+        steam_root = home / ".steam" / "root"
+        old, new = (100, 500), (200, 800)
+        for session, gaming, should_reopen in (("7", False, True), ("8", False, False), ("7", True, False)):
+            with (
+                self.subTest(session=session, gaming=gaming),
+                patch.object(updater.asyncio, "sleep"),
+                patch.object(updater, "steam_client_identity", side_effect=(old, new, new, new)),
+                patch.object(updater, "steam_process_identity", return_value=None),
+                patch.object(updater.asyncio, "to_thread", return_value={"DISPLAY": ":0"}),
+                patch.object(updater, "steam_session", return_value=(session, False)),
+                patch.object(updater.asyncio, "create_subprocess_exec") as spawn,
+            ):
+                await updater.watch_steam_restart(home, steam_root, old, "7", gaming)
+            if should_reopen:
+                spawn.assert_awaited_once()
+                self.assertEqual(spawn.call_args.args, (updater.STEAM, "steam://open/bigpicture"))
+            else:
+                spawn.assert_not_awaited()
+
     async def test_manual_and_periodic_requests_coalesce_and_defer(self):
         fake = FakeUpdater(report(batch({"status": "available"})), report(batch({"status": "updated"}, updated=1)))
         fake.pending = asyncio.Event()
@@ -70,6 +106,25 @@ class SchedulerTest(unittest.IsolatedAsyncioTestCase):
         self.now = updater.WORK_INTERVAL - 1
         scheduler.tick("idle")
         self.assertIsNone(scheduler.operation)
+
+    async def test_startup_retries_user_session_discovery_even_with_automatic_updates_off(self):
+        self.state.set_automatic(False)
+        unavailable = {"batch": None, "error": str(updater.SteamSessionUnavailable()), "session_unavailable": True}
+        fake = FakeUpdater(unavailable, report(None))
+        scheduler = updater.Scheduler(self.state, fake, lambda: self.now)
+        scheduler.request("capabilities")
+        await self.finish(scheduler)
+        self.assertEqual(scheduler.error, unavailable["error"])
+
+        self.now = updater.SESSION_RETRY_INTERVAL - 1
+        scheduler.tick("unknown")
+        self.assertEqual(fake.calls, ["capabilities"])
+        self.now += 1
+        scheduler.tick("unknown")
+        await self.finish(scheduler)
+        self.assertEqual(fake.calls, ["capabilities", "capabilities"])
+        self.assertIsNone(scheduler.error)
+        self.assertFalse(self.state.automatic)
 
     async def test_apply_deferral_retries_when_idle_and_disable_drops_ownership(self):
         fake = FakeUpdater(
@@ -157,6 +212,62 @@ class UpdaterTest(unittest.TestCase):
         self.addCleanup(root.cleanup)
         self.state = updater.StateDirectory(Path(root.name) / "state")
 
+    def test_check_uses_steam_user_bus_when_logind_runtime_lookup_fails(self):
+        loginctl = (updater.LOGINCTL, "show-user", "1000", "-p", "RuntimePath", "--value")
+        runtime = "/run/user/1000"
+        bus = f"unix:path={runtime}/bus"
+        capabilities = {"supported": True}
+        result = batch()
+
+        def path_info(path):
+            modes = {Path(runtime): stat.S_IFDIR, Path(runtime) / "bus": stat.S_IFSOCK}
+            return SimpleNamespace(st_uid=1000, st_mode=modes[path])
+
+        def command(*args, env):
+            if args == loginctl:
+                raise subprocess.CalledProcessError(1, args, stderr="Failed to get user")
+            self.assertEqual(args, (updater.SYSTEMCTL, "--user", "show-environment"))
+            self.assertEqual(env, {"XDG_RUNTIME_DIR": runtime, "DBUS_SESSION_BUS_ADDRESS": bus})
+            return "XDG_DATA_HOME=/fixture/data\nDBUS_SESSION_BUS_ADDRESS=unix:path=/stale/bus"
+
+        with (
+            patch.object(updater, "steam_account", return_value=SimpleNamespace(pw_uid=1000)),
+            patch.object(updater, "loader_environment", return_value={"XDG_RUNTIME_DIR": "/stale"}),
+            patch.object(Path, "stat", path_info),
+            patch.object(updater, "command_output", side_effect=command),
+            patch.object(updater, "find_protonplus", return_value=updater.FLATPAK_APP),
+            patch.object(updater, "invoke", side_effect=(capabilities, result)) as invoke,
+            patch("sys.stderr", new_callable=io.StringIO) as diagnostics,
+        ):
+            updater.run_operation(self.state, "check")
+        self.assertIn("Failed to get user", diagnostics.getvalue())
+        invoke.assert_called_with("check", {
+            "XDG_RUNTIME_DIR": runtime, "DBUS_SESSION_BUS_ADDRESS": bus, "XDG_DATA_HOME": "/fixture/data",
+        }, updater.FLATPAK_APP)
+        self.assertIsNone(self.state.read_json("check.json")["error"])
+
+    def test_check_reports_unavailable_session_bus_instead_of_running_flatpak(self):
+        runtime = Path("/run/user/1000")
+
+        def path_info(path):
+            if path == runtime:
+                return SimpleNamespace(st_uid=1000, st_mode=stat.S_IFDIR)
+            self.assertEqual(path, runtime / "bus")
+            raise FileNotFoundError(str(path))
+
+        with (
+            patch.object(updater, "steam_account", return_value=SimpleNamespace(pw_uid=1000)),
+            patch.object(Path, "stat", path_info),
+            patch.object(updater, "command_output", return_value="") as command,
+            patch.object(updater, "find_protonplus") as find_protonplus,
+            patch("sys.stderr", new_callable=io.StringIO),
+        ):
+            result = updater.run_operation(self.state, "check")
+        command.assert_called_once()
+        find_protonplus.assert_not_called()
+        self.assertTrue(result["session_unavailable"])
+        self.assertEqual(result["error"], str(updater.SteamSessionUnavailable()))
+
     def test_partial_batch_notice_is_claimed_once_across_reloads(self):
         capabilities = {"supported": True, "automatic_apply": True}
         result = batch(
@@ -166,8 +277,8 @@ class UpdaterTest(unittest.TestCase):
         )
         with (
             patch.object(updater, "host_environment", return_value={}),
-            patch.object(updater, "discover", return_value=capabilities),
-            patch.object(updater, "invoke", return_value=result),
+            patch.object(updater, "find_protonplus", return_value=updater.FLATPAK_APP),
+            patch.object(updater, "invoke", side_effect=(capabilities, result)),
         ):
             updater.run_operation(self.state, "apply")
         reloaded = updater.StateDirectory(self.state.path)
@@ -175,43 +286,86 @@ class UpdaterTest(unittest.TestCase):
         self.assertIsNone(self.state.claim_notification())
         self.assertEqual(reloaded.read_json("apply.json")["batch"]["updated_count"], 1)
 
+    def test_failed_notification_write_preserves_a_successful_apply_report(self):
+        capabilities = {"supported": True, "automatic_apply": True}
+        result = {**batch({"status": "updated"}, updated=1), "status": "ok"}
+        write_json = self.state.write_json
+
+        def write(name, value):
+            if name.startswith("notice-"):
+                raise OSError("Notification spool unavailable")
+            write_json(name, value)
+
+        with (
+            patch.object(updater, "host_environment", return_value={}),
+            patch.object(updater, "find_protonplus", return_value=updater.FLATPAK_APP),
+            patch.object(updater, "invoke", side_effect=(capabilities, result)),
+            patch.object(self.state, "write_json", side_effect=write),
+            patch("sys.stderr", new_callable=io.StringIO) as diagnostics,
+        ):
+            saved = updater.run_operation(self.state, "apply")
+
+        self.assertIsNone(saved["error"])
+        self.assertEqual(saved["batch"], result)
+        self.assertEqual(self.state.read_json("apply.json")["batch"]["results"], [{"status": "updated"}])
+        self.assertTrue(self.state.read_json("apply.json")["batch"]["restart_pending"])
+        self.assertIn("Notification spool unavailable", diagnostics.getvalue())
+        self.assertIsNone(self.state.claim_notification())
+        self.assertFalse((self.state.path / updater.APPLY_PROGRESS_FILE).exists())
+
     def test_incompatible_and_missing_protonplus_are_actionable(self):
         missing = subprocess.CompletedProcess([updater.FLATPAK], 0, "com.vysp3r.ProtonPlus.Beta\n", "")
-        with patch.object(updater.subprocess, "run", return_value=missing):
-            with self.assertRaisesRegex(RuntimeError, "Install ProtonPlus from Discover"):
-                updater.discover({})
+        with (
+            patch.object(updater.subprocess, "run", return_value=missing),
+            patch.object(updater.shutil, "which", return_value=None),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Install a recent ProtonPlus"):
+                updater.find_protonplus({})
         broken = subprocess.CalledProcessError(1, [updater.FLATPAK], stderr="Repository read failed")
         with (
             patch.object(updater.subprocess, "run", side_effect=broken),
             patch("sys.stderr", new_callable=io.StringIO) as diagnostics,
         ):
             with self.assertRaisesRegex(RuntimeError, "Flatpak could not list installed apps"):
-                updater.discover({})
+                updater.find_protonplus({})
         self.assertIn("Repository read failed", diagnostics.getvalue())
-        obsolete = subprocess.CompletedProcess(updater.COMMANDS["capabilities"], 1, "Usage", "")
+        obsolete = subprocess.CompletedProcess((*updater.FLATPAK_APP, "companion-updates", "capabilities", "--json"), 1, "Usage", "")
         with patch.object(updater.subprocess, "run", return_value=obsolete):
-            with self.assertRaisesRegex(RuntimeError, "Update the ProtonPlus Flatpak"):
-                updater.invoke("capabilities", {})
+            with self.assertRaisesRegex(RuntimeError, "Update ProtonPlus"):
+                updater.invoke("capabilities", {}, updater.FLATPAK_APP)
 
-    def test_discovery_lists_flatpak_app_ids_before_capabilities(self):
+    def test_existing_flatpak_takes_precedence_over_native_installation(self):
         args = ("/usr/bin/flatpak", "list", "--app", "--columns=application")
         installed = subprocess.CompletedProcess(args, 0, "com.vysp3r.ProtonPlus\norg.other.App\n", "")
-        capabilities = {"supported": True, "automatic_apply": True}
         env = {"XDG_DATA_HOME": "/fixture/data"}
         with (
             patch.object(updater.subprocess, "run", return_value=installed) as run,
-            patch.object(updater, "invoke", return_value=capabilities) as invoke,
+            patch.object(updater.shutil, "which") as which,
         ):
-            self.assertEqual(updater.discover(env), capabilities)
+            self.assertEqual(updater.find_protonplus(env), updater.FLATPAK_APP)
         run.assert_called_once_with(args, capture_output=True, text=True, check=True, timeout=10, env=env)
-        invoke.assert_called_once_with("capabilities", env)
+        which.assert_not_called()
+
+    def test_worker_uses_native_package_when_flatpak_is_unavailable(self):
+        application = ("/usr/bin/protonplus",)
+        capabilities = {"supported": True}
+        result = batch()
+        with (
+            patch.object(updater, "host_environment", return_value={"PATH": "/usr/bin"}),
+            patch.object(updater.subprocess, "run", side_effect=FileNotFoundError),
+            patch.object(updater.shutil, "which", return_value=application[0]),
+            patch.object(updater, "invoke", side_effect=(capabilities, result)) as invoke,
+        ):
+            updater.run_operation(self.state, "check")
+        invoke.assert_called_with("check", {"PATH": "/usr/bin"}, application)
+        self.assertTrue(self.state.read_json("check.json")["native"])
 
     def test_fixed_arguments_and_partial_nonzero_json(self):
         result = {"schema_version": 1, "launcher_id": "steam-system", "results": [], "updated_count": 1}
-        completed = subprocess.CompletedProcess(updater.COMMANDS["apply"], 1, json.dumps(result), "")
+        completed = subprocess.CompletedProcess((*updater.FLATPAK_APP, "companion-updates", "apply", "--json"), 1, json.dumps(result), "")
         env = {"XDG_CACHE_HOME": "/fixture/cache", "XDG_STATE_HOME": "/fixture/state"}
         with patch.object(updater.subprocess, "run", return_value=completed) as run:
-            self.assertEqual(updater.invoke("apply", env), result)
+            self.assertEqual(updater.invoke("apply", env, updater.FLATPAK_APP), result)
         run.assert_called_once_with(
             ("/usr/bin/flatpak", "run", "com.vysp3r.ProtonPlus", "companion-updates", "apply", "--json"),
             capture_output=True, text=True, env=env, timeout=None,
@@ -222,7 +376,7 @@ class UpdaterTest(unittest.TestCase):
         events = []
 
         def worker(args, *, stdout, **_kwargs):
-            self.assertEqual(args, (*updater.COMMANDS["apply"], "--progress"))
+            self.assertEqual(args, (*updater.FLATPAK_APP, "companion-updates", "apply", "--json", "--progress"))
             stdout.write(json.dumps(result))
             child = unittest.mock.MagicMock()
             child.__enter__.return_value.stderr = io.StringIO(
@@ -235,7 +389,7 @@ class UpdaterTest(unittest.TestCase):
             patch.object(updater.subprocess, "Popen", side_effect=worker),
             patch("sys.stderr", new_callable=io.StringIO) as diagnostics,
         ):
-            self.assertEqual(updater.invoke("apply", {}, events.append), result)
+            self.assertEqual(updater.invoke("apply", {}, updater.FLATPAK_APP, events.append), result)
         self.assertEqual(diagnostics.getvalue(), "diagnostic\n")
         self.assertEqual(events, [
             {"phase": "downloading", "slot": "Latest", "percent": 42},
@@ -260,19 +414,20 @@ class UpdaterTest(unittest.TestCase):
             args, 0, json.dumps({**response, "shortcut_app_id": True}), "",
         )
         with patch.object(updater.subprocess, "run", side_effect=[valid, forged]) as run:
-            self.assertEqual(updater.invoke_shortcut("status", {}), status)
-            self.assertEqual(updater.invoke_shortcut("status", {})["reason"], "shortcut_incompatible")
+            self.assertEqual(updater.invoke_shortcut("status", {}, updater.FLATPAK_APP), status)
+            self.assertEqual(updater.invoke_shortcut("status", {}, updater.FLATPAK_APP)["reason"], "shortcut_incompatible")
         self.assertEqual(run.call_args.args[0], args)
 
     def test_restart_reminder_clears_only_for_a_confirmed_read(self):
         response = {"schema_version": 1, "launcher_id": "steam-system", "action": "restart-status",
                     "status": "ok", "restart_pending": False, "restart_warning": None}
+        command = (*updater.FLATPAK_APP, "companion-updates", "restart-status", "--json")
         replies = [
-            subprocess.CompletedProcess(updater.RESTART_STATUS_COMMAND, 0, json.dumps(reply), "")
+            subprocess.CompletedProcess(command, 0, json.dumps(reply), "")
             for reply in (response, {**response, "restart_pending": None}, {**response, "restart_pending": 0},
                           {**response, "restart_warning": "restart_state_unreadable"})
         ]
-        replies.append(subprocess.CalledProcessError(1, updater.RESTART_STATUS_COMMAND))
+        replies.append(subprocess.CalledProcessError(1, command))
         with (
             patch.object(updater, "host_environment", return_value={}),
             patch.object(updater.subprocess, "run", side_effect=replies) as run,
@@ -280,7 +435,20 @@ class UpdaterTest(unittest.TestCase):
             self.assertTrue(updater.restart_is_clear())
             for _ in replies[1:]:
                 self.assertFalse(updater.restart_is_clear())
-        self.assertEqual(run.call_args.args[0], updater.RESTART_STATUS_COMMAND)
+        self.assertEqual(run.call_args.args[0], command)
+
+    def test_native_restart_reminder_queries_the_native_package(self):
+        response = {"schema_version": 1, "launcher_id": "steam-system", "action": "restart-status",
+                    "status": "ok", "restart_pending": False, "restart_warning": None}
+        command = ("/usr/bin/protonplus", "companion-updates", "restart-status", "--json")
+        result = subprocess.CompletedProcess(command, 0, json.dumps(response), "")
+        with (
+            patch.object(updater, "host_environment", return_value={}),
+            patch.object(updater.shutil, "which", return_value=command[0]),
+            patch.object(updater.subprocess, "run", return_value=result) as run,
+        ):
+            self.assertTrue(updater.restart_is_clear(native=True))
+        self.assertEqual(run.call_args.args[0], command)
 
     def test_logged_in_steam_user_must_match(self):
         account = type("Account", (), {"pw_uid": 1000, "pw_dir": "/home/deck"})()

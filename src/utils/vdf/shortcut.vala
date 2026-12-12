@@ -158,9 +158,9 @@ namespace ProtonPlus.Utils.VDF {
             return shortcut.AppName != null;
         }
 
-        // The launch target must be unambiguous and run the ProtonPlus Flatpak.
+        // The launch target must be unambiguous and run this installation of ProtonPlus.
         // Leave user-edited and unrelated shortcuts alone.
-        internal bool inspect_companion_shortcut (out uint appid) {
+        internal bool inspect_companion_shortcut (out uint appid, bool flatpak) {
             appid = 0;
             var occupied_ids = new Gee.HashSet<uint> ();
             var duplicate_ids = new Gee.HashSet<uint> ();
@@ -172,15 +172,16 @@ namespace ProtonPlus.Utils.VDF {
                     duplicate_ids.add (id);
                 if (get_string_field (entry.value, "AppName") != "ProtonPlus")
                     continue;
-                if (appid != 0 || id == 0 || !is_protonplus_flatpak_command (read_shortcut (entry.value)))
+                if (appid != 0 || id == 0 || !is_protonplus_command (read_shortcut (entry.value), flatpak))
                     return false;
                 appid = id;
             }
             return appid == 0 ? !occupied_ids.contains (PROTONPLUS_APP_ID) : !duplicate_ids.contains (appid);
         }
 
-        private static bool is_protonplus_flatpak_command (Shortcut shortcut) {
-            if (shortcut.Exe != "/usr/bin/flatpak" && shortcut.Exe != "\"/usr/bin/flatpak\"")
+        private static bool is_protonplus_command (Shortcut shortcut, bool flatpak) {
+            var executable = flatpak ? "/usr/bin/flatpak" : Environment.find_program_in_path ("protonplus");
+            if (executable == null || (shortcut.Exe != executable && shortcut.Exe != "\"%s\"".printf ((!) executable)))
                 return false;
             var raw = shortcut.LaunchOptions ?? "";
             if (raw.contains ("\n") || raw.contains ("\r"))
@@ -199,6 +200,8 @@ namespace ProtonPlus.Utils.VDF {
             }
             if (args.length > index && args[index] == "%command%")
                 index++;
+            if (!flatpak)
+                return args.length == index;
             if (args.length - index == 2)
                 return args[index] == "run" && args[index + 1] == Config.APP_ID;
             return args.length - index == 5 && args[index] == "run" &&

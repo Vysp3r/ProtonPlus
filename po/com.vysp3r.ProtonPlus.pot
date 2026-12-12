@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 12:32-0500\n"
+"POT-Creation-Date: 2026-12-12 15:35-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -71,123 +71,123 @@ msgctxt "shortcut window"
 msgid "Search Current View"
 msgstr ""
 
-#: src/cli/cli.vala:403
+#: src/cli/cli.vala:405
 #, c-format
 msgid "Error: Unknown command '%s'\n"
 msgstr ""
 
-#: src/cli/cli.vala:408 src/cli/cli.vala:962
+#: src/cli/cli.vala:410 src/cli/cli.vala:964
 #, c-format
 msgid "Usage: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:496 src/cli/cli.vala:501
+#: src/cli/cli.vala:498 src/cli/cli.vala:503
 #, c-format
 msgid "Warning: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:539
+#: src/cli/cli.vala:541
 msgid "Select a Steam launcher for this repair.\n"
 msgstr ""
 
-#: src/cli/cli.vala:565
+#: src/cli/cli.vala:567
 msgid "Steam compatibility key repair completed.\n"
 msgstr ""
 
-#: src/cli/cli.vala:568
+#: src/cli/cli.vala:570
 #, c-format
 msgid "Steam compatibility key repair: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:575
+#: src/cli/cli.vala:577
 msgid ""
 "An interrupted repair is available. Exit Steam and run this command with "
 "resume.\n"
 msgstr ""
 
-#: src/cli/cli.vala:588
+#: src/cli/cli.vala:590
 #, c-format
 msgid ""
 "\n"
 "Shared Steam key %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:593
+#: src/cli/cli.vala:595
 #, c-format
 msgid "  %s (external or ownership uncertain)\n"
 msgstr ""
 
-#: src/cli/cli.vala:597
+#: src/cli/cli.vala:599
 #, c-format
 msgid "  %s (fresh key %s)\n"
 msgstr ""
 
-#: src/cli/cli.vala:600
+#: src/cli/cli.vala:602
 msgid "    Can retain the historical key.\n"
 msgstr ""
 
-#: src/cli/cli.vala:602
+#: src/cli/cli.vala:604
 #, c-format
 msgid "    Cannot retain the historical key: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:611
+#: src/cli/cli.vala:613
 msgid "  AppID 0 (global default, also used by games that inherit it)\n"
 msgstr ""
 
-#: src/cli/cli.vala:613
+#: src/cli/cli.vala:615
 #, c-format
 msgid "  AppID %u\n"
 msgstr ""
 
-#: src/cli/cli.vala:620
+#: src/cli/cli.vala:622
 #, c-format
 msgid "  Pending ProtonPlus edit for AppID %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:621
+#: src/cli/cli.vala:623
 msgid "inherit default"
 msgstr ""
 
-#: src/cli/cli.vala:625
+#: src/cli/cli.vala:627
 msgid "No duplicate Steam compatibility keys were found.\n"
 msgstr ""
 
-#: src/cli/cli.vala:627
+#: src/cli/cli.vala:629
 #, c-format
 msgid ""
 "\n"
 "Preview token %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:662 src/cli/cli.vala:1881
+#: src/cli/cli.vala:664 src/cli/cli.vala:1883
 msgid "Runner ID"
 msgstr ""
 
-#: src/cli/cli.vala:662 src/cli/cli.vala:1554
+#: src/cli/cli.vala:664 src/cli/cli.vala:1556
 #: src/widgets/games/games-mass-edit-view.vala:356
 msgid "Version"
 msgstr ""
 
-#: src/cli/cli.vala:662 src/cli/cli.vala:729 src/cli/cli.vala:1488
-#: src/cli/cli.vala:1554 src/cli/cli.vala:1873 src/cli/cli.vala:1881
+#: src/cli/cli.vala:664 src/cli/cli.vala:731 src/cli/cli.vala:1490
+#: src/cli/cli.vala:1556 src/cli/cli.vala:1875 src/cli/cli.vala:1883
 #: src/widgets/games/lutris-environment-editor.vala:20
 msgid "Name"
 msgstr ""
 
-#: src/cli/cli.vala:691
+#: src/cli/cli.vala:693
 msgid "No runners installed\n"
 msgstr ""
 
-#: src/cli/cli.vala:729 src/cli/cli.vala:858
+#: src/cli/cli.vala:731 src/cli/cli.vala:860
 msgid "Package ID"
 msgstr ""
 
-#: src/cli/cli.vala:754
+#: src/cli/cli.vala:756
 msgid "No matching runners\n"
 msgstr ""
 
-#: src/cli/cli.vala:858 src/widgets/preferences/preferences-dialog.vala:530
+#: src/cli/cli.vala:860 src/widgets/preferences/preferences-dialog.vala:530
 #: src/widgets/preferences/preferences-dialog.vala:533
 #: src/widgets/tools/tools-group-box.vala:782
 #: src/widgets/tools/tools-page.vala:136
@@ -195,341 +195,341 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-#: src/cli/cli.vala:858
+#: src/cli/cli.vala:860
 msgid "Available"
 msgstr ""
 
-#: src/cli/cli.vala:858
+#: src/cli/cli.vala:860
 msgid "Variant"
 msgstr ""
 
-#: src/cli/cli.vala:878
+#: src/cli/cli.vala:880
 #, c-format
 msgid "Error: Could not check %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:888
+#: src/cli/cli.vala:890
 msgid "No updates available\n"
 msgstr ""
 
-#: src/cli/cli.vala:926
+#: src/cli/cli.vala:928
 #, c-format
 msgid "Error: Could not sync %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:932
+#: src/cli/cli.vala:934
 msgid "Release cache is up to date\n"
 msgstr ""
 
-#: src/cli/cli.vala:939
+#: src/cli/cli.vala:941
 msgid "Error: Could not clear the cache\n"
 msgstr ""
 
-#: src/cli/cli.vala:942
+#: src/cli/cli.vala:944
 msgid "Cache cleared\n"
 msgstr ""
 
-#: src/cli/cli.vala:1112
+#: src/cli/cli.vala:1114
 msgid "Native Steam was not found."
 msgstr ""
 
-#: src/cli/cli.vala:1113
-msgid "The companion requires Flatpak ProtonPlus on SteamOS."
+#: src/cli/cli.vala:1115
+msgid "Run the ProtonPlus companion as the Steam user."
 msgstr ""
 
-#: src/cli/cli.vala:1132
+#: src/cli/cli.vala:1134
 msgid "Could not discover the native Steam tool groups."
 msgstr ""
 
-#: src/cli/cli.vala:1314
+#: src/cli/cli.vala:1316
 #, c-format
 msgid "Enable niche tools in Preferences to install %s.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1405
+#: src/cli/cli.vala:1407
 msgid ""
 "SteamTinkerLaunch is legacy. Install tinkergame for a new installation.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1431 src/cli/cli.vala:1477
+#: src/cli/cli.vala:1433 src/cli/cli.vala:1479
 #, c-format
 msgid "Error: Failed to load releases: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1436 src/cli/cli.vala:1480
+#: src/cli/cli.vala:1438 src/cli/cli.vala:1482
 msgid "Error: No releases are available\n"
 msgstr ""
 
-#: src/cli/cli.vala:1440
+#: src/cli/cli.vala:1442
 #, c-format
 msgid "Installing %s Latest...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1449
+#: src/cli/cli.vala:1451
 #, c-format
 msgid "Successfully installed %s Latest\n"
 msgstr ""
 
-#: src/cli/cli.vala:1451 src/cli/cli.vala:1529
+#: src/cli/cli.vala:1453 src/cli/cli.vala:1531
 #, c-format
 msgid "Error: Installation failed: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1478
+#: src/cli/cli.vala:1480
 msgid "Error: No cached release archives are available for this tool\n"
 msgstr ""
 
-#: src/cli/cli.vala:1486
+#: src/cli/cli.vala:1488
 msgid "Showing releases with cached archives.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1487
+#: src/cli/cli.vala:1489
 #, c-format
 msgid "Available releases for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1488 src/cli/cli.vala:1509 src/cli/cli.vala:1554
+#: src/cli/cli.vala:1490 src/cli/cli.vala:1511 src/cli/cli.vala:1556
 msgid "Number"
 msgstr ""
 
-#: src/cli/cli.vala:1488
+#: src/cli/cli.vala:1490
 msgid "Release date"
 msgstr ""
 
-#: src/cli/cli.vala:1496 src/cli/cli.vala:1561
+#: src/cli/cli.vala:1498 src/cli/cli.vala:1563
 msgid "Select release number"
 msgstr ""
 
-#: src/cli/cli.vala:1509 src/widgets/tools/tools-build-dropdown.vala:8
+#: src/cli/cli.vala:1511 src/widgets/tools/tools-build-dropdown.vala:8
 #: src/widgets/tools/tools-release-row.vala:127
 msgid "Build"
 msgstr ""
 
-#: src/cli/cli.vala:1513
+#: src/cli/cli.vala:1515
 msgid "Select build number"
 msgstr ""
 
-#: src/cli/cli.vala:1522
+#: src/cli/cli.vala:1524
 #, c-format
 msgid "Installing %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1527
+#: src/cli/cli.vala:1529
 #, c-format
 msgid "Successfully installed %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1549 src/cli/cli.vala:1572
+#: src/cli/cli.vala:1551 src/cli/cli.vala:1574
 #, c-format
 msgid "No installed releases found for %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1553
+#: src/cli/cli.vala:1555
 #, c-format
 msgid "Installed releases for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1576
+#: src/cli/cli.vala:1578
 #, c-format
 msgid "Uninstalling all releases for %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1588
+#: src/cli/cli.vala:1590
 #, c-format
 msgid "Uninstalling all releases for launcher %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1614
+#: src/cli/cli.vala:1616
 #, c-format
 msgid "Uninstalling %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1618
+#: src/cli/cli.vala:1620
 #, c-format
 msgid "Successfully uninstalled %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1620
+#: src/cli/cli.vala:1622
 #, c-format
 msgid "Error: Uninstallation failed: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1625
+#: src/cli/cli.vala:1627
 msgid "Updating all runners...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1630
+#: src/cli/cli.vala:1632
 #, c-format
 msgid "Updating runners for %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1640 src/cli/cli.vala:1684
+#: src/cli/cli.vala:1642 src/cli/cli.vala:1686
 #, c-format
 msgid "Successfully updated %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1643 src/cli/cli.vala:1686
+#: src/cli/cli.vala:1645 src/cli/cli.vala:1688
 #, c-format
 msgid "Already up to date: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1646 src/cli/cli.vala:1690
+#: src/cli/cli.vala:1648 src/cli/cli.vala:1692
 #, c-format
 msgid "Error: Failed to update %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1670 src/cli/cli.vala:1699
+#: src/cli/cli.vala:1672 src/cli/cli.vala:1701
 #, c-format
 msgid "Updating %s..."
 msgstr ""
 
-#: src/cli/cli.vala:1676
+#: src/cli/cli.vala:1678
 msgid "Already up to date\n"
 msgstr ""
 
-#: src/cli/cli.vala:1718
+#: src/cli/cli.vala:1720
 msgid "Error: Failed to load launchers\n"
 msgstr ""
 
-#: src/cli/cli.vala:1730
+#: src/cli/cli.vala:1732
 #, c-format
 msgid "Error: Launcher '%s' not found\n"
 msgstr ""
 
-#: src/cli/cli.vala:1744
+#: src/cli/cli.vala:1746
 #, c-format
 msgid "Error: Tool '%s' not found\n"
 msgstr ""
 
-#: src/cli/cli.vala:1814
+#: src/cli/cli.vala:1816
 #, c-format
 msgid "Error: Tool '%s' does not support %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1835
+#: src/cli/cli.vala:1837
 msgid "Error: Invalid input, please enter a number\n"
 msgstr ""
 
-#: src/cli/cli.vala:1840
+#: src/cli/cli.vala:1842
 msgid "Error: Selection out of range\n"
 msgstr ""
 
-#: src/cli/cli.vala:1847
+#: src/cli/cli.vala:1849
 msgid "Usage:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1849
+#: src/cli/cli.vala:1851
 msgid "Commands:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1850
+#: src/cli/cli.vala:1852
 msgid "Command"
 msgstr ""
 
-#: src/cli/cli.vala:1850
+#: src/cli/cli.vala:1852
 msgid "Description"
 msgstr ""
 
-#: src/cli/cli.vala:1851
+#: src/cli/cli.vala:1853
 msgid "Show version"
 msgstr ""
 
-#: src/cli/cli.vala:1852
+#: src/cli/cli.vala:1854
 msgid "Show this help"
 msgstr ""
 
-#: src/cli/cli.vala:1853
+#: src/cli/cli.vala:1855
 msgid "List launchers or installed runners"
 msgstr ""
 
-#: src/cli/cli.vala:1854
+#: src/cli/cli.vala:1856
 msgid "Search available runners"
 msgstr ""
 
-#: src/cli/cli.vala:1855
+#: src/cli/cli.vala:1857
 msgid "List available runner updates"
 msgstr ""
 
-#: src/cli/cli.vala:1856
+#: src/cli/cli.vala:1858
 msgid "Refresh cached release metadata"
 msgstr ""
 
-#: src/cli/cli.vala:1857
+#: src/cli/cli.vala:1859
 msgid "Clear cached releases and downloads"
 msgstr ""
 
-#: src/cli/cli.vala:1858
+#: src/cli/cli.vala:1860
 msgid "Install runner"
 msgstr ""
 
-#: src/cli/cli.vala:1859
+#: src/cli/cli.vala:1861
 msgid "Uninstall runner"
 msgstr ""
 
-#: src/cli/cli.vala:1860
+#: src/cli/cli.vala:1862
 msgid "Update runner"
 msgstr ""
 
-#: src/cli/cli.vala:1861
+#: src/cli/cli.vala:1863
 msgid "Check or apply Decky companion updates"
 msgstr ""
 
-#: src/cli/cli.vala:1862
+#: src/cli/cli.vala:1864
 msgid "Show or create the ProtonPlus Steam shortcut"
 msgstr ""
 
-#: src/cli/cli.vala:1863
+#: src/cli/cli.vala:1865
 msgid "Preview or resolve shared Steam compatibility keys"
 msgstr ""
 
-#: src/cli/cli.vala:1868
+#: src/cli/cli.vala:1870
 msgid ""
 "\n"
 "Available launchers:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1873
+#: src/cli/cli.vala:1875
 msgid "Launcher ID"
 msgstr ""
 
-#: src/cli/cli.vala:1880
+#: src/cli/cli.vala:1882
 #, c-format
 msgid ""
 "\n"
 "Available runners for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1898
+#: src/cli/cli.vala:1900
 #, c-format
 msgid "ETA: %s"
 msgstr ""
 
-#: src/cli/cli.vala:1900
+#: src/cli/cli.vala:1902
 msgid "ETA: --"
 msgstr ""
 
-#: src/cli/cli.vala:1903
+#: src/cli/cli.vala:1905
 msgid "Updating"
 msgstr ""
 
-#: src/cli/cli.vala:1903 src/services/installation/download-failure.vala:70
+#: src/cli/cli.vala:1905 src/services/installation/download-failure.vala:70
 #: src/widgets/header/header-downloads-indicator.vala:529
 msgid "Installing"
 msgstr ""
 
-#: src/cli/cli.vala:1916 src/widgets/header/header-downloads-indicator.vala:549
+#: src/cli/cli.vala:1918 src/widgets/header/header-downloads-indicator.vala:549
 #: src/widgets/tools/tools-release-row.vala:1232
 #, c-format
 msgid "%dh %dm %ds"
 msgstr ""
 
-#: src/cli/cli.vala:1918 src/widgets/header/header-downloads-indicator.vala:551
+#: src/cli/cli.vala:1920 src/widgets/header/header-downloads-indicator.vala:551
 #: src/widgets/tools/tools-release-row.vala:1236
 #, c-format
 msgid "%dm %ds"
 msgstr ""
 
-#: src/cli/cli.vala:1920 src/widgets/header/header-downloads-indicator.vala:552
+#: src/cli/cli.vala:1922 src/widgets/header/header-downloads-indicator.vala:552
 #: src/widgets/tools/tools-release-row.vala:1237
 #, c-format
 msgid "%ds"
@@ -3640,7 +3640,7 @@ msgid ""
 "%s"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:1512
+#: src/services/installation/installation-service.vala:1514
 msgid ""
 "The compatibility tool changed, but the Steam restart reminder could not be "
 "saved."
@@ -4924,7 +4924,7 @@ msgid "Denied"
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:666
-#: src/widgets/tools/tools-releases-box.vala:1211
+#: src/widgets/tools/tools-releases-box.vala:1236
 msgid "Loading…"
 msgstr ""
 
@@ -8426,14 +8426,14 @@ msgid "Release channel"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:138
-#: src/widgets/tools/tools-releases-box.vala:1253
+#: src/widgets/tools/tools-releases-box.vala:1278
 msgid "Load More"
 msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:177
 #: src/widgets/tools/tools-releases-box.vala:318
 #: src/widgets/tools/tools-releases-box.vala:733
-#: src/widgets/tools/tools-releases-box.vala:1212
+#: src/widgets/tools/tools-releases-box.vala:1237
 msgid "Loading releases"
 msgstr ""
 
@@ -8468,7 +8468,7 @@ msgstr ""
 
 #: src/widgets/tools/tools-releases-box.vala:361
 #: src/widgets/tools/tools-releases-box.vala:802
-#: src/widgets/tools/tools-releases-box.vala:1248
+#: src/widgets/tools/tools-releases-box.vala:1273
 msgid "Releases loaded"
 msgstr ""
 

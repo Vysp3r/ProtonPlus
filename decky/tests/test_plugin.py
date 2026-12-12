@@ -133,7 +133,7 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(state.automatic)
         self.assertEqual((await self.plugin.get_status())["last_apply_report"]["results"][0]["status"], "deferred")
 
-    async def test_apply_once_explains_desktop_and_stale_state_and_keeps_last_attempt(self):
+    async def test_desktop_big_picture_requires_current_idle_state_for_apply_once(self):
         self.state.set_automatic(False)
         slot, capabilities = self.available_update()
         self.state.write_json("apply.json", {
@@ -143,17 +143,106 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
         token = await self.plugin.open_observer()
         with patch.object(backend, "steam_session", return_value=("8", False)):
             await self.plugin.observe(token, 1, self.now, "unknown")
-        status = await self.plugin.apply_updates_once()
-        self.assertEqual(status["apply_once_reason"], "desktop_mode")
+            self.assertEqual((await self.plugin.get_status())["apply_once_reason"], "game_state_unknown")
+            await self.plugin.observe(token, 2, self.now, "idle")
+        status = await self.plugin.get_status()
+        self.assertIsNone(status["apply_once_reason"])
         self.assertFalse(status["gaming_session"])
         self.assertIsNone(status["apply"])
         self.assertEqual(status["last_apply_report"]["results"][0]["status"], "updated")
         self.assertIsNone(self.plugin.scheduler.task)
-
-        await self.plugin.observe(token, 2, self.now, "idle")
         self.now += protonplus_updater.MAX_AGE_MS
         self.assertEqual((await self.plugin.apply_updates_once())["apply_once_reason"], "session_unknown")
-        self.assertIsNone(self.plugin.scheduler.task)
+
+    async def test_desktop_observer_keeps_ownership_until_big_picture_exits(self):
+        token = await self.plugin.open_observer()
+        with patch.object(backend, "steam_session", return_value=("8", False)):
+            await self.plugin.observe(token, 1, self.now, "idle")
+        await self.plugin.scheduler.task
+        epoch = self.plugin.epoch
+        self.now += 2_000
+
+        probing = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def slow_session(_uid):
+            probing.set()
+            await resume.wait()
+            return "8", False
+
+        with patch.object(backend, "steam_session", side_effect=slow_session) as session:
+            update = asyncio.create_task(self.plugin.observe(token, 2, self.now, "playing"))
+            await asyncio.wait_for(probing.wait(), timeout=1)
+            self.assertEqual(self.recorded(), ["8", epoch, "100000", "playing"])
+            resume.set()
+            self.assertTrue(await update)
+            self.assertEqual(self.recorded(), ["8", epoch, "102000", "playing"])
+            self.assertTrue(await self.plugin.observe(token, 3, self.now, "unknown"))
+            self.assertEqual(self.recorded(), ["8", epoch, "102000", "unknown"])
+
+            probing.clear()
+            resume.clear()
+            stale_idle = asyncio.create_task(self.plugin.observe(token, 4, self.now, "idle"))
+            await asyncio.wait_for(probing.wait(), timeout=1)
+            self.assertTrue(await self.plugin.observe(token, 5, self.now, "inactive"))
+            self.assertEqual(session.await_count, 3)
+            self.assertFalse((self.state.path / "observation-v1").exists())
+            self.assertTrue(self.state.automatic)
+            resume.set()
+            self.assertFalse(await stale_idle)
+        self.assertFalse((self.state.path / "observation-v1").exists())
+        self.assertEqual(self.plugin._current_state(), "unknown")
+
+    async def test_desktop_restart_and_updater_cannot_start_during_one_another(self):
+        await self.check_restart_and_updater_do_not_overlap(False)
+
+    async def test_gaming_mode_restart_and_updater_cannot_start_during_one_another(self):
+        await self.check_restart_and_updater_do_not_overlap(True)
+
+    async def test_gaming_mode_restart_reserves_apply_without_a_steam_pid_file(self):
+        await self.check_restart_and_updater_do_not_overlap(True, previous=None)
+
+    async def check_restart_and_updater_do_not_overlap(self, gaming, previous=(42, 100)):
+        self.available_update()
+        scheduler = self.plugin.scheduler
+        scheduler.next_check = float("inf")
+        observer = await self.plugin.open_observer()
+
+        async def watch(*_args):
+            await asyncio.Event().wait()
+
+        with (
+            patch.object(backend, "steam_session", return_value=("7", gaming)),
+            patch.object(backend, "steam_client_identity", return_value=previous),
+            patch.object(backend, "watch_steam_restart", side_effect=watch) as watch_restart,
+        ):
+            scheduler.apply_pending = True
+            await self.plugin.observe(observer, 1, self.now, "idle")
+            self.assertEqual(scheduler.operation, "apply")
+            self.assertIsNone(await self.plugin.prepare_steam_restart())
+            watch_restart.assert_not_called()
+            await scheduler.task
+
+            token = await self.plugin.prepare_steam_restart()
+            self.assertIsNotNone(token)
+            self.assertEqual(watch_restart.call_args.args[-3:], (previous, "7", gaming))
+            scheduler.apply_pending = True
+            scheduler.next_apply = 0
+            await self.plugin.observe(observer, 2, self.now, "idle")
+            self.assertIsNone(scheduler.operation)
+            status = await self.plugin.apply_updates_once()
+            self.assertEqual(status["apply_once_reason"], "operation_in_progress")
+            self.assertIsNone(scheduler.operation)
+
+            await self.plugin.cancel_steam_restart("stale-token")
+            self.assertEqual((await self.plugin.get_status())["apply_once_reason"], "operation_in_progress")
+            watcher = self.plugin.steam_restart
+            await self.plugin.cancel_steam_restart(token)
+            with self.assertRaises(asyncio.CancelledError):
+                await watcher
+            await self.plugin.observe(observer, 3, self.now, "idle")
+            self.assertEqual(scheduler.operation, "apply")
+            await scheduler.task
 
     async def test_restart_refresh_keeps_batch_history_and_cannot_clear_a_newer_batch(self):
         slot, capabilities = self.available_update()
@@ -161,8 +250,8 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
             "at": self.now + 1, "capabilities": capabilities, "error": None,
             "batch": {"results": [{**slot, "status": "updated"}], "restart_pending": True},
         })
-        async def run_in_fixture(operation):
-            return operation()
+        async def run_in_fixture(operation, *args):
+            return operation(*args)
 
         with (
             patch.object(backend, "restart_is_clear", return_value=True) as query,
@@ -174,7 +263,13 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
             status = await self.plugin.get_status()
             self.assertFalse(status["apply"]["restart_pending"])
             self.assertTrue(status["last_apply_report"]["restart_pending"])
-            query.assert_called_once_with()
+            query.assert_called_once_with(False)
+
+            reloaded = backend.Plugin()
+            reloaded.state = protonplus_updater.StateDirectory(self.state.path)
+            reloaded.scheduler = protonplus_updater.Scheduler(reloaded.state, NoUpdates())
+            self.assertFalse((await reloaded.get_status())["restart_pending"])
+            self.assertIsNone(reloaded.restart_refresh)
 
             latest = self.state.read_json("check.json")
             latest["at"] = self.now + 2
@@ -183,6 +278,82 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
             status = await self.plugin.get_status()
             self.assertTrue(status["check"]["restart_pending"])
             self.assertIsNone(status["apply"])
+            status = await reloaded.get_status()
+            self.assertTrue(status["restart_pending"])
+            await reloaded.restart_refresh
+
+    async def test_failed_check_keeps_pending_restart_until_steam_restarts(self):
+        slot, capabilities = self.available_update()
+        self.state.write_json("apply.json", {
+            "at": self.now + 1, "capabilities": capabilities, "error": None, "native": True,
+            "batch": {"results": [{**slot, "status": "updated"}], "restart_pending": True},
+        })
+        self.state.write_json("check.json", {
+            "at": self.now + 2, "batch": None, "error": "Release check failed",
+        })
+
+        async def run_in_fixture(operation, *args):
+            return operation(*args)
+
+        with (
+            patch.object(backend, "restart_is_clear", side_effect=[False, True]) as query,
+            patch.object(backend.asyncio, "to_thread", side_effect=run_in_fixture),
+        ):
+            status = await self.plugin.get_status()
+            self.assertTrue(status["restart_pending"])
+            self.assertEqual(status["error"], "Release check failed")
+            self.assertIsNone(status["apply"])
+            await self.plugin.restart_refresh
+
+            self.state.write_json("check.json", {
+                "at": self.now + 3, "error": None,
+                "batch": {"status": "failed", "results": [], "restart_pending": None},
+            })
+            self.plugin.next_restart_refresh = 0
+            status = await self.plugin.get_status()
+            self.assertTrue(status["restart_pending"])
+            self.assertEqual(status["check"]["status"], "failed")
+            await self.plugin.restart_refresh
+
+            status = await self.plugin.get_status()
+            self.assertFalse(status["restart_pending"])
+            self.assertTrue(status["last_apply_report"]["restart_pending"])
+            self.assertEqual(query.call_count, 2)
+            query.assert_called_with(True)
+
+    async def test_confirmed_clear_survives_failed_checks_and_backend_reload(self):
+        slot, capabilities = self.available_update()
+        apply = {
+            "at": self.now + 1, "capabilities": capabilities, "error": None, "native": True,
+            "batch": {"results": [{**slot, "status": "updated"}], "restart_pending": True},
+        }
+        self.state.write_json("apply.json", apply)
+        self.state.write_json("check.json", {
+            "at": self.now + 2, "capabilities": capabilities, "error": None, "native": True,
+            "batch": {"results": [], "restart_pending": False},
+        })
+        self.assertFalse((await self.plugin.get_status())["restart_pending"])
+
+        with (
+            patch.object(protonplus_updater, "wall_ms", side_effect=[self.now + 3, self.now + 4, self.now + 6]),
+            patch.object(protonplus_updater, "host_environment", side_effect=RuntimeError("Release check failed")),
+        ):
+            protonplus_updater.run_operation(self.state, "check")
+            self.assertFalse((await self.plugin.get_status())["restart_pending"])
+            protonplus_updater.run_operation(self.state, "check")
+            reloaded = backend.Plugin()
+            reloaded.state = protonplus_updater.StateDirectory(self.state.path)
+            reloaded.scheduler = protonplus_updater.Scheduler(reloaded.state, NoUpdates())
+            status = await reloaded.get_status()
+            self.assertFalse(status["restart_pending"])
+            self.assertEqual(status["error"], "Release check failed")
+            self.assertIsNone(reloaded.restart_refresh)
+
+            self.state.write_json("apply.json", {**apply, "at": self.now + 5})
+            protonplus_updater.run_operation(self.state, "check")
+            with patch.object(backend.asyncio, "to_thread", return_value=False):
+                self.assertTrue((await reloaded.get_status())["restart_pending"])
+                await reloaded.restart_refresh
 
     async def test_shortcut_requests_only_arm_the_watcher_when_steam_must_restart(self):
         missing = {"status": "missing", "shortcut_app_id": None, "reason": None}

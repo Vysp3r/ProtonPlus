@@ -1,11 +1,11 @@
 # Decky companion
 
 The optional **ProtonPlus** companion checks for updates to compatibility tools
-in SteamOS Gaming Mode. Open its Quick Access panel to see the last check,
+in Gaming Mode and desktop Steam Big Picture on Linux. Open its Quick Access panel to see the last check,
 available updates and any deferral or failure reason. **Check for Updates**
-refreshes release information. **Apply Updates Once** installs available
+refreshes release information. **Apply Updates** installs available
 updates after a check and leaves the automatic setting as it was. It becomes
-available when Steam confirms Gaming Mode is idle. If the operation is
+available when Steam confirms the Big Picture interface is idle. If the operation is
 deferred, retry it once idle. **View Details** shows the active session,
 game state, and per-slot results and version changes. The main panel shows
 when an update is downloading, installing, or waiting for Steam to be idle.
@@ -14,12 +14,11 @@ It shows a download percentage when the transfer total is known.
 and installs available updates when Gaming Mode is idle. The setting starts
 off, and background work continues when the panel is closed.
 
-The first supported setup is a Steam Deck running SteamOS Gaming Mode, Decky
-Loader 3.3.1 or later with Decky API v1, and the ProtonPlus 0.6.11 or later
-Flatpak (`com.vysp3r.ProtonPlus`) managing native Steam (`steam-system`).
-Install the Flatpak in Desktop Mode and use the same Steam user to install
-both components. The plugin uses the Flatpak instance's existing settings,
-cache and restart state. [Plugin build, package and pre-Store installation](../../decky/README.md)
+The companion uses Decky Loader 3.3.1 or later with Decky API v1 and manages
+native Steam (`steam-system`). Install either the native ProtonPlus package
+or the ProtonPlus Flatpak (`com.vysp3r.ProtonPlus`) as the Steam user. If both
+are installed, the Flatpak takes precedence. The plugin uses the selected
+installation's settings, cache and restart state. [Plugin build, package and pre-Store installation](../../decky/README.md)
 
 Use ProtonPlus to install a tool as **Latest** before expecting the companion
 to update it. The updater recognizes ProtonPlus-owned stable Latest slots
@@ -33,20 +32,26 @@ updates when a game is launching or running, when Steam's game-state
 observation is missing or stale, or when ProtonPlus detects a compatibility
 process using the destination. A successful batch posts one notification.
 If the result says a Steam restart is pending, choose **Restart Steam** in the
-panel once Gaming Mode is idle. The panel refreshes a pending reminder independently of
-release checks. Steam restart remains a user action.
+panel once Steam is idle. From a desktop login, Decky reopens Big Picture
+after it observes the replacement Steam client in the same session. The panel
+refreshes a pending reminder independently of release checks. Steam restart
+remains a user action.
 
-## Open ProtonPlus in Gaming Mode
+## Open ProtonPlus from Steam
 
-Open **View Details** and select **Open ProtonPlus**. If the active Steam
+Select **Open ProtonPlus** in the main panel. If the active Steam
 profile needs a shortcut, confirm **Add Shortcut**. ProtonPlus queues the request
 with its Steam configuration service while Steam is running. Choose
-**Restart Steam** once Gaming Mode is idle, or choose **Later**. If the
+**Restart Steam** once Steam is idle, or choose **Later**. If the
 direct restart action is unavailable or fails, Decky falls back to the Steam
 power menu. Decky keeps a short-lived watcher running so the configuration
 service can apply the queued change once it confirms Steam has stopped.
-If Steam returns before the watcher confirms shutdown, reopen **View Details**
-and follow the restart prompt again.
+If Steam returns before the watcher confirms shutdown, open the ProtonPlus
+panel and follow the restart prompt again.
+
+Steam opens the ProtonPlus window maximized in desktop Big Picture and
+fullscreen in a Gamescope session. Regular desktop launches use the saved
+window size and state.
 
 Shortcut requests go through the separate versioned
 `companion-shortcut {status|create|watch} --json` commands. The update
@@ -58,13 +63,16 @@ machine-readable reason and a shortcut app ID only when ready.
 
 ## Scheduling and handoff
 
-Enabling automation gives Decky ownership of native Steam automatic updates in
-Gaming Mode. The ProtonPlus user timer checks the ownership marker even when
-it runs independently of Decky. It leaves native Steam to Decky during
-Gaming Mode and when the active SteamOS session cannot be determined. The
-timer can still update other targets and resumes native Steam scheduling when
-it observes Desktop Mode. The installed user service's `update all` command
-uses this handoff.
+Enabling automation gives Decky ownership of native Steam automatic updates
+while it observes Big Picture. The ProtonPlus user timer checks the ownership
+marker even when it runs independently of Decky. It leaves native Steam to
+Decky during a Gamescope login, when it cannot determine the active login,
+or while Decky publishes fresh Big Picture observations from a desktop login,
+including observations whose game state is unknown. Leaving Big Picture clears
+that observation. A desktop observation expires after six seconds without a
+refresh.
+The timer can still update other targets. The installed user service's
+`update all` command uses this handoff.
 
 The ownership marker persists across plugin reloads. A fresh game-state
 observation must match the current host login session. During a restart,
@@ -82,6 +90,7 @@ cross-process locks protect tool destinations if the systemd timer overlaps.
 
 Run these commands as the Steam user. The first two are suitable for
 diagnosing an installation or previewing its eligible updates.
+For a native install, replace `flatpak run com.vysp3r.ProtonPlus` with `protonplus`.
 
 ```sh
 flatpak run com.vysp3r.ProtonPlus companion-updates capabilities --json
@@ -187,12 +196,12 @@ Steam client behave together.
    its normal settings and state, and shows actionable status for an absent
    or old Flatpak. Inspect file ownership in the compatibility tool directory
    and Flatpak's ProtonPlus state before and after an update.
-   With automatic updates off, check for an eligible update and use **Apply
-   Updates Once**. Verify the setting stays off, the systemd timer retains
+   With automatic updates off, check for an eligible update and select
+   **Apply Updates**. Verify the setting stays off, the systemd timer retains
    its scheduling role, and **View Details** shows both versions and the
    restart status.
    With a disposable Steam profile that has no ProtonPlus shortcut, add it
-   through **View Details → Open ProtonPlus → Add Shortcut**. While a game
+   through **Open ProtonPlus → Add Shortcut**. While a game
    is running, confirm the direct restart waits. Close the game and choose
    **Restart Steam**. Verify the shortcut appears exactly once and
    **Open ProtonPlus** starts the matching Flatpak. Repeat with a conflicting
@@ -220,3 +229,10 @@ Steam client behave together.
    evidence. If Steam still uses the earlier build, restart Steam manually
    when safe, verify the receipt status, and launch the same game again to
    confirm the updated build.
+6. In a desktop login, start a game from Steam before entering Big Picture.
+   Check for updates while it runs and verify that **Apply Updates** waits.
+   With automation enabled, run the ProtonPlus user timer during Big Picture
+   startup and while the game is active. It should leave native Steam to Decky
+   in both cases. Close the game and verify idle detection resumes. Exit Big
+   Picture and verify the timer resumes native Steam scheduling. Re-enter Big
+   Picture and verify that Decky waits for fresh idle evidence.

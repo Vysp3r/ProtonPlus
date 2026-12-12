@@ -1,6 +1,6 @@
 import { callable, definePlugin, toaster } from "@decky/api";
 import {
-  ButtonItem, ConfirmModal, Navigation, PanelSection, PanelSectionRow, ToggleField, showModal, staticClasses,
+  ButtonItem, ConfirmModal, Field, Navigation, PanelSection, PanelSectionRow, ToggleField, showModal, staticClasses,
 } from "@decky/ui";
 import { type ComponentProps, useState, useSyncExternalStore } from "react";
 import { GameActivity, type GameState } from "./game-state";
@@ -44,6 +44,7 @@ type Status = {
   last_apply: number | null;
   last_apply_report: Report | null;
   last_apply_error: string | null;
+  restart_pending: boolean;
 };
 
 type Notice = { count: number; restart_pending: boolean | null; receipt_warning: boolean };
@@ -68,17 +69,19 @@ const applyOnce = callable<[], Status>("apply_updates_once");
 const configure = callable<[enabled: boolean], Status>("set_automatic");
 const openObserver = callable<[], string | null>("open_observer");
 const closeObserver = callable<[token: string], void>("close_observer");
-const observe = callable<[token: string, sequence: number, stamp: number, state: GameState], boolean>("observe");
+const observe = callable<[token: string, sequence: number, stamp: number, state: GameState | "inactive"], boolean>("observe");
 const claimNotice = callable<[token: string], Notice | null>("claim_notice");
 const getShortcutStatus = callable<[], ShortcutStatus>("get_shortcut_status");
 const createShortcut = callable<[], ShortcutStatus>("create_shortcut");
+const prepareSteamRestart = callable<[], string | null>("prepare_steam_restart");
+const cancelSteamRestart = callable<[token: string], void>("cancel_steam_restart");
 
 const initial: Status = {
   automatic: false, can_enable: false, can_apply_once: false, apply_once_reason: "operation_in_progress",
   operation: "capabilities", gaming_session: null, game_state: "unknown",
   progress: null, waiting_for_idle: false,
   error: null, last_check: null, check: null, apply: null,
-  last_apply: null, last_apply_report: null, last_apply_error: null,
+  last_apply: null, last_apply_report: null, last_apply_error: null, restart_pending: false,
 };
 
 type Unregister = { unregister: () => void };
@@ -96,8 +99,7 @@ const globals = globalThis as typeof globalThis & {
   SteamUIStore?: { RunningApps?: unknown; IsAnyAppRunning?: () => boolean };
 };
 
-// EUIMode.GamePad in Steam's UI API. The backend separately confirms an
-// active Gamescope login, since Big Picture also uses this frontend mode.
+// Both Gamescope Gaming Mode and desktop Big Picture use EUIMode.GamePad.
 const GAMEPAD_MODE = 4;
 // SteamClient's ELaunchSource._2ftLibraryDetails.
 const LIBRARY_DETAILS_LAUNCH_SOURCE = 100;
@@ -110,10 +112,10 @@ function withTimeout<T>(promise: Promise<T>, delay: number): Promise<T> {
 }
 
 const reasons: Record<string, string> = {
-  desktop_mode: "Switch to Gaming Mode to apply updates.",
-  session_unknown: "Waiting for an active Gaming Mode session.",
-  updater_unavailable: "Waiting for a compatible ProtonPlus Flatpak.",
-  manual_apply_unsupported: "Update the ProtonPlus Flatpak in Desktop Mode to apply updates once.",
+  desktop_mode: "Open Steam Big Picture to apply updates.",
+  session_unknown: "Waiting for an active Steam login session.",
+  updater_unavailable: "Waiting for a compatible ProtonPlus installation.",
+  manual_apply_unsupported: "Update ProtonPlus to install updates manually.",
   no_updates: "No updates are ready to apply.",
   game_running: "A game is running.",
   game_state_unknown: "Waiting for a fresh idle observation from Steam.",
@@ -133,7 +135,7 @@ const reasons: Record<string, string> = {
   invalid_data: "The release or installed tool data is invalid.",
   update_failed: "ProtonPlus could not complete the update.",
   launcher_unavailable: "ProtonPlus could not find native Steam.",
-  unsupported_platform: "Use the ProtonPlus Flatpak with native Steam in SteamOS Gaming Mode.",
+  unsupported_platform: "Run ProtonPlus as the Steam user on Linux.",
   discovery_failed: "ProtonPlus could not discover the installed tools.",
 };
 
@@ -142,7 +144,7 @@ function describeReason(reason?: string | null) {
 }
 
 function summary(status: Status, available: number) {
-  if (status.operation === "capabilities") return "Looking for the ProtonPlus Flatpak…";
+  if (status.operation === "capabilities") return "Looking for ProtonPlus…";
   if (status.operation === "check") return "Checking for updates…";
   if (status.operation === "apply") {
     const progress = status.progress;
@@ -170,7 +172,7 @@ function summary(status: Status, available: number) {
     return "No managed Latest tools installed. Install a stable tool as Latest in ProtonPlus.";
   }
   if (report?.results.length && report.results.every(row => row.status === "up_to_date")) {
-    return "All managed Latest tools are up to date.";
+    return "Up to date.";
   }
   if (available === 0) return "No updates available.";
   if (status.automatic && status.game_state === "playing") return "Updates deferred while a game is running.";
@@ -185,15 +187,15 @@ function updatedLabel(count: number) {
 const slotOutcomes: Record<string, string> = {
   updated: "Updated",
   up_to_date: "Up to date",
-  deferred: "Deferred",
+  deferred: "Postponed",
   busy: "Busy",
   skipped: "Skipped",
   failed: "Failed",
 };
 
-function restartStatus(report: Report | null) {
+function restartStatus(pending: boolean, report: Report | null) {
+  if (pending) return "Restart Steam to load updated tools.";
   if (!report) return null;
-  if (report.restart_pending === true) return "Restart Steam to load updated tools.";
   if (report.restart_pending === null || report.restart_warning ||
       report.results.some(row => row.restart_receipt_warning)) {
     return "ProtonPlus could not confirm the saved restart reminder.";
@@ -202,15 +204,15 @@ function restartStatus(report: Report | null) {
 }
 
 const shortcutReasons: Record<string, string> = {
-  unsupported_platform: "Shortcut setup requires native Steam and the ProtonPlus Flatpak on SteamOS.",
-  gaming_mode_required: "Switch to Gaming Mode to add ProtonPlus to Steam.",
+  unsupported_platform: "Shortcut setup requires native Steam and ProtonPlus on Linux.",
+  gaming_mode_required: "Open Steam in an active graphical login session to add ProtonPlus.",
   launcher_unavailable: "ProtonPlus could not find native Steam.",
-  profile_unavailable: "Sign in to Steam to manage the ProtonPlus shortcut.",
+  profile_unavailable: "Could not identify the Steam profile for the ProtonPlus shortcut.",
   shortcut_conflict: "A conflicting shortcut already exists. Check your non-Steam shortcuts before retrying.",
   configuration_busy: "Steam configuration is busy. Check the shortcut again shortly.",
   configuration_unavailable: "ProtonPlus could not read Steam's shortcut configuration.",
   configuration_write_failed: "ProtonPlus could not save the shortcut request.",
-  shortcut_incompatible: "Update the ProtonPlus Flatpak in Desktop Mode to manage its Steam shortcut.",
+  shortcut_incompatible: "Update ProtonPlus to manage its Steam shortcut.",
   shortcut_unavailable: "ProtonPlus shortcut setup is unavailable.",
   shortcut_watch_unavailable: "ProtonPlus could not watch for the Steam restart. Check the shortcut before restarting Steam.",
   restart_timeout: "Steam has not closed yet. Check the shortcut and try restarting Steam again.",
@@ -292,58 +294,68 @@ function ShortcutControls({ shortcut, restartBlocked, showRestart, run, cancelAd
   );
 }
 
-function UpdateDetails({ current, summaryText, showShortcutRestart, shortcut, runShortcut, cancelAdd }: {
-  current: Status; summaryText: string; showShortcutRestart: boolean; shortcut: ShortcutState;
-  runShortcut: (action: ShortcutAction) => Promise<void>; cancelAdd: () => void;
+function UpdateDetails({ current, summaryText }: {
+  current: Status; summaryText: string;
 }) {
   const session = current.gaming_session === true ? "Gaming Mode"
-    : current.gaming_session === false ? "Desktop Mode" : "Steam session unconfirmed";
+    : current.gaming_session === false ? "Desktop session" : "Couldn’t confirm the Steam session";
   const gameState = {
     idle: "No games running",
     playing: "A game is running",
-    unknown: "Steam game state unavailable",
+    unknown: "Couldn’t tell if a game is running",
   }[current.game_state];
   const blocker = current.apply_once_reason === "manual_apply_unsupported"
     ? describeReason(current.apply_once_reason) : null;
   const checkProblems = current.apply ? [] : (current.check?.results ?? [])
     .filter(row => row.reason && ["failed", "deferred", "busy", "skipped"].includes(row.status));
   const attempt = current.last_apply_report;
+  const attemptDate = current.last_apply ? new Date(current.last_apply).toLocaleString(undefined, {
+    dateStyle: "medium", timeStyle: "short",
+  }) : "No update attempts yet";
   const attemptMessage = current.last_apply_error ?? describeReason(attempt?.reason) ??
     (attempt?.status === "canceled" ? "Update canceled." : null);
   return (
     <>
       <PanelSectionRow>
-        <div>
-          <div>{session}</div>
-          {current.gaming_session === true && <div>{gameState}</div>}
-          {blocker && <div>{blocker}</div>}
-        </div>
+        <Field label={session} padding="standard" bottomSeparator="standard" focusable={false}
+          description={(
+            <>
+              {current.gaming_session !== null && <div>{gameState}</div>}
+              {blocker && <div>{blocker}</div>}
+            </>
+          )} />
       </PanelSectionRow>
-      <ShortcutControls shortcut={shortcut} restartBlocked={current.game_state === "playing" || current.operation === "apply"}
-        showRestart={showShortcutRestart} run={runShortcut} cancelAdd={cancelAdd} />
       {checkProblems.map(row => (
         <PanelSectionRow key={`check:${row.tool_id}:${row.slot}`}>
-          <div>{row.slot} · {describeReason(row.reason)}</div>
+          <Field label={row.slot} description={describeReason(row.reason)} padding="standard"
+            bottomSeparator="standard" focusable={false} />
         </PanelSectionRow>
       ))}
       <PanelSectionRow>
-        <div>
-          <div>Last update attempt</div>
-          <div>{current.last_apply ? new Date(current.last_apply).toLocaleString() : "No update attempts yet"}</div>
-          {attemptMessage && attemptMessage !== summaryText && <div>{attemptMessage}</div>}
-          {attempt && attempt.results.length === 0 && !attemptMessage && <div>No slots were updated.</div>}
-        </div>
+        <Field label="Last update attempt" padding="standard" bottomSeparator="standard" focusable={false}
+          description={(
+            <>
+              <div>{attemptDate}</div>
+              {attemptMessage && attemptMessage !== summaryText && <div>{attemptMessage}</div>}
+              {attempt && attempt.results.length === 0 && !attemptMessage && <div>No tools were updated.</div>}
+            </>
+          )} />
       </PanelSectionRow>
       {attempt?.results.map(row => (
         <PanelSectionRow key={`history:${row.tool_id}:${row.slot}`}>
-          <div>
-            <div>{row.slot} · {slotOutcomes[row.status] ?? row.status}</div>
-            {row.status === "updated" && row.available_version && (
-              <div>{row.installed_version ? `${row.installed_version} → ` : ""}{row.available_version}</div>
-            )}
-            {row.reason && <div>{describeReason(row.reason)}</div>}
-            {row.restart_receipt_warning && <div>Restart reminder could not be saved.</div>}
-          </div>
+          <Field label={row.slot} padding="standard" bottomSeparator="standard" focusable={false}
+            description={(
+              <>
+                <div>{slotOutcomes[row.status] ?? row.status}</div>
+                {row.status === "updated" && row.available_version && (
+                  <div style={{ overflowWrap: "anywhere" }}>
+                    {row.installed_version ? `${row.installed_version} → ` : ""}{row.available_version}
+                  </div>
+                )}
+                {row.reason && <div>{describeReason(row.reason)}</div>}
+                {row.restart_receipt_warning && <div>Restart reminder could not be saved.</div>}
+              </>
+            )} />
         </PanelSectionRow>
       ))}
     </>
@@ -358,6 +370,7 @@ export default definePlugin(() => {
   let token: string | null = null;
   let sequence = 0;
   let sampling = false;
+  let bigPictureActive = false;
   let noticePending = false;
   let statusRequest = 0;
   let lifetimeRegistration: Unregister | undefined;
@@ -399,15 +412,21 @@ export default definePlugin(() => {
 
   async function restartSteam(requirePendingUpdate = false): Promise<string | null> {
     const current = await loadStatus();
-    if (stopped || (requirePendingUpdate && (current.apply ?? current.check)?.restart_pending !== true)) return null;
+    if (stopped || (requirePendingUpdate && !current.restart_pending)) return null;
     if (current.operation === "apply") {
       return "Wait until ProtonPlus finishes applying updates before restarting Steam.";
     }
+    const gamepad = await inGamepadMode();
+    const waitForIdle = "Close any running games and wait for Steam to report idle before restarting.";
+    if (stopped || current.game_state !== "idle" || readGameActivity(gamepad === true) !== "idle") return waitForIdle;
+    const restartToken = await prepareSteamRestart();
+    if (!restartToken) return "Could not prepare Steam to restart. Check update progress and try again.";
+    if (stopped || readGameActivity(gamepad === true) !== "idle") {
+      await cancelSteamRestart(restartToken).catch(() => undefined);
+      return waitForIdle;
+    }
     const user = globals.SteamClient?.User;
     if (typeof user?.StartRestart === "function") {
-      if (current.gaming_session !== true || current.game_state !== "idle" || readGameActivity(true) !== "idle") {
-        return "Close any running games and wait for Steam to report idle before restarting.";
-      }
       try {
         user.StartRestart(false);
         return null;
@@ -419,6 +438,7 @@ export default definePlugin(() => {
       Navigation.OpenPowerMenu();
       return null;
     } catch {
+      await cancelSteamRestart(restartToken).catch(() => undefined);
       return "Open Steam’s power menu from the Steam button and choose Restart Steam.";
     }
   }
@@ -519,7 +539,7 @@ export default definePlugin(() => {
     }
   }
 
-  async function publish(state: GameState) {
+  async function publish(state: GameState | "inactive") {
     const observer = token;
     if (stopped || !observer) return;
     const sent = ++sequence;
@@ -528,7 +548,7 @@ export default definePlugin(() => {
       if (stopped || sent !== sequence) return;
       if (!accepted) {
         token = null;
-      } else if (state !== "unknown") {
+      } else if (state === "idle" || state === "playing") {
         await deliverNotice(observer);
       }
     } catch {
@@ -539,11 +559,26 @@ export default definePlugin(() => {
   function readGameActivity(live: boolean) {
     const registered = !!lifetimeRegistration;
     const now = Date.now();
+    if (!live) return activity.sample(now, false, registered, undefined, undefined);
+    const store = globals.SteamUIStore;
+    let anyRunning: unknown;
+    let apps: unknown;
+    try { anyRunning = store?.IsAnyAppRunning?.(); } catch {
+      // RunningApps can still provide positive evidence.
+    }
+    try { apps = store?.RunningApps; } catch {
+      // IsAnyAppRunning can still provide positive evidence.
+    }
+    return activity.sample(now, true, registered, anyRunning, apps);
+  }
+
+  async function inGamepadMode() {
     try {
-      const store = globals.SteamUIStore;
-      return activity.sample(now, live, registered, store?.IsAnyAppRunning?.(), store?.RunningApps);
+      const request = globals.SteamClient?.UI?.GetUIMode?.();
+      const mode = request && await withTimeout(request, 1500);
+      return typeof mode === "number" ? mode === GAMEPAD_MODE : undefined;
     } catch {
-      return activity.sample(now, false, registered, undefined, undefined);
+      return undefined;
     }
   }
 
@@ -560,15 +595,11 @@ export default definePlugin(() => {
         token = opened;
       }
       const before = sequence;
-      let mode: number | undefined;
-      try {
-        const readMode = globals.SteamClient?.UI?.GetUIMode?.();
-        if (readMode) mode = await withTimeout(readMode, 1500);
-      } catch {
-        mode = undefined;
-      }
+      const gamepad = await inGamepadMode();
       if (before === sequence) {
-        await publish(readGameActivity(mode === GAMEPAD_MODE));
+        if (gamepad !== undefined) bigPictureActive = gamepad;
+        const state = readGameActivity(gamepad === true);
+        await publish(bigPictureActive ? state : "inactive");
       }
     } catch {
       token = null;
@@ -579,13 +610,13 @@ export default definePlugin(() => {
 
   try {
     lifetimeRegistration = globals.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.(event => {
-      void publish(activity.lifetime(event));
+      const state = activity.lifetime(event);
+      if (bigPictureActive) void publish(state);
     });
     modeRegistration = globals.SteamClient?.UI?.RegisterForUIModeChanged?.(mode => {
-      if (mode !== GAMEPAD_MODE) {
-        activity.sample(Date.now(), false, !!lifetimeRegistration, undefined, undefined);
-        void publish("unknown");
-      }
+      bigPictureActive = mode === GAMEPAD_MODE;
+      readGameActivity(false);
+      void publish(bigPictureActive ? "unknown" : "inactive");
     });
   } catch {
     // The poller keeps reporting unknown when Steam APIs are unavailable.
@@ -610,8 +641,8 @@ export default definePlugin(() => {
       const resolved = applied?.status === "updated" || applied?.status === "up_to_date";
       return !resolved && (row.status === "available" || row.recovery_pending);
     });
-    const restart = restartStatus(latest);
-    const restartLabel = latest?.restart_pending === true ? steamRestartLabel() : null;
+    const restart = restartStatus(current.restart_pending, latest);
+    const restartLabel = current.restart_pending ? steamRestartLabel() : null;
     const summaryText = summary(current, available.length);
     return (
       <PanelSection>
@@ -658,7 +689,7 @@ export default definePlugin(() => {
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={!!current.operation || !current.can_apply_once}
             onClick={() => { void updateStatus(applyOnce); }}>
-            Apply Updates Once
+            Apply Updates
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -666,15 +697,15 @@ export default definePlugin(() => {
             disabled={!current.automatic && (!current.can_enable || current.operation === "apply")}
             onChange={(enabled) => { void updateStatus(() => configure(enabled)); }} />
         </PanelSectionRow>
+        <ShortcutControls shortcut={currentShortcut}
+          restartBlocked={current.game_state === "playing" || current.operation === "apply"}
+          showRestart={!restartLabel} run={runShortcut} cancelAdd={() => setShortcut({ confirmInline: false })} />
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={() => { setDetailsOpen(open => !open); }}>
             {detailsOpen ? "Hide Details" : "View Details"}
           </ButtonItem>
         </PanelSectionRow>
-        {detailsOpen && (
-          <UpdateDetails current={current} summaryText={summaryText} showShortcutRestart={!restartLabel} shortcut={currentShortcut}
-            runShortcut={runShortcut} cancelAdd={() => setShortcut({ confirmInline: false })} />
-        )}
+        {detailsOpen && <UpdateDetails current={current} summaryText={summaryText} />}
       </PanelSection>
     );
   }

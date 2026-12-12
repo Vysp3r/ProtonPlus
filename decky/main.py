@@ -1,6 +1,7 @@
 """Decky Loader API v1 backend."""
 
 import asyncio
+import logging
 import os
 import time
 import uuid
@@ -8,10 +9,12 @@ from pathlib import Path
 
 from protonplus_updater import (
     DetachedUpdater, MAX_AGE_MS, Scheduler, StateDirectory, arm_shortcut_watch, request_shortcut,
-    restart_is_clear, shortcut_unavailable, steam_session, steam_account, wall_ms,
+    restart_is_clear, shortcut_unavailable, steam_client_identity, steam_session,
+    steam_account, wall_ms, watch_steam_restart,
 )
 
 RESTART_REFRESH_SECONDS = 30
+CLEARED_RESTART_REPORT = "cleared-restart-report.json"
 
 
 class Plugin:
@@ -32,6 +35,8 @@ class Plugin:
         self.restart_refresh = None
         self.next_restart_refresh = 0
         self.cleared_restart_report = None
+        self.steam_restart = None
+        self.steam_restart_token = None
 
     async def _main(self):
         try:
@@ -48,10 +53,10 @@ class Plugin:
     async def _schedule(self):
         while True:
             await asyncio.sleep(1)
-            self.scheduler.tick(self._current_state())
+            self.scheduler.tick(self._current_state(), allow_apply=not self._steam_restart_pending())
 
     def _current_state(self):
-        if self._current_session_mode() is not True:
+        if self._current_session_mode() is None:
             return "unknown"
         return self.game_state
 
@@ -74,6 +79,12 @@ class Plugin:
     def _observation(self):
         return f"{self.session}\n{self.epoch}\n{self.observed_ms}\n{self.game_state}\n"
 
+    def _publish_observation(self):
+        if self.state.automatic:
+            self.state.write("observation-v1", self._observation())
+        elif self.scheduler.manual_epoch == self.epoch:
+            self.state.write("manual-observation-v1", self._observation())
+
     async def _unload(self):
         self._invalidate()
         self.observer = None
@@ -83,6 +94,8 @@ class Plugin:
             self.shortcut_startup.cancel()
         if self.restart_refresh:
             self.restart_refresh.cancel()
+        if self.steam_restart:
+            self.steam_restart.cancel()
         if self.scheduler:
             self.scheduler.stop()
 
@@ -108,40 +121,72 @@ class Plugin:
         if (
             self.observer is None or token != self.observer or type(sequence) is not int
             or sequence <= self.sequence or type(stamp) is not int
-            or not 0 <= wall_ms() - stamp < MAX_AGE_MS or status not in {"idle", "playing", "unknown"}
+            or not 0 <= wall_ms() - stamp < MAX_AGE_MS
+            or status not in ("idle", "playing", "unknown", "inactive")
         ):
             return False
         self.sequence = sequence
+        if status == "inactive":
+            self._invalidate()
+            return True
         # Block immediately on game-start signals, including while the host
-        # login-session probe is still in flight.
+        # login-session probe is still in flight. Keep the prior timestamp so
+        # this cannot renew ownership before the current login is verified.
         if status != "idle":
-            self._clear_observations()
             self.game_state = status
+            if self._current_session_mode() is not None:
+                self._publish_observation()
         session, gaming = await steam_session(os.geteuid())
         if token != self.observer or sequence != self.sequence or not 0 <= wall_ms() - stamp < MAX_AGE_MS:
             return False
         if session is None:
             self._invalidate()
             return True
-        if self.session != session or not 0 <= wall_ms() - self.observed_ms < MAX_AGE_MS:
+        if self.session != session or self._current_session_mode() is not gaming:
             self._invalidate()
         self.session = session
         self.gaming = gaming
         self.observed_ms = stamp
-        if not gaming:
-            return True
         self.game_state = status
-        if self.state.automatic:
-            self.state.write("observation-v1", self._observation())
-        elif self.scheduler.manual_epoch == self.epoch:
-            self.state.write("manual-observation-v1", self._observation())
-        self.scheduler.tick(status)
+        self._publish_observation()
+        self.scheduler.tick(status, allow_apply=not self._steam_restart_pending())
         return True
 
     async def check_updates(self):
         if self.scheduler:
             self.scheduler.request("check")
         return await self.get_status()
+
+    def _steam_restart_pending(self):
+        return self.steam_restart is not None and not self.steam_restart.done()
+
+    async def prepare_steam_restart(self):
+        gaming = self._current_session_mode()
+        if (not self.scheduler or gaming is None or self.game_state != "idle"
+                or self.scheduler.operation == "apply" or self.state.apply_progress()):
+            return None
+        home = self.state.path.parent
+        try:
+            root = (home / ".steam" / "root").resolve()
+            if not root.is_dir():
+                root = (home / ".local" / "share" / "Steam").resolve()
+        except (OSError, RuntimeError):
+            return None
+        previous = steam_client_identity(home, root)
+        if previous is None and not gaming:
+            return None
+        if self.steam_restart:
+            self.steam_restart.cancel()
+        # Applying and preparing a restart both reserve their operation before yielding.
+        self.steam_restart_token = uuid.uuid4().hex
+        self.steam_restart = asyncio.create_task(watch_steam_restart(home, root, previous, self.session, gaming))
+        return self.steam_restart_token
+
+    async def cancel_steam_restart(self, token):
+        if self.steam_restart and token == self.steam_restart_token:
+            self.steam_restart.cancel()
+            self.steam_restart = None
+            self.steam_restart_token = None
 
     async def get_shortcut_status(self):
         return await self._shortcut("status")
@@ -175,7 +220,7 @@ class Plugin:
 
     def _begin_manual_observation(self, epoch):
         if self.state.automatic or self.epoch != epoch or self._current_state() != "idle":
-            raise RuntimeError("Steam's update state changed. Wait for Gaming Mode to be idle and try again.")
+            raise RuntimeError("Steam's update state changed. Wait for Steam to be idle and try again.")
         return self.epoch, self._observation()
 
     async def set_automatic(self, enabled):
@@ -206,8 +251,6 @@ class Plugin:
         if capabilities.get("manual_apply") is not True:
             return "manual_apply_unsupported"
         gaming = self._current_session_mode()
-        if gaming is False:
-            return "desktop_mode"
         if gaming is None:
             return "session_unknown"
         game_state = self._current_state()
@@ -215,9 +258,7 @@ class Plugin:
             return "game_running"
         if game_state != "idle":
             return "game_state_unknown"
-        if self.scheduler.operation:
-            return "operation_in_progress"
-        if self.state.apply_progress():
+        if self.scheduler.operation or self._steam_restart_pending() or self.state.apply_progress():
             return "operation_in_progress"
         check = reports["check"] or {}
         apply = reports["apply"] or {}
@@ -234,16 +275,20 @@ class Plugin:
         return None if available else "no_updates"
 
     async def _refresh_restart(self, report_key):
-        if await asyncio.to_thread(restart_is_clear):
+        if await asyncio.to_thread(restart_is_clear, report_key["native"]):
             self.cleared_restart_report = report_key
+            try:
+                self.state.write_json(CLEARED_RESTART_REPORT, report_key)
+            except OSError:
+                logging.getLogger(__name__).warning("Could not save the confirmed Steam restart status", exc_info=True)
         self.next_restart_refresh = time.monotonic() + RESTART_REFRESH_SECONDS
 
     def _current_restart_report(self, action, report):
         batch = report.get("batch")
         if not batch or batch.get("restart_pending") is not True:
             return batch
-        report_key = (action, report["at"])
-        if report_key == self.cleared_restart_report:
+        report_key = {"action": action, "at": report["at"], "native": report.get("native") is True}
+        if report_key == self.cleared_restart_report or report_key == self.state.read_json(CLEARED_RESTART_REPORT):
             return {**batch, "restart_pending": False}
         if ((not self.restart_refresh or self.restart_refresh.done())
                 and time.monotonic() >= self.next_restart_refresh):
@@ -256,7 +301,8 @@ class Plugin:
                     "operation": None, "error": self.error, "last_check": None, "check": None, "apply": None,
                     "progress": None, "waiting_for_idle": False,
                     "gaming_session": None, "can_apply_once": False, "apply_once_reason": "updater_unavailable",
-                    "last_apply": None, "last_apply_report": None, "last_apply_error": None}
+                    "last_apply": None, "last_apply_report": None, "last_apply_error": None,
+                    "restart_pending": False}
 
         reports = self._reports()
         latest = self._latest_report(reports)
@@ -264,6 +310,15 @@ class Plugin:
         apply = reports["apply"] or {}
         apply_reason = self._apply_once_reason(reports)
         show_apply = apply.get("at", 0) >= check.get("at", 0) and apply.get("batch") is not None
+        check_batch = check.get("batch") if show_apply else self._current_restart_report("check", check)
+        apply_batch = self._current_restart_report("apply", apply) if show_apply else None
+        restart_pending = (apply_batch or check_batch or {}).get("restart_pending")
+        if restart_pending is None and not show_apply:
+            last_restart_check = check.get("last_restart_check") or {}
+            if last_restart_check and last_restart_check["at"] > apply.get("at", 0):
+                restart_pending = self._current_restart_report("check", last_restart_check)["restart_pending"]
+            else:
+                restart_pending = (self._current_restart_report("apply", apply) or {}).get("restart_pending")
         progress = self.state.apply_progress()
         return {
             "automatic": self.state.automatic,
@@ -280,8 +335,9 @@ class Plugin:
             "last_apply": apply.get("at"),
             "last_apply_report": apply.get("batch"),
             "last_apply_error": apply.get("error"),
-            "check": check.get("batch") if show_apply else self._current_restart_report("check", check),
-            "apply": self._current_restart_report("apply", apply) if show_apply else None,
+            "check": check_batch,
+            "apply": apply_batch,
+            "restart_pending": restart_pending is True,
         }
 
     async def claim_notice(self, token):

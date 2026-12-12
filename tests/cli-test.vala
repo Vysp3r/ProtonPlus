@@ -210,6 +210,7 @@ namespace AppTests.CliTest {
         Test.add_func ("/cli/companion-shortcut/staged-create-and-launch-id", test_companion_shortcut);
         Test.add_func ("/cli/companion-shortcut/ambiguous-profile-and-shortcut", test_companion_shortcut_conflicts);
         Test.add_func ("/cli/companion-shortcut/preserves-existing-identity", test_companion_shortcut_preserves_existing_identity);
+        Test.add_func ("/cli/companion-shortcut/native-target", test_companion_native_shortcut);
         Test.add_func ("/cli/companion-shortcut/late-id-collision", test_companion_shortcut_late_collision);
         Test.add_func ("/cli/uninstall-uses-target-aware-process-policy", test_uninstall_uses_target_aware_process_policy);
     }
@@ -1448,14 +1449,14 @@ namespace AppTests.CliTest {
         public uint installs;
 
         public static void save (Utils.VDF.Shortcuts shortcuts, string executable, string name = "ProtonPlus",
-            uint appid = APPID) {
+            uint appid = APPID, string? launch_options = null) {
             Utils.VDF.Shortcut shortcut = {};
             shortcut.AppName = name;
             shortcut.AppID = (int32) appid;
             shortcut.DevkitGameID = "";
             shortcut.Exe = executable;
             shortcut.FlatpakAppID = "";
-            shortcut.LaunchOptions =
+            shortcut.LaunchOptions = launch_options ??
                 "LC_ALL='en_US.UTF-8' %command% \"run\" \"--branch=stable\" \"--arch=x86_64\" \"--command=protonplus\" \"com.vysp3r.ProtonPlus\"";
             shortcut.ShortcutPath = "";
             shortcut.StartDir = "./";
@@ -1513,10 +1514,10 @@ namespace AppTests.CliTest {
                 "\"76561197960265730\" { \"PersonaName\" \"Active\" \"MostRecent\" \"1\" } }"));
         }
 
-        public Json.Object command (string action, int expected_exit = 0) {
+        public Json.Object command (string action, int expected_exit = 0, bool flatpak = true) {
             var output = new ProtonPlus.CLI.RecordingCliOutputSink ();
             var handler = new ProtonPlus.CLI.Handler (launcher_list (steam), output);
-            handler.configure_companion_shortcut_fixture (configuration);
+            handler.configure_companion_shortcut_fixture (configuration, flatpak);
             assert (run_cli ({ "protonplus", "companion-shortcut", action, "--json" }, handler) == expected_exit);
             var parser = new Json.Parser ();
             try { parser.load_from_data (output.stdout_text); }
@@ -1534,6 +1535,8 @@ namespace AppTests.CliTest {
 
     private void test_companion_shortcut () {
         var fixture = new CompanionShortcutFixture ();
+        assert (Utils.Filesystem.modify_file (fixture.loginusers,
+            "\"users\" { \"76561197960265730\" { \"PersonaName\" \"Active\" } }"));
         assert (fixture.command ("status").get_string_member ("status") == "missing");
         var created = fixture.command ("create");
         assert (created.get_string_member ("status") == "restart_required");
@@ -1613,6 +1616,28 @@ namespace AppTests.CliTest {
             assert (fixture.command ("create", 1).get_string_member ("reason") == "shortcut_conflict");
         } catch (Error error) {
             Test.fail_printf ("%s", error.message);
+        }
+    }
+
+    private void test_companion_native_shortcut () {
+        var fixture = new CompanionShortcutFixture ();
+        var executable = Path.build_filename (fixture.root, "protonplus");
+        assert (Utils.Filesystem.modify_file (executable, "#!/bin/sh\nexit 0\n"));
+        assert (FileUtils.chmod (executable, 0755) == 0);
+        var path = Environment.get_variable ("PATH");
+        Environment.set_variable ("PATH", fixture.root + ":" + (path ?? ""), true);
+        try {
+            CompanionShortcutMutator.save (Utils.VDF.Shortcuts.empty (fixture.path), executable,
+                "ProtonPlus", CompanionShortcutMutator.APPID, "LC_ALL='en_US.UTF-8' %command%");
+            var native = fixture.command ("status", 0, false);
+            assert (native.get_int_member ("shortcut_app_id") == CompanionShortcutMutator.APPID);
+            assert (native.get_string_member ("status") == "ready");
+            assert (fixture.command ("status", 1).get_string_member ("reason") == "shortcut_conflict");
+        } finally {
+            if (path == null)
+                Environment.unset_variable ("PATH");
+            else
+                Environment.set_variable ("PATH", (!) path, true);
         }
     }
 
@@ -2170,6 +2195,7 @@ namespace AppTests.CliTest {
     private void test_companion_manual_apply () {
         var fixture = new CompanionFixture ();
         try {
+            fixture.policy.mode = GamingUpdateSessionMode.DESKTOP;
             var installed = fixture.seed_update ();
             fixture.cache_update ();
             // Automatically published observations alone cannot authorize a manual apply.
@@ -2180,6 +2206,8 @@ namespace AppTests.CliTest {
             var playing = companion_result (fixture.apply (), fixture.runner);
             assert_slot_status (playing, "deferred");
             assert (playing.get_string_member ("reason") == "game_running");
+            fixture.policy.observe ("unknown", 0, null, "manual", true);
+            assert (companion_result (fixture.apply (), fixture.runner).get_string_member ("reason") == "game_state_unknown");
             fixture.policy.observe ("idle", 7000, null, "manual", true);
             assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
             fixture.policy.observe ("idle", 0, "previous-login", "manual", true);
@@ -2194,6 +2222,16 @@ namespace AppTests.CliTest {
             assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
             assert (revoke_at_stage.exercised && Utils.Metadata.load (installed).tag == "v1");
 
+            fixture.policy.observe ("idle", 0, null, "manual", true);
+            var switch_at_stage = new FinalStageQuery (installed, () => {
+                fixture.policy.mode = GamingUpdateSessionMode.GAMING;
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (switch_at_stage));
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (switch_at_stage.exercised && Utils.Metadata.load (installed).tag == "v1");
+
+            fixture.policy.mode = GamingUpdateSessionMode.DESKTOP;
             fixture.policy.observe ("idle", 0, null, "manual", true);
             var enable_at_stage = new FinalStageQuery (installed, () => {
                 fixture.policy.enable ();
@@ -2287,19 +2325,29 @@ namespace AppTests.CliTest {
             assert (native_source.requests == 0 && other_source.requests == 2);
 
             fixture.policy.mode = GamingUpdateSessionMode.DESKTOP;
+            fixture.policy.observe ("playing");
             assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
-            assert (native_source.requests == 1 && other_source.requests == 3);
+            assert (native_source.requests == 0 && other_source.requests == 3);
+            fixture.policy.observe ("unknown");
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 0 && other_source.requests == 4);
+            fixture.policy.observe ("unknown", 7000);
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 1 && other_source.requests == 5);
+            fixture.policy.disconnect_observer ();
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 2 && other_source.requests == 6);
 
             fixture.policy.mode = GamingUpdateSessionMode.GAMING;
             fixture.policy.session_id = "new-login";
             assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
-            assert (native_source.requests == 1 && other_source.requests == 4);
+            assert (native_source.requests == 2 && other_source.requests == 7);
 
             fixture.policy.disable ();
             fixture.policy.observe ("idle", 0, null, "manual", true);
             Test.message ("Manual apply observation leaves automatic scheduling with the timer");
             assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
-            assert (native_source.requests == 2 && other_source.requests == 5);
+            assert (native_source.requests == 3 && other_source.requests == 8);
 
             var installed = fixture.seed_update ();
             fixture.cache_update ();
@@ -2312,7 +2360,7 @@ namespace AppTests.CliTest {
             assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
             assert (enable_at_stage.exercised);
             assert (Utils.Metadata.load (installed).tag == "v1");
-            assert (other_source.requests == 6);
+            assert (other_source.requests == 9);
         } finally {
             fixture.close ();
         }

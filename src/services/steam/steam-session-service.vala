@@ -313,7 +313,7 @@ namespace ProtonPlus.Services {
         }
 
         public NativeProcessQuery query_native_processes () {
-            if (companion_host_probe && Globals.IS_FLATPAK)
+            if (companion_host_probe)
                 return query_companion_native_anchors ();
             var processes = new Gee.ArrayList<SteamProcessRecord> ();
             try {
@@ -392,8 +392,10 @@ done
 
         private NativeProcessQuery query_companion_native_anchors () {
             try {
-                var output = Utils.System.query_process ({ "flatpak-spawn", "--host", "/bin/sh", "-c", COMPANION_PROCESS_QUERY },
-                    "Unable to observe native Steam from the Flatpak.", 2500);
+                string[] command = Globals.IS_FLATPAK
+                    ? new string[] { "flatpak-spawn", "--host", "/bin/sh", "-c", COMPANION_PROCESS_QUERY }
+                    : new string[] { "/bin/sh", "-c", COMPANION_PROCESS_QUERY };
+                var output = Utils.System.query_process (command, "Unable to observe native Steam.", 2500);
                 return NativeProcessQuery.from_companion_output (output);
             } catch (Error e) {
                 return new NativeProcessQuery (false, null, e.message);
@@ -442,14 +444,8 @@ done
         }
 
         public bool is_steamos_gaming_mode () {
-            return environment_identifies_gamescope ("XDG_CURRENT_DESKTOP")
-                || environment_identifies_gamescope ("XDG_SESSION_DESKTOP")
-                || environment_identifies_gamescope ("DESKTOP_SESSION");
-        }
-
-        private bool environment_identifies_gamescope (string name) {
-            var value = Environment.get_variable (name);
-            return value != null && ((!) value).down ().contains ("gamescope");
+            return Utils.System.is_gamescope_session (Environment.get_variable ("XDG_CURRENT_DESKTOP"),
+                Environment.get_variable ("XDG_SESSION_DESKTOP"), Environment.get_variable ("DESKTOP_SESSION"));
         }
     }
 

@@ -44,9 +44,35 @@ test("corroborated idle clears a launch whose exit was missed during suspend", (
   assert.equal(state.sample(76_000, true, true, false, []), "idle");
 });
 
+test("continuous idle clears a missed exit and a new launch resets the idle window", () => {
+  const state = new GameActivity();
+  state.lifetime({ bRunning: true, unAppID: 42, nInstanceID: 1 });
+  assert.equal(state.sample(0, true, true, true, [running]), "playing");
+  for (let now = 2_000; now <= 14_000; now += 2_000) {
+    assert.equal(state.sample(now, true, true, false, []), "playing");
+  }
+  assert.equal(state.lifetime({ bRunning: true, unAppID: 77, nInstanceID: 1 }), "playing");
+  for (let now = 16_000; now < 32_000; now += 2_000) {
+    assert.equal(state.sample(now, true, true, false, []), "playing");
+  }
+  assert.equal(state.sample(32_000, true, true, false, []), "idle");
+});
+
 test("mistyped shortcut lifetime event invalidates previous idle evidence", () => {
   const state = new GameActivity();
   for (let now = 0; now <= 16_000; now += 2_000) state.sample(now, true, true, false, []);
   assert.equal(state.lifetime({ bRunning: true, unAppID: 0 }), "unknown");
   assert.equal(state.sample(18_000, true, true, false, []), "unknown");
+});
+
+test("either live Steam query can identify a game while an idle decision needs both", () => {
+  const state = new GameActivity();
+  assert.equal(state.sample(0, true, false, true, undefined), "playing");
+  assert.equal(state.sample(2_000, true, true, undefined, [running]), "playing");
+  assert.equal(state.sample(4_000, true, true, undefined, [ready]), "unknown");
+  assert.equal(state.sample(6_000, false, true, true, [running]), "unknown");
+  for (let now = 8_000; now < 24_000; now += 2_000) {
+    assert.equal(state.sample(now, true, true, false, []), "unknown");
+  }
+  assert.equal(state.sample(24_000, true, true, false, []), "idle");
 });

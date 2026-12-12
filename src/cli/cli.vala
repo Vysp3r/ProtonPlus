@@ -296,6 +296,7 @@ namespace ProtonPlus.CLI {
         private Services.SteamRestartStateStore? companion_state_store;
         private Cancellable? companion_cancellable;
         private Services.SteamConfigurationService? fixture_shortcut_configuration;
+        private bool fixture_shortcut_flatpak;
         public CliOutputSink output_sink { get; private set; }
 
         public Handler (Gee.LinkedList<Models.Launcher>? fixture_launchers = null,
@@ -312,8 +313,9 @@ namespace ProtonPlus.CLI {
             companion_cancellable = cancellable;
         }
 
-        public void configure_companion_shortcut_fixture (Services.SteamConfigurationService configuration) {
+        public void configure_companion_shortcut_fixture (Services.SteamConfigurationService configuration, bool flatpak = true) {
             fixture_shortcut_configuration = configuration;
+            fixture_shortcut_flatpak = flatpak;
         }
 
         public static int run_process (string[] args) {
@@ -1009,8 +1011,7 @@ namespace ProtonPlus.CLI {
         }
 
         private static bool companion_platform_supported () {
-            return Posix.geteuid () != 0 && FileUtils.test ("/.flatpak-info", FileTest.IS_REGULAR) &&
-                Utils.System.get_flatpak_host_os_id () == "steamos";
+            return Posix.geteuid () != 0;
         }
 
         private async Services.SteamCompanionShortcutResult companion_shortcut (string action) {
@@ -1036,20 +1037,21 @@ namespace ProtonPlus.CLI {
                 if (fixture_launchers != null)
                     return new Services.SteamCompanionShortcutResult ("unavailable", "configuration_unavailable");
                 if (action == "create" && (yield new Services.GamingUpdatePolicy ().session ()).mode
-                    != Services.GamingUpdateSessionMode.GAMING)
+                    == Services.GamingUpdateSessionMode.UNKNOWN)
                     return new Services.SteamCompanionShortcutResult ("unavailable", "gaming_mode_required");
                 var sessions = new Services.SteamSessionService.for_companion ();
                 var restarts = new Services.SteamRestartManager (sessions, new Services.SteamRestartStateStore ());
                 configuration = new Services.SteamConfigurationService (sessions, restarts);
             }
-            var result = configuration.companion_shortcut (profile, action);
+            var flatpak = fixture_shortcut_configuration != null ? fixture_shortcut_flatpak : Globals.IS_FLATPAK;
+            var result = configuration.companion_shortcut (profile, action, flatpak);
             if (action == "watch") {
                 var deadline = get_monotonic_time () + 10 * 60 * TimeSpan.SECOND;
                 while ((result.status == "restart_required" || result.reason == "configuration_busy") &&
                     get_monotonic_time () < deadline) {
                     Timeout.add (300, companion_shortcut.callback);
                     yield;
-                    result = configuration.companion_shortcut (profile, action);
+                    result = configuration.companion_shortcut (profile, action, flatpak);
                 }
                 if (result.status == "restart_required")
                     result.reason = "restart_timeout";
@@ -1110,7 +1112,7 @@ namespace ProtonPlus.CLI {
                 root.set_string_member ("status", "failed");
                 root.set_string_member ("reason", supported ? "launcher_unavailable" : "unsupported_platform");
                 output.error ("%s\n", supported ? _ ("Native Steam was not found.") :
-                    _ ("The companion requires Flatpak ProtonPlus on SteamOS."));
+                    _ ("Run the ProtonPlus companion as the Steam user."));
                 print_json (root);
                 return 1;
             }

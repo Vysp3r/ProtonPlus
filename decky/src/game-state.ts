@@ -8,7 +8,7 @@ const IDLE_EVIDENCE_MS = 15_000;
 const MAX_SAMPLE_GAP_MS = 5_000;
 
 export class GameActivity {
-  private readonly instances = new Map<string, boolean>();
+  private readonly instances = new Set<string>();
   private emptySince: number | undefined;
   private lastSample: number | undefined;
 
@@ -22,7 +22,7 @@ export class GameActivity {
       return "unknown";
     }
     const key = `${id >>> 0}:${Number.isSafeInteger(instance) ? instance : ""}`;
-    if (event.bRunning) this.instances.set(key, true);
+    if (event.bRunning) this.instances.add(key);
     else this.instances.delete(key);
     return this.instances.size > 0 ? "playing" : "unknown";
   }
@@ -33,24 +33,21 @@ export class GameActivity {
     const available = live && registration && typeof anyRunning === "boolean" && Array.isArray(apps);
     if (gap || !available) {
       this.emptySince = undefined;
-      for (const key of this.instances.keys()) this.instances.set(key, false);
     }
-    if (!available) return "unknown";
-    if (anyRunning || apps.some(holdsUpdate)) {
+    if (live && (anyRunning === true || (Array.isArray(apps) && apps.some(holdsUpdate)))) {
       this.emptySince = undefined;
       return "playing";
     }
+    if (!available) return "unknown";
 
     this.emptySince ??= now;
     if (now - this.emptySince < IDLE_EVIDENCE_MS) {
       return this.instances.size > 0 ? "playing" : "unknown";
     }
-    // A suspended UI can miss an exit callback. Discard old event evidence
-    // only after both live Steam queries agree continuously that nothing runs.
-    for (const [key, observed] of this.instances) {
-      if (!observed) this.instances.delete(key);
-    }
-    return this.instances.size > 0 ? "playing" : "idle";
+    // Both Steam queries have agreed that nothing is running since the last
+    // lifetime event, so remembered launches can no longer block updates.
+    this.instances.clear();
+    return "idle";
   }
 }
 

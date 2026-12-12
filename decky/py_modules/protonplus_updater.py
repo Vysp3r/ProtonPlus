@@ -7,6 +7,7 @@ import os
 import pwd
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -21,21 +22,22 @@ FLATPAK = "/usr/bin/flatpak"
 LOGINCTL = "/usr/bin/loginctl"
 SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
-COMMANDS = {
-    action: (FLATPAK, "run", APP_ID, "companion-updates", action, "--json")
-    for action in ("capabilities", "check", "apply")
-}
-RESTART_STATUS_COMMAND = (FLATPAK, "run", APP_ID, "companion-updates", "restart-status", "--json")
-SHORTCUT_COMMANDS = {
-    action: (FLATPAK, "run", APP_ID, "companion-shortcut", action, "--json")
-    for action in ("status", "create", "watch")
-}
+STEAM = "/usr/bin/steam"
+FLATPAK_APP = (FLATPAK, "run", APP_ID)
+UPDATE_ACTIONS = ("capabilities", "check", "apply")
 MAX_AGE_MS = 6_000
 WORK_INTERVAL = 60 * 60
 RETRY_INTERVAL = 30
+SESSION_RETRY_INTERVAL = 5
+STEAM_RESTART_TIMEOUT = 180
 APPLY_PROGRESS_FILE = "apply-progress-v1.json"
 PROGRESS_PREFIX = "protonplus-progress-v1 "
 PROGRESS_PHASES = {"preparing", "downloading", "waiting_for_download", "installing"}
+
+
+class SteamSessionUnavailable(RuntimeError):
+    def __init__(self):
+        super().__init__("Waiting for Steam's user session. ProtonPlus will retry shortly.")
 
 
 def steam_account():
@@ -43,7 +45,7 @@ def steam_account():
     try:
         user = pwd.getpwnam(os.environ["DECKY_USER"])
     except KeyError as error:
-        raise RuntimeError("Decky did not identify the Steam user. Reload Decky in Gaming Mode.") from error
+        raise RuntimeError("Decky did not identify the Steam user. Reload Decky in Steam and retry.") from error
     if (
         os.getuid() == 0
         or os.getuid() != user.pw_uid
@@ -81,15 +83,30 @@ def host_environment():
     """Use the Steam user's manager environment independently of Decky's service."""
     user = steam_account()
     env = loader_environment()
-    runtime = Path(command_output(LOGINCTL, "show-user", str(user.pw_uid), "-p", "RuntimePath", "--value", env=env))
-    if not runtime.is_absolute() or runtime.stat().st_uid != user.pw_uid:
-        raise RuntimeError("Steam's user session is unavailable. Return to Gaming Mode and retry.")
+    try:
+        runtime_path = command_output(LOGINCTL, "show-user", str(user.pw_uid), "-p", "RuntimePath", "--value", env=env)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Steam runtime lookup failed: {getattr(error, 'stderr', None) or error}", file=sys.stderr)
+        runtime_path = ""
+    runtime = Path(runtime_path or f"/run/user/{user.pw_uid}")
     bus = runtime / "bus"
-    if not stat.S_ISSOCK(bus.stat().st_mode) or bus.stat().st_uid != user.pw_uid:
-        raise RuntimeError("Steam's user session bus is unavailable. Return to Gaming Mode and retry.")
+    try:
+        runtime_info = runtime.stat() if runtime.is_absolute() else None
+        if runtime_info is None or not stat.S_ISDIR(runtime_info.st_mode) or runtime_info.st_uid != user.pw_uid:
+            raise RuntimeError(f"Invalid Steam runtime directory: {runtime}")
+        bus_info = bus.stat()
+        if not stat.S_ISSOCK(bus_info.st_mode) or bus_info.st_uid != user.pw_uid:
+            raise RuntimeError(f"Invalid Steam user session bus: {bus}")
+    except OSError as error:
+        print(error, file=sys.stderr)
+        raise SteamSessionUnavailable() from error
     env["XDG_RUNTIME_DIR"] = str(runtime)
     env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus}"
-    session_env = command_output(SYSTEMCTL, "--user", "show-environment", env=env)
+    try:
+        session_env = command_output(SYSTEMCTL, "--user", "show-environment", env=env)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Steam user environment lookup failed: {getattr(error, 'stderr', None) or error}", file=sys.stderr)
+        raise SteamSessionUnavailable() from error
     for line in session_env.splitlines():
         try:
             tokens = shlex.split(line)
@@ -97,7 +114,9 @@ def host_environment():
             continue
         if len(tokens) == 1:
             key, separator, value = tokens[0].partition("=")
-            if separator and key not in {"HOME", "USER", "DECKY_USER", "DECKY_USER_HOME"}:
+            if separator and key not in {
+                "HOME", "USER", "DECKY_USER", "DECKY_USER_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+            }:
                 env[key] = value
     return env
 
@@ -123,17 +142,73 @@ async def steam_session(uid):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", session):
             return None, None
         properties = await session_probe(
-            LOGINCTL, "show-session", "-p", "Desktop", "-p", "Active", "-p", "User", "--", session,
+            LOGINCTL, "show-session", "-p", "Desktop", "-p", "Active", "-p", "Type", "-p", "User", "--", session,
         )
         fields = set(properties.lower().splitlines())
         if {"active=yes", f"user={uid}"} <= fields:
             if {"desktop=gamescope", "desktop=gamescope-wayland"} & fields:
                 return session, True
-            if {"desktop=kde", "desktop=plasma", "desktop=plasmawayland"} & fields:
+            if {"type=x11", "type=wayland"} & fields:
                 return session, False
     except (OSError, TimeoutError):
         pass
     return None, None
+
+
+def steam_process_identity(pid, root):
+    try:
+        proc = Path(f"/proc/{pid}")
+        executable = (proc / "exe").resolve(strict=True)
+        if executable.name != "steam" or not executable.is_relative_to(root) or proc.stat().st_uid != os.geteuid():
+            return None
+        fields = (proc / "stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()
+        if fields[0] not in {"Z", "X"}:
+            return pid, int(fields[19])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def steam_client_identity(home, root):
+    try:
+        pid = int((home / ".steam" / "steam.pid").read_text(encoding="utf-8"))
+        if pid > 0:
+            return steam_process_identity(pid, root)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+async def watch_steam_restart(home, root, previous, session, gaming):
+    """Wait for the replacement client and reopen Big Picture on the desktop."""
+    if previous is None:
+        # Gaming Mode can restart without a PID file. Keep the apply guard until the timeout.
+        await asyncio.sleep(STEAM_RESTART_TIMEOUT)
+        return
+    candidate = None
+    try:
+        async with asyncio.timeout(STEAM_RESTART_TIMEOUT):
+            while True:
+                await asyncio.sleep(2)
+                current = steam_client_identity(home, root)
+                if current is None or current[1] <= previous[1] or steam_process_identity(previous[0], root) == previous:
+                    candidate = None
+                    continue
+                if current != candidate:
+                    candidate = current
+                    continue
+                if gaming:
+                    return
+                env = await asyncio.to_thread(host_environment)
+                if (await steam_session(os.geteuid()) == (session, False)
+                        and steam_client_identity(home, root) == candidate):
+                    await asyncio.create_subprocess_exec(
+                        STEAM, "steam://open/bigpicture", env=env, start_new_session=True,
+                        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+                    )
+                return
+    except (OSError, RuntimeError, TimeoutError) as error:
+        print(f"Could not complete the Steam restart check: {error}", file=sys.stderr)
 
 
 class StateDirectory:
@@ -221,36 +296,37 @@ class StateDirectory:
         return None
 
 
-def require_protonplus(env):
+def native_app(env):
+    path = shutil.which("protonplus", path=env.get("PATH", os.defpath))
+    if path is None:
+        raise RuntimeError("Install a recent ProtonPlus package or Flatpak, then try again.")
+    return (os.path.abspath(path),)
+
+
+def find_protonplus(env):
     try:
         installed = subprocess.run(
             (FLATPAK, "list", "--app", "--columns=application"),
             capture_output=True, text=True, check=True, timeout=10, env=env,
         ).stdout.splitlines()
-    except FileNotFoundError as error:
-        raise RuntimeError("Flatpak is unavailable. Restore it through SteamOS and retry.") from error
+    except FileNotFoundError:
+        return native_app(env)
     except subprocess.CalledProcessError as error:
         if error.stderr:
             print(error.stderr.rstrip(), file=sys.stderr)
         raise RuntimeError("Flatpak could not list installed apps. See the ProtonPlus updater log and retry.") from error
-    if APP_ID not in installed:
-        raise RuntimeError("Install ProtonPlus from Discover in Desktop Mode, then check again.")
-
-
-def discover(env):
-    require_protonplus(env)
-    return invoke("capabilities", env)
+    return FLATPAK_APP if APP_ID in installed else native_app(env)
 
 
 def shortcut_unavailable(reason, message):
     return {"status": "unavailable", "shortcut_app_id": None, "reason": reason, "message": message}
 
 
-def invoke_shortcut(action, env):
+def invoke_shortcut(action, env, application):
     # The watch command observes Steam shutdown without managing Steam's
     # process. Its own lifetime is bounded independently of Decky.
     result = subprocess.run(
-        SHORTCUT_COMMANDS[action], capture_output=True, text=True, env=env,
+        (*application, "companion-shortcut", action, "--json"), capture_output=True, text=True, env=env,
         timeout=None if action == "watch" else 30,
     )
     if result.stderr:
@@ -273,7 +349,7 @@ def invoke_shortcut(action, env):
             raise ValueError("unexpected Steam shortcut app ID")
     except (KeyError, ValueError, TypeError):
         return shortcut_unavailable(
-            "shortcut_incompatible", "Update the ProtonPlus Flatpak in Desktop Mode to manage its Steam shortcut.",
+            "shortcut_incompatible", "Update ProtonPlus to manage its Steam shortcut.",
         )
     return {"status": status, "shortcut_app_id": app_id, "reason": reason}
 
@@ -281,18 +357,22 @@ def invoke_shortcut(action, env):
 def request_shortcut(action):
     try:
         env = host_environment()
-        require_protonplus(env)
-        return invoke_shortcut(action, env)
+        return invoke_shortcut(action, env, find_protonplus(env))
+    except SteamSessionUnavailable:
+        return shortcut_unavailable("shortcut_unavailable", "Steam's user session is starting. Try opening ProtonPlus again shortly.")
     except (KeyError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         return shortcut_unavailable("shortcut_unavailable", str(error))
 
 
-def restart_is_clear():
+def restart_is_clear(native=False):
     """Confirm that a previously reported reminder is no longer pending."""
     try:
+        env = host_environment()
+        application = native_app(env) if native else FLATPAK_APP
         result = subprocess.run(
-            RESTART_STATUS_COMMAND, capture_output=True, text=True, check=True, timeout=15, env=host_environment(),
+            (*application, "companion-updates", "restart-status", "--json"),
+            capture_output=True, text=True, check=True, timeout=15, env=env,
         )
         data = json.loads(result.stdout)
         return (
@@ -326,12 +406,12 @@ async def arm_shortcut_watch(state):
         os.close(lock)
 
 
-def stream_apply(env, update_progress):
+def stream_apply(command, env, update_progress):
     # Stdout contains the final reply. Keep it in a temporary file so it
     # cannot fill a second pipe while we read stderr progress and diagnostics.
     with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as response:
         with subprocess.Popen(
-            (*COMMANDS["apply"], "--progress"), stdout=response, stderr=subprocess.PIPE,
+            (*command, "--progress"), stdout=response, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace", env=env,
         ) as child:
             for line in child.stderr:
@@ -354,13 +434,14 @@ def stream_apply(env, update_progress):
         return response.read()
 
 
-def invoke(action, env, update_progress=None):
+def invoke(action, env, application, update_progress=None):
     # Apply may be inside a journaled filesystem transaction. Keep the worker
     # alive through receipt recording and rollback even if Decky exits.
+    command = (*application, "companion-updates", action, "--json")
     if update_progress:
-        stdout = stream_apply(env, update_progress)
+        stdout = stream_apply(command, env, update_progress)
     else:
-        result = subprocess.run(COMMANDS[action], capture_output=True, text=True, env=env,
+        result = subprocess.run(command, capture_output=True, text=True, env=env,
                                 timeout=None if action == "apply" else 120)
         stdout = result.stdout
         if result.stderr:
@@ -376,13 +457,13 @@ def invoke(action, env, update_progress=None):
             raise ValueError("missing batch results")
     except (ValueError, TypeError) as error:
         if action == "capabilities":
-            raise RuntimeError("Update the ProtonPlus Flatpak to v0.6.11 or later in Discover.") from error
+            raise RuntimeError("Update ProtonPlus to a release that supports the Decky companion.") from error
         raise RuntimeError("ProtonPlus did not return update results. Open ProtonPlus in Desktop Mode and retry.") from error
     return data
 
 
 def run_operation(state, operation):
-    """Worker entry point. Its inherited lock covers report persistence as well as Flatpak."""
+    """Worker entry point. Its inherited lock covers ProtonPlus and report persistence."""
     checked_at = wall_ms()
 
     def update_progress(progress):
@@ -395,29 +476,46 @@ def run_operation(state, operation):
         if operation == "apply":
             update_progress({"phase": None, "slot": None, "percent": None})
         env = host_environment()
-        capabilities = discover(env)
+        application = find_protonplus(env)
+        capabilities = invoke("capabilities", env, application)
         if not capabilities["supported"]:
-            raise RuntimeError("ProtonPlus requires native Steam on SteamOS with its own Flatpak installed.")
+            raise RuntimeError("Update ProtonPlus to a release that supports the companion on this Linux system.")
         if operation == "apply" and not capabilities["automatic_apply"]:
-            raise RuntimeError("Update the ProtonPlus Flatpak to a release with companion auto-apply.")
+            raise RuntimeError("Update ProtonPlus to a release with companion auto-apply.")
         if operation == "apply" and capabilities.get("apply_progress") is True:
             update_progress({"phase": "preparing", "slot": None, "percent": None})
-            batch = invoke(operation, env, update_progress)
+            batch = invoke(operation, env, application, update_progress)
         else:
-            batch = invoke(operation, env) if operation != "capabilities" else None
-        report = {"capabilities": capabilities, "batch": batch, "error": None, "at": checked_at}
-        if operation == "apply" and batch["updated_count"] > 0:
-            state.write_json(f"notice-{uuid.uuid4().hex}.json", {
-                "count": batch["updated_count"],
-                "restart_pending": batch.get("restart_pending"),
-                "receipt_warning": bool(batch.get("restart_warning") or any(
-                    row.get("restart_receipt_warning") for row in batch["results"]
-                )),
-            })
+            batch = invoke(operation, env, application) if operation != "capabilities" else None
+        report = {"capabilities": capabilities, "batch": batch, "error": None, "at": checked_at,
+                  "native": application != FLATPAK_APP}
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
-        report = {"capabilities": None, "batch": None, "error": str(error), "at": checked_at}
+        report = {"capabilities": None, "batch": None, "error": str(error), "at": checked_at,
+                  "session_unavailable": isinstance(error, SteamSessionUnavailable)}
+    batch = report["batch"] or {}
     try:
+        if operation == "check" and batch.get("restart_pending") is None:
+            # Carry the observation time forward so a later apply can supersede it.
+            previous = state.read_json("check.json") or {}
+            last_restart_check = previous.get("last_restart_check")
+            previous_pending = (previous.get("batch") or {}).get("restart_pending")
+            if type(previous_pending) is bool:
+                last_restart_check = {"at": previous["at"], "native": previous.get("native") is True,
+                                      "batch": {"restart_pending": previous_pending}}
+            if last_restart_check:
+                report["last_restart_check"] = last_restart_check
         state.write_json(operation + ".json", report)
+        if operation == "apply" and batch.get("updated_count", 0) > 0:
+            try:
+                state.write_json(f"notice-{uuid.uuid4().hex}.json", {
+                    "count": batch["updated_count"],
+                    "restart_pending": batch.get("restart_pending"),
+                    "receipt_warning": bool(batch.get("restart_warning") or any(
+                        row.get("restart_receipt_warning") for row in batch["results"]
+                    )),
+                })
+            except OSError as error:
+                print(f"Could not save the ProtonPlus update notification: {error}", file=sys.stderr)
     finally:
         if operation == "apply":
             state.remove(APPLY_PROGRESS_FILE)
@@ -468,6 +566,7 @@ class Scheduler:
         self.operation = None
         self.task = None
         self.next_check = 0
+        self.next_capabilities = None
         self.next_apply = 0
         self.apply_pending = False
         self.game_blocked = False
@@ -498,7 +597,9 @@ class Scheduler:
             result = (await self.updater.run(operation, begin_manual)
                       if manual_observation else await self.updater.run(operation))
             if result is None:
-                if operation == "check":
+                if operation == "capabilities":
+                    self.next_capabilities = self.clock() + SESSION_RETRY_INTERVAL
+                elif operation == "check":
                     self.error = "Another ProtonPlus batch is finishing."
                     self.next_check = self.clock() + RETRY_INTERVAL
                 elif operation == "apply":
@@ -508,8 +609,10 @@ class Scheduler:
                 return
             self.error = result["error"]
             batch = result["batch"]
+            session_unavailable = result.get("session_unavailable") is True
+            self.next_capabilities = self.clock() + SESSION_RETRY_INTERVAL if session_unavailable else None
             if operation == "check":
-                self.next_check = self.clock() + WORK_INTERVAL
+                self.next_check = self.clock() + (SESSION_RETRY_INTERVAL if session_unavailable else WORK_INTERVAL)
                 self.apply_pending = self.state.automatic and bool(batch and any(
                     row["status"] == "available" or row.get("recovery_pending")
                     for row in batch["results"]
@@ -518,21 +621,27 @@ class Scheduler:
                 self.game_blocked = False
             elif operation == "apply":
                 rows = batch["results"] if batch else []
-                self.apply_pending = self.state.automatic and any(
+                self.apply_pending = self.state.automatic and (session_unavailable or any(
                     row["status"] in {"deferred", "busy"} for row in rows
-                )
+                ))
                 self.game_blocked = any(row.get("reason") in {"game_running", "game_state_unknown"} for row in rows)
                 self.next_apply = self.clock() + RETRY_INTERVAL
         except (OSError, RuntimeError) as error:
             self.error = str(error)
+            self.next_capabilities = None
             self.next_check = self.clock() + WORK_INTERVAL
             self.apply_pending = False
         finally:
             self.manual_epoch = None
             self.operation = None
 
-    def tick(self, game_state):
-        if not self.state.automatic or self.operation:
+    def tick(self, game_state, *, allow_apply=True):
+        if self.operation:
+            return
+        if self.next_capabilities is not None and self.clock() >= self.next_capabilities:
+            self.request("capabilities")
+            return
+        if not self.state.automatic:
             return
         if self.apply_pending and self.game_blocked and game_state == "idle":
             self.game_blocked = False
@@ -541,7 +650,7 @@ class Scheduler:
             return
         if self.clock() >= self.next_check:
             self.request("check")
-        elif game_state == "idle" and self.apply_pending and self.clock() >= self.next_apply:
+        elif allow_apply and game_state == "idle" and self.apply_pending and self.clock() >= self.next_apply:
             self.request("apply")
 
     def stop(self):
@@ -555,7 +664,7 @@ if __name__ == "__main__":
         outcome = request_shortcut("watch")
         if outcome["status"] == "unavailable":
             print(outcome.get("message") or outcome["reason"], file=sys.stderr)
-    elif len(sys.argv) == 2 and sys.argv[1] in COMMANDS:
+    elif len(sys.argv) == 2 and sys.argv[1] in UPDATE_ACTIONS:
         run_operation(StateDirectory(Path(account.pw_dir) / ".protonplus-decky"), sys.argv[1])
     else:
         raise SystemExit(2)

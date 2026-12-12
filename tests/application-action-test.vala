@@ -8,6 +8,21 @@ namespace AppTests.ApplicationActionTest {
             "/application/shortcut-reference-actions",
             test_shortcut_reference_actions
         );
+        Test.add_func ("/application/steam-window-mode", test_steam_window_mode);
+    }
+
+    private void test_steam_window_mode () {
+        const string shortcut_game_id = "13880463985712562176";
+        assert (ProtonPlus.Widgets.Application.get_window_launch_mode (null, "gamescope", null, null)
+            == ProtonPlus.Widgets.WindowLaunchMode.SAVED);
+        assert (ProtonPlus.Widgets.Application.get_window_launch_mode ("0", "KDE", null, null)
+            == ProtonPlus.Widgets.WindowLaunchMode.SAVED);
+        assert (ProtonPlus.Widgets.Application.get_window_launch_mode ("invalid", "KDE", null, null)
+            == ProtonPlus.Widgets.WindowLaunchMode.SAVED);
+        assert (ProtonPlus.Widgets.Application.get_window_launch_mode (shortcut_game_id, "KDE", "plasma", null)
+            == ProtonPlus.Widgets.WindowLaunchMode.MAXIMIZED);
+        assert (ProtonPlus.Widgets.Application.get_window_launch_mode (shortcut_game_id, null, "Gamescope", null)
+            == ProtonPlus.Widgets.WindowLaunchMode.FULLSCREEN);
     }
 
     private void test_actions_and_accelerators () {

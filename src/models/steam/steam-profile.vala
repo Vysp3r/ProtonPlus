@@ -234,8 +234,11 @@ namespace ProtonPlus.Models {
                         return profiles;
                     most_recent = user.key;
                 }
-                if (most_recent == null)
-                    return profiles;
+                if (most_recent == null) {
+                    if (users.children.size != 1)
+                        return profiles;
+                    most_recent = users.children[0].key;
+                }
             }
 
             var userdata_hashtable = yield get_userdata_hashtable (launcher, out issue);
