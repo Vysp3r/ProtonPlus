@@ -778,7 +778,7 @@ namespace ProtonPlus.Widgets.Tools {
             list_box.remove_all ();
             // Legacy installed-state fallback depends on the new release names.
             tool.group.installed_tool_inventory.reproject ();
-            var stable = catalog.latest_stable_release ();
+            var stable = catalog.latest_release_for_installation ();
             if (tool is Models.Tools.ProviderTool && stable != null)
                 add_release_row (stable, Services.InstallJob.Mode.LATEST);
             foreach (var release in releases)
@@ -1086,6 +1086,31 @@ namespace ProtonPlus.Widgets.Tools {
                 games_requested (selected_job);
             });
             list_box.append (row);
+        }
+
+        internal void refresh_installed_state () {
+            if (filter == Filter.INSTALLED) {
+                refresh_installed_rows ();
+                return;
+            }
+
+            var latest = current_tool?.release_catalog?.latest_release_for_installation ();
+            for (var child = list_box.get_first_child (); child != null; child = child.get_next_sibling ()) {
+                var row = child as ReleaseRow;
+                if (row == null)
+                    continue;
+                var job = row.get_data<Services.InstallJob> ("job");
+                if (latest != null && job.mode == Services.InstallJob.Mode.LATEST && job.release != latest &&
+                    job.state != Services.InstallJob.State.BUSY_INSTALLING &&
+                    job.state != Services.InstallJob.State.BUSY_UPDATING &&
+                    job.state != Services.InstallJob.State.BUSY_REMOVING) {
+                    job.set_release_for_update (latest);
+                    row.set_release_action_available (apply_selected_variant_to_job (job));
+                }
+                row.refresh_installed_state ();
+            }
+            list_box.invalidate_filter ();
+            update_visibility ();
         }
 
         public void refresh_installed_rows () {
