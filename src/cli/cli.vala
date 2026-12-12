@@ -10,7 +10,7 @@ namespace ProtonPlus.CLI {
     private const string CMD_SYNC = "sync";
     private const string CMD_CLEANUP = "cleanup";
     private const string CMD_COMPANION_UPDATES = "companion-updates";
-    private const string COMPANION_USAGE = "companion-updates {capabilities | check | apply} --json";
+    private const string COMPANION_USAGE = "companion-updates {capabilities | check | apply | restart-status} --json [--progress]";
     private const string CMD_COMPANION_SHORTCUT = "companion-shortcut";
     private const string COMPANION_SHORTCUT_USAGE = "companion-shortcut {status | create | watch} --json";
 
@@ -416,8 +416,10 @@ namespace ProtonPlus.CLI {
 
             switch (command) {
             case CMD_COMPANION_UPDATES:
+                if (args.length == 5 && args[2] == "apply" && args[3] == OPT_JSON && args[4] == "--progress")
+                    break;
                 if (args.length != 4 || args[3] != OPT_JSON ||
-                    (args[2] != "capabilities" && args[2] != "check" && args[2] != "apply"))
+                    (args[2] != "capabilities" && args[2] != "check" && args[2] != "apply" && args[2] != "restart-status"))
                     return usage_error (usage);
                 break;
             case CMD_COMPANION_SHORTCUT:
@@ -477,7 +479,7 @@ namespace ProtonPlus.CLI {
         private async int run_command (string[] args) {
             var command = args[1];
             if (command == CMD_COMPANION_UPDATES)
-                return yield handle_companion_updates (args[2]);
+                return yield handle_companion_updates (args[2], args.length == 5);
             if (command == CMD_COMPANION_SHORTCUT)
                 return yield handle_companion_shortcut (args[2]);
             if (command == CMD_CLEANUP)
@@ -1071,7 +1073,7 @@ namespace ProtonPlus.CLI {
             return result.status == "unavailable" ? 1 : 0;
         }
 
-        private async int handle_companion_updates (string action) {
+        private async int handle_companion_updates (string action, bool show_progress) {
             var root = new Json.Object ();
             root.set_int_member ("schema_version", 1);
             root.set_string_member ("launcher_id", "steam-system");
@@ -1082,6 +1084,7 @@ namespace ProtonPlus.CLI {
             if (action == "capabilities") {
                 root.set_boolean_member ("automatic_apply", supported);
                 root.set_boolean_member ("manual_apply", supported);
+                root.set_boolean_member ("apply_progress", supported);
                 print_json (root);
                 return 0;
             }
@@ -1111,6 +1114,15 @@ namespace ProtonPlus.CLI {
                 print_json (root);
                 return 1;
             }
+            var state_store = companion_state_store ?? new Services.SteamRestartStateStore ();
+            var restart_manager = new Services.SteamRestartManager (
+                new Services.SteamSessionService.for_companion (), state_store);
+            if (action == "restart-status") {
+                append_companion_restart_status (root, launcher, state_store, restart_manager);
+                root.set_string_member ("status", "ok");
+                print_json (root);
+                return 0;
+            }
             if (fixture_launchers == null) {
                 var scope = new Gee.LinkedList<Models.Launcher> ();
                 scope.add (launcher);
@@ -1125,22 +1137,22 @@ namespace ProtonPlus.CLI {
 
             var apply = action == "apply";
             var installation = Services.InstallationService.instance;
-            var state_store = companion_state_store ?? new Services.SteamRestartStateStore ();
             var cancellable = companion_cancellable ?? new Cancellable ();
             var policy = companion_policy ?? new Services.GamingUpdatePolicy ();
             var configure_recorder = apply && fixture_launchers == null;
-            var restart_manager = new Services.SteamRestartManager (
-                new Services.SteamSessionService.for_companion (), state_store);
             if (configure_recorder) {
                 installation.configure_compatibility_process_guard (
                     new Services.CompatibilityProcessGuard.for_package (Globals.IS_FLATPAK));
                 installation.configure_steam_change_recorder (restart_manager);
             }
             Gee.List<Services.CompanionToolSlot> slots;
+            Services.InstallationService.CompanionProgress? progress = null;
+            if (show_progress)
+                progress = print_companion_progress;
             try {
                 var request = new Models.ReleaseCatalog.LatestLookupRequest (cancellable,
                     new Models.ReleaseCatalog.LatestLookupBatch ());
-                slots = yield installation.companion_updates (launcher, apply, policy, request);
+                slots = yield installation.companion_updates (launcher, apply, policy, request, progress);
             } finally {
                 if (configure_recorder)
                     installation.reset_lifecycle_configuration ();
@@ -1183,15 +1195,7 @@ namespace ProtonPlus.CLI {
                 }
             }
 
-            var saved = state_store.load ();
-            var target = launcher.get_steam_restart_target ();
-            var pending = restart_manager.companion_reports_pending (target, saved.records);
-            if (pending || (!receipt_warning && saved.error == null))
-                root.set_boolean_member ("restart_pending", pending);
-            if (saved.error != null) {
-                root.set_string_member ("restart_warning", "restart_state_unreadable");
-                output.error ("%s\n", saved.error);
-            }
+            append_companion_restart_status (root, launcher, state_store, restart_manager, receipt_warning);
 
             var canceled = cancellable.is_cancelled ();
             var batch_status = "ok";
@@ -1203,6 +1207,52 @@ namespace ProtonPlus.CLI {
             root.set_int_member ("updated_count", updated);
             print_json (root);
             return canceled ? 130 : failed > 0 ? 1 : 0;
+        }
+
+        private void print_companion_progress (Services.InstallJob? job) {
+            var phase = "preparing";
+            int64? percent = null;
+            switch (job?.step ?? Services.InstallJob.Step.NOTHING) {
+            case Services.InstallJob.Step.DOWNLOADING:
+                if (job.download_phase != Utils.Web.DownloadPhase.DOWNLOADING) {
+                    phase = "waiting_for_download";
+                } else if (job.progress != null) {
+                    phase = "downloading";
+                    percent = job.download_percentage;
+                }
+                break;
+            case Services.InstallJob.Step.EXTRACTING:
+            case Services.InstallJob.Step.MOVING:
+            case Services.InstallJob.Step.FINALIZING:
+                phase = "installing";
+                break;
+            default:
+                break;
+            }
+            var event = new Json.Object ();
+            event.set_string_member ("phase", phase);
+            set_optional_string (event, "slot", job == null || job.step == Services.InstallJob.Step.NOTHING ? "" :
+                Path.get_basename (job.install_location));
+            if (percent == null)
+                event.set_null_member ("percent");
+            else
+                event.set_int_member ("percent", (!) percent);
+            var node = new Json.Node (Json.NodeType.OBJECT);
+            node.set_object (event);
+            output_sink.write_stderr ("protonplus-progress-v1 %s\n".printf (Json.to_string (node, false)));
+        }
+
+        private void append_companion_restart_status (Json.Object root, Models.Launcher launcher,
+            Services.SteamRestartStateStore state_store, Services.SteamRestartManager restart_manager,
+            bool receipt_warning = false) {
+            var saved = state_store.load ();
+            var pending = restart_manager.companion_reports_pending (launcher.get_steam_restart_target (), saved.records);
+            if (pending || (!receipt_warning && saved.error == null))
+                root.set_boolean_member ("restart_pending", pending);
+            if (saved.error != null) {
+                root.set_string_member ("restart_warning", "restart_state_unreadable");
+                output.error ("%s\n", saved.error);
+            }
         }
 
         private static string companion_slot_status (ReturnCode code) {

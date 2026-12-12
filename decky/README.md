@@ -3,20 +3,20 @@
 The optional Decky companion checks for ProtonPlus compatibility tool updates
 in SteamOS Gaming Mode. **Check for Updates** refreshes release information.
 **Apply Updates Once** installs available updates when Steam reports idle
-and leaves the automatic setting as it was. Open **View Details** to see
-what is blocking application, the last attempt's per-tool results, and
-whether Steam needs a restart.
+and leaves the automatic setting as it was. The panel shows update progress
+and offers **Restart Steam** when a batch leaves a restart pending. Open
+**View Details** for game state and per-tool results.
 **Automatic updates** is off by default. Enabling it checks approximately
 once an hour and applies updates to managed stable Latest slots when Steam
 reports idle. The panel can stay closed. A batch that installs updates posts
 one Gaming Mode notification and uses the ProtonPlus restart receipt for its
 restart hint.
 
-In **View Details**, use **Add ProtonPlus to Steam** to queue a shortcut for
-the active Steam profile. If Steam is running, Decky watches for it to stop
-and ProtonPlus applies the queued change once Steam has stopped. Decky asks
-whether to open Steam's power menu or restart later. When the
-shortcut is ready, use **Open ProtonPlus** to launch it from Steam.
+In **View Details**, select **Open ProtonPlus**. If the active Steam profile
+needs a shortcut, confirm **Add Shortcut**. If Steam is running, Decky watches
+for it to stop and ProtonPlus applies the queued change once Steam has stopped.
+Choose **Restart Steam** once Gaming Mode is idle. On clients where the direct
+restart action is unavailable, Decky opens Steam's power menu.
 
 ## Requirements
 

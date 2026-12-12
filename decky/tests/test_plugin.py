@@ -155,6 +155,35 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.plugin.apply_updates_once())["apply_once_reason"], "session_unknown")
         self.assertIsNone(self.plugin.scheduler.task)
 
+    async def test_restart_refresh_keeps_batch_history_and_cannot_clear_a_newer_batch(self):
+        slot, capabilities = self.available_update()
+        self.state.write_json("apply.json", {
+            "at": self.now + 1, "capabilities": capabilities, "error": None,
+            "batch": {"results": [{**slot, "status": "updated"}], "restart_pending": True},
+        })
+        async def run_in_fixture(operation):
+            return operation()
+
+        with (
+            patch.object(backend, "restart_is_clear", return_value=True) as query,
+            patch.object(backend.asyncio, "to_thread", side_effect=run_in_fixture),
+        ):
+            status = await self.plugin.get_status()
+            self.assertTrue(status["apply"]["restart_pending"])
+            await self.plugin.restart_refresh
+            status = await self.plugin.get_status()
+            self.assertFalse(status["apply"]["restart_pending"])
+            self.assertTrue(status["last_apply_report"]["restart_pending"])
+            query.assert_called_once_with()
+
+            latest = self.state.read_json("check.json")
+            latest["at"] = self.now + 2
+            latest["batch"]["restart_pending"] = True
+            self.state.write_json("check.json", latest)
+            status = await self.plugin.get_status()
+            self.assertTrue(status["check"]["restart_pending"])
+            self.assertIsNone(status["apply"])
+
     async def test_shortcut_requests_only_arm_the_watcher_when_steam_must_restart(self):
         missing = {"status": "missing", "shortcut_app_id": None, "reason": None}
         queued = {"status": "restart_required", "shortcut_app_id": None, "reason": None}

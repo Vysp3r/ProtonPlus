@@ -822,8 +822,10 @@ namespace ProtonPlus.Services {
             }
         }
 
+        internal delegate void CompanionProgress (InstallJob? job);
+
         internal async Gee.List<CompanionToolSlot> companion_updates (Models.Launcher launcher, bool apply,
-            GamingUpdatePolicy policy, Models.ReleaseCatalog.LatestLookupRequest request) {
+            GamingUpdatePolicy policy, Models.ReleaseCatalog.LatestLookupRequest request, CompanionProgress? progress = null) {
             // Keep cancellation in the request so Vala's GTask returns the
             // outcomes already collected when the batch is canceled.
             var cancellable = request.cancellable;
@@ -868,7 +870,7 @@ namespace ProtonPlus.Services {
                     continue;
                 var checked = slot.code;
                 slot.code = gate != ReturnCode.RUNNER_INSTALLED ? gate :
-                    yield apply_companion_slot (slot, job, policy, request, apply_release);
+                    yield apply_companion_slot (slot, job, policy, request, apply_release, progress);
                 if (slot.code == ReturnCode.NOTHING_TO_UPDATE && !apply_release)
                     slot.code = checked;
             }
@@ -1016,7 +1018,8 @@ namespace ProtonPlus.Services {
         }
 
         private async ReturnCode apply_companion_slot (CompanionToolSlot slot, InstallJob job,
-            GamingUpdatePolicy policy, Models.ReleaseCatalog.LatestLookupRequest request, bool apply_release) {
+            GamingUpdatePolicy policy, Models.ReleaseCatalog.LatestLookupRequest request, bool apply_release,
+            CompanionProgress? progress) {
             var cancellable = request.cancellable;
             if (cancellable?.is_cancelled () == true)
                 return ReturnCode.RELEASE_LOOKUP_CANCELLED;
@@ -1037,6 +1040,12 @@ namespace ProtonPlus.Services {
                 return Source.REMOVE;
             });
             cancel_source.attach (MainContext.ref_thread_default ());
+            ulong step_handler = 0;
+            ulong progress_handler = 0;
+            if (progress != null) {
+                step_handler = job.notify["step"].connect (() => progress (job));
+                progress_handler = job.progress_updated.connect (() => progress (job));
+            }
             try {
                 if (cancellable?.is_cancelled () == true)
                     return ReturnCode.RELEASE_LOOKUP_CANCELLED;
@@ -1049,6 +1058,11 @@ namespace ProtonPlus.Services {
                 return (job.canceled || cancellable?.is_cancelled () == true) && code != ReturnCode.RUNNER_UPDATED
                     ? ReturnCode.RELEASE_LOOKUP_CANCELLED : code;
             } finally {
+                if (step_handler != 0) {
+                    job.disconnect (step_handler);
+                    job.disconnect (progress_handler);
+                    progress (null);
+                }
                 cancel_source.destroy ();
             }
         }

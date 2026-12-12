@@ -2,7 +2,7 @@ import { callable, definePlugin, toaster } from "@decky/api";
 import {
   ButtonItem, ConfirmModal, Navigation, PanelSection, PanelSectionRow, ToggleField, showModal, staticClasses,
 } from "@decky/ui";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentProps, useState, useSyncExternalStore } from "react";
 import { GameActivity, type GameState } from "./game-state";
 
 type Report = {
@@ -32,6 +32,9 @@ type Status = {
   can_apply_once: boolean;
   apply_once_reason: string | null;
   operation: "capabilities" | "check" | "apply" | null;
+  progress: { phase: "preparing" | "downloading" | "waiting_for_download" | "installing" | null;
+    slot: string | null; percent: number | null } | null;
+  waiting_for_idle: boolean;
   gaming_session: boolean | null;
   game_state: GameState;
   error: string | null;
@@ -51,6 +54,13 @@ type ShortcutStatus = {
   reason: string | null;
   message?: string;
 };
+type ShortcutAction = "open" | "create" | "restart";
+type ShortcutState = {
+  action: ShortcutAction | null;
+  result: ShortcutStatus | null;
+  error: string | null;
+  confirmInline: boolean;
+};
 
 const loadStatus = callable<[], Status>("get_status");
 const check = callable<[], Status>("check_updates");
@@ -66,6 +76,7 @@ const createShortcut = callable<[], ShortcutStatus>("create_shortcut");
 const initial: Status = {
   automatic: false, can_enable: false, can_apply_once: false, apply_once_reason: "operation_in_progress",
   operation: "capabilities", gaming_session: null, game_state: "unknown",
+  progress: null, waiting_for_idle: false,
   error: null, last_check: null, check: null, apply: null,
   last_apply: null, last_apply_report: null, last_apply_error: null,
 };
@@ -73,6 +84,7 @@ const initial: Status = {
 type Unregister = { unregister: () => void };
 type Steam = {
   Apps?: { RunGame?: (gameId: string, launchOptions: string, option: number, source: number) => void };
+  User?: { StartRestart?: (force: boolean) => void };
   UI?: { GetUIMode?: () => Promise<number>; RegisterForUIModeChanged?: (handler: (mode: number) => void) => Unregister };
   GameSessions?: {
     RegisterForAppLifetimeNotifications?: (handler: (event: Parameters<GameActivity["lifetime"]>[0]) => void) => Unregister;
@@ -132,8 +144,21 @@ function describeReason(reason?: string | null) {
 function summary(status: Status, available: number) {
   if (status.operation === "capabilities") return "Looking for the ProtonPlus Flatpak…";
   if (status.operation === "check") return "Checking for updates…";
-  if (status.operation === "apply") return "Applying available updates…";
+  if (status.operation === "apply") {
+    const progress = status.progress;
+    if (!progress?.phase) return "Applying available updates…";
+    const phases = {
+      preparing: "Preparing updates",
+      downloading: "Downloading",
+      waiting_for_download: "Waiting to resume download",
+      installing: "Installing",
+    };
+    const slot = progress.slot ? ` · ${progress.slot}` : "";
+    const percent = progress.phase === "downloading" && progress.percent != null ? ` · ${progress.percent}%` : "";
+    return phases[progress.phase] + slot + percent;
+  }
   if (status.error) return status.error;
+  if (status.waiting_for_idle) return "Updates ready. Waiting for Steam to be idle.";
   const report = status.apply ?? status.check;
   if (report?.status === "partial") return "Some slots could not be processed.";
   if (report?.status === "failed") return describeReason(report.reason) ?? "Some slots could not be processed.";
@@ -141,6 +166,12 @@ function summary(status: Status, available: number) {
   if (status.apply?.status === "deferred") return "Updates deferred.";
   if (status.apply?.updated_count) return updatedLabel(status.apply.updated_count);
   if (!status.check) return "Ready to check for updates.";
+  if (status.check.status === "ok" && status.check.results.length === 0) {
+    return "No managed Latest tools installed. Install a stable tool as Latest in ProtonPlus.";
+  }
+  if (report?.results.length && report.results.every(row => row.status === "up_to_date")) {
+    return "All managed Latest tools are up to date.";
+  }
   if (available === 0) return "No updates available.";
   if (status.automatic && status.game_state === "playing") return "Updates deferred while a game is running.";
   if (status.automatic && status.game_state === "unknown") return "Waiting for Steam to confirm that games are closed.";
@@ -160,14 +191,14 @@ const slotOutcomes: Record<string, string> = {
   failed: "Failed",
 };
 
-function restartStatus(report: Report | null, showClear = false) {
+function restartStatus(report: Report | null) {
   if (!report) return null;
   if (report.restart_pending === true) return "Restart Steam to load updated tools.";
   if (report.restart_pending === null || report.restart_warning ||
       report.results.some(row => row.restart_receipt_warning)) {
     return "ProtonPlus could not confirm the saved restart reminder.";
   }
-  return showClear ? "No Steam restart pending." : null;
+  return null;
 }
 
 const shortcutReasons: Record<string, string> = {
@@ -212,75 +243,48 @@ function restartIsQueued(result: ShortcutStatus) {
   return result.status === "restart_required" && !result.reason && !result.message;
 }
 
-function ShortcutControls({ askToRestart }: { askToRestart: () => void }) {
-  type Action = "check" | "create" | "open" | "restart";
-  const [result, setResult] = useState<ShortcutStatus | null>(null);
-  const [action, setAction] = useState<Action | null>("check");
-  const [error, setError] = useState<string | null>(null);
-  const active = useRef(false);
-  const pending = useRef(false);
+function steamRestartLabel() {
+  if (typeof globals.SteamClient?.User?.StartRestart === "function") return "Restart Steam";
+  return typeof Navigation?.OpenPowerMenu === "function" ? "Open Steam Power Menu" : null;
+}
 
-  async function run(nextAction: Action) {
-    if (pending.current) return;
-    pending.current = true;
-    setAction(nextAction);
-    setError(null);
-    try {
-      const next = await (nextAction === "create" ? createShortcut() : getShortcutStatus());
-      if (!active.current) return;
-      setResult(next);
-      if (nextAction === "open" && next.status === "ready") {
-        setError(launchShortcut(next.shortcut_app_id));
-      }
-      if (restartIsQueued(next)) {
-        if (nextAction === "create") askToRestart();
-        if (nextAction === "restart") {
-          try {
-            Navigation.OpenPowerMenu();
-          } catch {
-            setError("Open Steam’s power menu from the Steam button and choose Restart Steam.");
-          }
-        }
-      }
-    } catch {
-      if (active.current) setError("Could not reach ProtonPlus to manage the Steam shortcut. Check again.");
-    } finally {
-      pending.current = false;
-      if (active.current) setAction(null);
-    }
-  }
-
-  useEffect(() => {
-    active.current = true;
-    void run("check");
-    return () => { active.current = false; };
-  }, []);
-
+function ShortcutControls({ shortcut, restartBlocked, showRestart, run, cancelAdd }: {
+  shortcut: ShortcutState; restartBlocked: boolean; showRestart: boolean;
+  run: (action: ShortcutAction) => Promise<void>; cancelAdd: () => void;
+}) {
+  const { action, result, error, confirmInline } = shortcut;
   const status = result?.status;
   const shortcutMessage = result?.message ?? (result?.reason ? shortcutReasons[result.reason] : null);
-  const message = action === "check" || action === "restart" ? "Checking for the Steam shortcut…"
-    : action === "create" ? "Adding ProtonPlus to Steam…"
-    : action === "open" ? "Opening ProtonPlus…"
+  const message = action === "create" ? "Adding ProtonPlus to Steam…"
+    : action ? "Checking for the Steam shortcut…"
     : error ?? shortcutMessage ?? (status === "restart_required"
-      ? "Shortcut queued. Choose Restart Steam in the Steam power menu. If it is unavailable, switch to Desktop Mode, exit Steam, then return to Gaming Mode."
-      : status === "unavailable" ? "ProtonPlus shortcut setup is unavailable." : null);
-  const button: { action: Action; label: string } = status === "missing" ? { action: "create", label: "Add ProtonPlus to Steam" }
-    : status === "ready" ? { action: "open", label: "Open ProtonPlus" }
-    : { action: "check", label: "Check Steam Shortcut" };
-  const powerMenuAvailable = status === "restart_required" && !shortcutMessage &&
-    typeof Navigation?.OpenPowerMenu === "function";
+      ? "Shortcut queued. Restart Steam to finish adding ProtonPlus."
+      : status === "unavailable" ? "ProtonPlus shortcut setup is unavailable."
+      : confirmInline ? "Add ProtonPlus to your Steam library?" : null);
+  const restartLabel = showRestart && result && restartIsQueued(result) ? steamRestartLabel() : null;
   return (
     <>
       {message && <PanelSectionRow><div role="status">{message}</div></PanelSectionRow>}
       <PanelSectionRow>
-        <ButtonItem layout="below" disabled={action !== null} onClick={() => { void run(button.action); }}>
-          {button.label}
+        <ButtonItem layout="below" disabled={action !== null || confirmInline} onClick={() => { void run("open"); }}>
+          Open ProtonPlus
         </ButtonItem>
       </PanelSectionRow>
-      {powerMenuAvailable && (
+      {confirmInline && (
+        <>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={() => { void run("create"); }}>Add Shortcut</ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={cancelAdd}>Cancel</ButtonItem>
+          </PanelSectionRow>
+        </>
+      )}
+      {restartLabel && (
         <PanelSectionRow>
-          <ButtonItem layout="below" disabled={action !== null} onClick={() => { void run("restart"); }}>
-            Open Steam Power Menu
+          <ButtonItem layout="below" disabled={action !== null || restartBlocked}
+            onClick={() => { void run("restart"); }}>
+            {restartLabel}
           </ButtonItem>
         </PanelSectionRow>
       )}
@@ -288,8 +292,9 @@ function ShortcutControls({ askToRestart }: { askToRestart: () => void }) {
   );
 }
 
-function UpdateDetails({ current, latest, askToRestart }: {
-  current: Status; latest: Report | null; askToRestart: () => void;
+function UpdateDetails({ current, summaryText, showShortcutRestart, shortcut, runShortcut, cancelAdd }: {
+  current: Status; summaryText: string; showShortcutRestart: boolean; shortcut: ShortcutState;
+  runShortcut: (action: ShortcutAction) => Promise<void>; cancelAdd: () => void;
 }) {
   const session = current.gaming_session === true ? "Gaming Mode"
     : current.gaming_session === false ? "Desktop Mode" : "Steam session unconfirmed";
@@ -298,10 +303,10 @@ function UpdateDetails({ current, latest, askToRestart }: {
     playing: "A game is running",
     unknown: "Steam game state unavailable",
   }[current.game_state];
-  const blocker = current.apply_once_reason === "no_updates" && !current.check
-    ? "Run Check for Updates first." : describeReason(current.apply_once_reason);
-  const restart = restartStatus(latest, true);
-  const batchReason = describeReason(latest?.reason);
+  const blocker = current.apply_once_reason === "manual_apply_unsupported"
+    ? describeReason(current.apply_once_reason) : null;
+  const checkProblems = current.apply ? [] : (current.check?.results ?? [])
+    .filter(row => row.reason && ["failed", "deferred", "busy", "skipped"].includes(row.status));
   const attempt = current.last_apply_report;
   const attemptMessage = current.last_apply_error ?? describeReason(attempt?.reason) ??
     (attempt?.status === "canceled" ? "Update canceled." : null);
@@ -312,17 +317,20 @@ function UpdateDetails({ current, latest, askToRestart }: {
           <div>{session}</div>
           {current.gaming_session === true && <div>{gameState}</div>}
           {blocker && <div>{blocker}</div>}
-          {current.error && <div>{current.error}</div>}
-          {batchReason && <div>{batchReason}</div>}
-          {restart && <div>{restart}</div>}
         </div>
       </PanelSectionRow>
-      <ShortcutControls askToRestart={askToRestart} />
+      <ShortcutControls shortcut={shortcut} restartBlocked={current.game_state === "playing" || current.operation === "apply"}
+        showRestart={showShortcutRestart} run={runShortcut} cancelAdd={cancelAdd} />
+      {checkProblems.map(row => (
+        <PanelSectionRow key={`check:${row.tool_id}:${row.slot}`}>
+          <div>{row.slot} · {describeReason(row.reason)}</div>
+        </PanelSectionRow>
+      ))}
       <PanelSectionRow>
         <div>
           <div>Last update attempt</div>
           <div>{current.last_apply ? new Date(current.last_apply).toLocaleString() : "No update attempts yet"}</div>
-          {attemptMessage && <div>{attemptMessage}</div>}
+          {attemptMessage && attemptMessage !== summaryText && <div>{attemptMessage}</div>}
           {attempt && attempt.results.length === 0 && !attemptMessage && <div>No slots were updated.</div>}
         </div>
       </PanelSectionRow>
@@ -354,41 +362,119 @@ export default definePlugin(() => {
   let statusRequest = 0;
   let lifetimeRegistration: Unregister | undefined;
   let modeRegistration: Unregister | undefined;
-  let restartPrompt: ReturnType<typeof showModal> | undefined;
+  let shortcut: ShortcutState = { action: null, result: null, error: null, confirmInline: false };
+  let shortcutPrompt: ReturnType<typeof showModal> | undefined;
+  let updateRestart = { busy: false, error: null as string | null };
 
-  async function confirmShortcutRestart() {
+  function setShortcut(update: Partial<ShortcutState>) {
+    if (stopped) return;
+    shortcut = { ...shortcut, ...update };
+    listeners.forEach(listener => listener());
+  }
+
+  function showPrompt(props: ComponentProps<typeof ConfirmModal>) {
+    // Steam can remount Quick Access while a modal is open.
+    if (shortcutPrompt) return true;
+    if (!ConfirmModal) return false;
     try {
-      const next = await getShortcutStatus();
-      if (stopped || next.status === "ready") return;
-      if (restartIsQueued(next)) {
-        Navigation.OpenPowerMenu();
-        return;
-      }
+      const clear = () => { if (shortcutPrompt === modal) shortcutPrompt = undefined; };
+      const close = () => {
+        clear();
+        modal.Close();
+      };
+      const modal = showModal(
+        <ConfirmModal {...props} onCancel={close} onOK={() => {
+          close();
+          props.onOK?.();
+        }} />,
+        undefined,
+        { bNeverPopOut: true, fnOnClose: clear },
+      );
+      shortcutPrompt = modal;
+      return true;
     } catch {
-      // A failed recheck leaves the shortcut status available in Details.
-    }
-    if (!stopped) {
-      toaster.toast({ title: "ProtonPlus", body: "Check the ProtonPlus shortcut in Details before restarting Steam." });
+      return false;
     }
   }
 
-  function askToRestart() {
-    // A Steam modal can remount Quick Access. Keep its lifetime with the plugin.
-    if (stopped || restartPrompt || !ConfirmModal || typeof Navigation?.OpenPowerMenu !== "function") return;
+  async function restartSteam(requirePendingUpdate = false): Promise<string | null> {
+    const current = await loadStatus();
+    if (stopped || (requirePendingUpdate && (current.apply ?? current.check)?.restart_pending !== true)) return null;
+    if (current.operation === "apply") {
+      return "Wait until ProtonPlus finishes applying updates before restarting Steam.";
+    }
+    const user = globals.SteamClient?.User;
+    if (typeof user?.StartRestart === "function") {
+      if (current.gaming_session !== true || current.game_state !== "idle" || readGameActivity(true) !== "idle") {
+        return "Close any running games and wait for Steam to report idle before restarting.";
+      }
+      try {
+        user.StartRestart(false);
+        return null;
+      } catch {
+        // Steam's power menu offers the manual restart if the direct call fails.
+      }
+    }
     try {
-      restartPrompt = showModal(
-        <ConfirmModal
-          strTitle="Restart Steam to finish adding ProtonPlus?"
-          strDescription="The shortcut is queued. Choose Restart Steam in the power menu when you’re ready."
-          strOKButtonText="Open Steam Power Menu"
-          strCancelButtonText="Later"
-          onOK={() => { void confirmShortcutRestart(); }}
-        />,
-        undefined,
-        { bNeverPopOut: true, fnOnClose: () => { restartPrompt = undefined; } },
-      );
+      Navigation.OpenPowerMenu();
+      return null;
     } catch {
-      // The button and manual restart instructions in Details remain available.
+      return "Open Steam’s power menu from the Steam button and choose Restart Steam.";
+    }
+  }
+
+  async function restartForUpdates() {
+    if (stopped || updateRestart.busy || shortcut.action === "restart") return;
+    updateRestart = { busy: true, error: null };
+    listeners.forEach(listener => listener());
+    let error: string | null;
+    try {
+      if (shortcut.result && restartIsQueued(shortcut.result)) await getShortcutStatus();
+      error = await restartSteam(true);
+    } catch {
+      error = "Could not recheck the ProtonPlus restart reminder. Try again.";
+    }
+    if (stopped) return;
+    updateRestart = { busy: false, error };
+    listeners.forEach(listener => listener());
+  }
+
+  async function runShortcut(action: ShortcutAction) {
+    if (stopped || shortcut.action || (action === "restart" && updateRestart.busy)) return;
+    setShortcut({ action, error: null, confirmInline: false });
+    try {
+      const next = await (action === "create" ? createShortcut() : getShortcutStatus());
+      if (stopped) return;
+      setShortcut({ result: next });
+      if (next.status === "ready" && action !== "restart") {
+        setShortcut({ error: launchShortcut(next.shortcut_app_id) });
+      } else if (next.status === "missing" && action === "open") {
+        const shown = showPrompt({
+          strTitle: "Add ProtonPlus to your Steam library?",
+          strDescription: "Steam uses a shortcut to open ProtonPlus in Gaming Mode.",
+          strOKButtonText: "Add Shortcut",
+          strCancelButtonText: "Cancel",
+          onOK: () => { void runShortcut("create"); },
+        });
+        if (!shown) setShortcut({ confirmInline: true });
+      } else if (restartIsQueued(next)) {
+        const restartLabel = steamRestartLabel();
+        if (action === "restart") {
+          setShortcut({ error: await restartSteam() });
+        } else if (restartLabel) {
+          showPrompt({
+            strTitle: "Restart Steam to finish adding ProtonPlus?",
+            strDescription: "The shortcut is queued. Close any running games before restarting Steam.",
+            strOKButtonText: restartLabel,
+            strCancelButtonText: "Later",
+            onOK: () => { void runShortcut("restart"); },
+          });
+        }
+      }
+    } catch {
+      setShortcut({ error: "Could not reach ProtonPlus to manage the Steam shortcut. Try again." });
+    } finally {
+      setShortcut({ action: null });
     }
   }
 
@@ -450,6 +536,17 @@ export default definePlugin(() => {
     }
   }
 
+  function readGameActivity(live: boolean) {
+    const registered = !!lifetimeRegistration;
+    const now = Date.now();
+    try {
+      const store = globals.SteamUIStore;
+      return activity.sample(now, live, registered, store?.IsAnyAppRunning?.(), store?.RunningApps);
+    } catch {
+      return activity.sample(now, false, registered, undefined, undefined);
+    }
+  }
+
   async function sample() {
     if (sampling || stopped) return;
     sampling = true;
@@ -464,19 +561,14 @@ export default definePlugin(() => {
       }
       const before = sequence;
       let mode: number | undefined;
-      let snapshot: unknown;
-      let anyRunning: unknown;
       try {
         const readMode = globals.SteamClient?.UI?.GetUIMode?.();
         if (readMode) mode = await withTimeout(readMode, 1500);
-        snapshot = globals.SteamUIStore?.RunningApps;
-        anyRunning = globals.SteamUIStore?.IsAnyAppRunning?.();
       } catch {
         mode = undefined;
       }
       if (before === sequence) {
-        const state = activity.sample(Date.now(), mode === GAMEPAD_MODE, !!lifetimeRegistration, anyRunning, snapshot);
-        await publish(state);
+        await publish(readGameActivity(mode === GAMEPAD_MODE));
       }
     } catch {
       token = null;
@@ -508,6 +600,8 @@ export default definePlugin(() => {
 
   function Panel() {
     const current = useSyncExternalStore(subscribe, () => status);
+    const currentShortcut = useSyncExternalStore(subscribe, () => shortcut);
+    const currentUpdateRestart = useSyncExternalStore(subscribe, () => updateRestart);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const latest = current.apply ?? current.check;
     const applyBySlot = new Map(current.apply?.results.map(row => [`${row.tool_id}:${row.slot}`, row]));
@@ -516,14 +610,14 @@ export default definePlugin(() => {
       const resolved = applied?.status === "updated" || applied?.status === "up_to_date";
       return !resolved && (row.status === "available" || row.recovery_pending);
     });
-    const problems = latest?.results.filter(row => !!describeReason(row.reason) &&
-      ["failed", "deferred", "busy", "skipped"].includes(row.status)) ?? [];
     const restart = restartStatus(latest);
+    const restartLabel = latest?.restart_pending === true ? steamRestartLabel() : null;
+    const summaryText = summary(current, available.length);
     return (
       <PanelSection>
         <PanelSectionRow>
           <div role="status">
-            <div>{summary(current, available.length)}</div>
+            <div>{summaryText}</div>
             <div>{current.last_check ? `Last check: ${new Date(current.last_check).toLocaleString()}` : "No checks yet"}</div>
           </div>
         </PanelSectionRow>
@@ -534,12 +628,28 @@ export default definePlugin(() => {
               : row.recovery_pending ? " · Recovery pending" : ""}</div>
           </PanelSectionRow>
         ))}
-        {problems.map(row => (
-          <PanelSectionRow key={`problem:${row.tool_id}:${row.slot}`}>
-            <div>{row.slot} · {describeReason(row.reason)}</div>
+        {restart && <PanelSectionRow>{restart}</PanelSectionRow>}
+        {restartLabel && (
+          <PanelSectionRow>
+            <ButtonItem layout="below"
+              disabled={current.operation === "apply" || current.game_state === "playing" ||
+                currentUpdateRestart.busy || currentShortcut.action === "restart"}
+              onClick={() => {
+                const shown = showPrompt({
+                  strTitle: "Restart Steam to load updated tools?",
+                  strOKButtonText: restartLabel,
+                  strCancelButtonText: "Later",
+                  onOK: () => { void restartForUpdates(); },
+                });
+                if (!shown) void restartForUpdates();
+              }}>
+              {restartLabel}
+            </ButtonItem>
           </PanelSectionRow>
-        ))}
-        {!detailsOpen && restart && <PanelSectionRow>{restart}</PanelSectionRow>}
+        )}
+        {restartLabel && currentUpdateRestart.error && (
+          <PanelSectionRow><div role="status">{currentUpdateRestart.error}</div></PanelSectionRow>
+        )}
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={!!current.operation} onClick={() => { void updateStatus(check); }}>
             Check for Updates
@@ -561,7 +671,10 @@ export default definePlugin(() => {
             {detailsOpen ? "Hide Details" : "View Details"}
           </ButtonItem>
         </PanelSectionRow>
-        {detailsOpen && <UpdateDetails current={current} latest={latest} askToRestart={askToRestart} />}
+        {detailsOpen && (
+          <UpdateDetails current={current} summaryText={summaryText} showShortcutRestart={!restartLabel} shortcut={currentShortcut}
+            runShortcut={runShortcut} cancelAdd={() => setShortcut({ confirmInline: false })} />
+        )}
       </PanelSection>
     );
   }
@@ -573,7 +686,7 @@ export default definePlugin(() => {
     icon: <span aria-hidden="true">+</span>,
     onDismount() {
       stopped = true;
-      restartPrompt?.Close();
+      shortcutPrompt?.Close();
       clearInterval(timer);
       lifetimeRegistration?.unregister();
       modeRegistration?.unregister();

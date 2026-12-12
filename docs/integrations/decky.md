@@ -7,8 +7,10 @@ refreshes release information. **Apply Updates Once** installs available
 updates after a check and leaves the automatic setting as it was. It becomes
 available when Steam confirms Gaming Mode is idle. If the operation is
 deferred, retry it once idle. **View Details** shows the active session,
-game-state blockers, the last attempt's per-slot results and version changes,
-and the latest Steam restart status. **Automatic updates** starts background checks
+game state, and per-slot results and version changes. The main panel shows
+when an update is downloading, installing, or waiting for Steam to be idle.
+It shows a download percentage when the transfer total is known.
+**Automatic updates** starts background checks
 and installs available updates when Gaming Mode is idle. The setting starts
 off, and background work continues when the panel is closed.
 
@@ -30,21 +32,21 @@ The companion can check for releases while games run. It waits to apply
 updates when a game is launching or running, when Steam's game-state
 observation is missing or stale, or when ProtonPlus detects a compatibility
 process using the destination. A successful batch posts one notification.
-If the result says a Steam restart is pending, restart Steam from Gaming Mode
-when convenient. Steam restart remains a user action.
+If the result says a Steam restart is pending, choose **Restart Steam** in the
+panel once Gaming Mode is idle. The panel refreshes a pending reminder independently of
+release checks. Steam restart remains a user action.
 
 ## Open ProtonPlus in Gaming Mode
 
-Open **View Details** in the companion. **Open ProtonPlus** launches the
-recognized Steam shortcut. If the active Steam profile has no ProtonPlus
-shortcut, select **Add ProtonPlus to Steam**. ProtonPlus queues the request
-with its Steam configuration service while Steam is running. The plugin
-prompts to open the power menu or restart later. Use **Open Steam Power
-Menu** and choose **Restart Steam** when ready. Decky keeps a
-short-lived watcher running so the configuration service can apply the
-queued change once it confirms Steam has stopped. If Steam returns before
-the watcher has a confirmed stopped window, reopen Details and follow its
-restart prompt again.
+Open **View Details** and select **Open ProtonPlus**. If the active Steam
+profile needs a shortcut, confirm **Add Shortcut**. ProtonPlus queues the request
+with its Steam configuration service while Steam is running. Choose
+**Restart Steam** once Gaming Mode is idle, or choose **Later**. If the
+direct restart action is unavailable or fails, Decky falls back to the Steam
+power menu. Decky keeps a short-lived watcher running so the configuration
+service can apply the queued change once it confirms Steam has stopped.
+If Steam returns before the watcher confirms shutdown, reopen **View Details**
+and follow the restart prompt again.
 
 Shortcut requests go through the separate versioned
 `companion-shortcut {status|create|watch} --json` commands. The update
@@ -85,6 +87,7 @@ diagnosing an installation or previewing its eligible updates.
 flatpak run com.vysp3r.ProtonPlus companion-updates capabilities --json
 flatpak run com.vysp3r.ProtonPlus companion-updates check --json
 flatpak run com.vysp3r.ProtonPlus companion-updates apply --json
+flatpak run com.vysp3r.ProtonPlus companion-updates restart-status --json
 ```
 
 Each valid invocation writes one JSON object to stdout. Human-readable
@@ -105,6 +108,15 @@ members when consuming version 1. Each response includes `schema_version`
   automation or a one-time Decky apply. The panel requires a preceding
   check with an available update or recovery, and the CLI independently
   revalidates the slot and the game state during the transaction.
+  With `--progress` after `--json`, it also writes progress events to stderr
+  on lines prefixed by `protonplus-progress-v1 `. Each event reports
+  `phase` (`preparing`, `downloading`, `waiting_for_download`, or
+  `installing`), a nullable `slot`, and a nullable download `percent`.
+  The final JSON on stdout is identical in shape. The `apply_progress`
+  capability advertises support for this option.
+- `restart-status` reads the native Steam restart status using the existing
+  receipts and current Steam process generation. It returns an empty
+  `results` array and performs no release lookups or tool operations.
 
 Batch responses also include `status`, `reason`, a `results` array,
 `updated_count`, `restart_pending` and `restart_warning`. A boolean
@@ -180,9 +192,11 @@ Steam client behave together.
    its scheduling role, and **View Details** shows both versions and the
    restart status.
    With a disposable Steam profile that has no ProtonPlus shortcut, add it
-   from **View Details** and restart through the Steam power menu. Verify the
-   shortcut appears exactly once and **Open ProtonPlus** starts the matching
-   Flatpak. Repeat with a conflicting same-name shortcut to check that
+   through **View Details → Open ProtonPlus → Add Shortcut**. While a game
+   is running, confirm the direct restart waits. Close the game and choose
+   **Restart Steam**. Verify the shortcut appears exactly once and
+   **Open ProtonPlus** starts the matching Flatpak. Repeat with a conflicting
+   same-name shortcut to check that
    Decky reports a conflict and leaves the existing entry alone.
 2. In Gaming Mode, exercise a native Steam game, a Steam game using Proton
    and a non-Steam shortcut. Confirm availability checks work while each is

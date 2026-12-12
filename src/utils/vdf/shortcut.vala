@@ -21,7 +21,8 @@ namespace ProtonPlus.Utils.VDF {
     }
 
     public class Shortcuts : Binary {
-        private const int32 PROTONPLUS_APP_ID = 1621167220;
+        // Steam replaces IDs outside its non-Steam range when loading the file.
+        private const uint PROTONPLUS_APP_ID = 0xc0a15074U;
         private string shortcuts_file_path;
 
         private Shortcuts (string path) {
@@ -51,7 +52,7 @@ namespace ProtonPlus.Utils.VDF {
         /* This deliberately has no Steam/session policy.  Callers that write
          * shortcuts.vdf must go through SteamConfigurationService first. */
         public bool install_for_current_environment () {
-            if (find_shortcut_by_appid ((uint) PROTONPLUS_APP_ID) != null || get_installed_status ())
+            if (find_shortcut_by_appid (PROTONPLUS_APP_ID) != null || get_installed_status ())
                 return false;
             Shortcut pp_shortcut = {};
 
@@ -73,7 +74,7 @@ namespace ProtonPlus.Utils.VDF {
             return false;
 
             try {
-                pp_shortcut.AppID = PROTONPLUS_APP_ID;
+                pp_shortcut.AppID = (int32) PROTONPLUS_APP_ID;
                 pp_shortcut.AppName = "ProtonPlus";
                 pp_shortcut.Exe = exe;
                 pp_shortcut.StartDir = "./";
@@ -175,7 +176,7 @@ namespace ProtonPlus.Utils.VDF {
                     return false;
                 appid = id;
             }
-            return appid == 0 ? !occupied_ids.contains ((uint) PROTONPLUS_APP_ID) : !duplicate_ids.contains (appid);
+            return appid == 0 ? !occupied_ids.contains (PROTONPLUS_APP_ID) : !duplicate_ids.contains (appid);
         }
 
         private static bool is_protonplus_flatpak_command (Shortcut shortcut) {

@@ -217,6 +217,40 @@ class UpdaterTest(unittest.TestCase):
             capture_output=True, text=True, env=env, timeout=None,
         )
 
+    def test_streamed_apply_keeps_progress_separate_from_results_and_logs(self):
+        result = {"schema_version": 1, "launcher_id": "steam-system", "results": [], "updated_count": 1}
+        events = []
+
+        def worker(args, *, stdout, **_kwargs):
+            self.assertEqual(args, (*updater.COMMANDS["apply"], "--progress"))
+            stdout.write(json.dumps(result))
+            child = unittest.mock.MagicMock()
+            child.__enter__.return_value.stderr = io.StringIO(
+                'diagnostic\nprotonplus-progress-v1 {"phase":"downloading","slot":"Latest","percent":42}\n'
+                'protonplus-progress-v1 {"phase":"installing","slot":"Latest","percent":null}\n'
+            )
+            return child
+
+        with (
+            patch.object(updater.subprocess, "Popen", side_effect=worker),
+            patch("sys.stderr", new_callable=io.StringIO) as diagnostics,
+        ):
+            self.assertEqual(updater.invoke("apply", {}, events.append), result)
+        self.assertEqual(diagnostics.getvalue(), "diagnostic\n")
+        self.assertEqual(events, [
+            {"phase": "downloading", "slot": "Latest", "percent": 42},
+            {"phase": "installing", "slot": "Latest", "percent": None},
+        ])
+
+    def test_apply_progress_requires_a_live_worker_lock(self):
+        event = {"phase": "installing", "slot": "Latest", "percent": None}
+        self.state.write_json(updater.APPLY_PROGRESS_FILE, event)
+        with (self.state.path / "worker.lock").open("w") as worker:
+            self.assertIsNone(self.state.apply_progress())
+            fcntl.flock(worker, fcntl.LOCK_EX)
+            self.assertEqual(self.state.apply_progress(), event)
+        self.assertIsNone(self.state.apply_progress())
+
     def test_shortcut_status_uses_fixed_arguments_and_requires_trusted_app_id(self):
         args = ("/usr/bin/flatpak", "run", "com.vysp3r.ProtonPlus", "companion-shortcut", "status", "--json")
         status = {"status": "ready", "shortcut_app_id": 4000000000, "reason": None}
@@ -229,6 +263,24 @@ class UpdaterTest(unittest.TestCase):
             self.assertEqual(updater.invoke_shortcut("status", {}), status)
             self.assertEqual(updater.invoke_shortcut("status", {})["reason"], "shortcut_incompatible")
         self.assertEqual(run.call_args.args[0], args)
+
+    def test_restart_reminder_clears_only_for_a_confirmed_read(self):
+        response = {"schema_version": 1, "launcher_id": "steam-system", "action": "restart-status",
+                    "status": "ok", "restart_pending": False, "restart_warning": None}
+        replies = [
+            subprocess.CompletedProcess(updater.RESTART_STATUS_COMMAND, 0, json.dumps(reply), "")
+            for reply in (response, {**response, "restart_pending": None}, {**response, "restart_pending": 0},
+                          {**response, "restart_warning": "restart_state_unreadable"})
+        ]
+        replies.append(subprocess.CalledProcessError(1, updater.RESTART_STATUS_COMMAND))
+        with (
+            patch.object(updater, "host_environment", return_value={}),
+            patch.object(updater.subprocess, "run", side_effect=replies) as run,
+        ):
+            self.assertTrue(updater.restart_is_clear())
+            for _ in replies[1:]:
+                self.assertFalse(updater.restart_is_clear())
+        self.assertEqual(run.call_args.args[0], updater.RESTART_STATUS_COMMAND)
 
     def test_logged_in_steam_user_must_match(self):
         account = type("Account", (), {"pw_uid": 1000, "pw_dir": "/home/deck"})()

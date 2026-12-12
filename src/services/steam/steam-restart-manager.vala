@@ -588,12 +588,18 @@ namespace ProtonPlus.Services {
             return !record.mark_stop_observed () || persist ();
         }
 
-        internal bool configuration_session_changed (SteamRestartPendingRecord record, SteamSessionSnapshot snapshot) {
+        internal bool configuration_session_restarted (SteamRestartPendingRecord record, SteamSessionSnapshot snapshot) {
             var target = record.receipt.target;
-            if (snapshot.target_id != target.id)
+            if (!record.stop_observed || snapshot.target_id != target.id)
                 return false;
-            var observed = identity_from_snapshot (target, snapshot);
-            return observed != null && restart_generation_changed (record, observed);
+            var current = identity_from_snapshot (target, snapshot);
+            if (current == null)
+                return false;
+            var previous = record.observed_session;
+            // A surviving Runtime wrapper can briefly look like an anchor
+            // while it switches containers. Require a newer native client.
+            return previous == null || current.boot_id != previous.boot_id ||
+                current.process_start_ticks > previous.process_start_ticks;
         }
 
         /* Verification may cover several fields for one target.  Remove them

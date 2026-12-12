@@ -198,6 +198,7 @@ namespace AppTests.CliTest {
         Test.add_func ("/cli/companion/contract-and-eligibility", test_companion_check);
         Test.add_func ("/cli/companion/partial-apply-and-restart-receipts", test_companion_partial_apply);
         Test.add_func ("/cli/companion/receipt-warning", test_companion_receipt_warning);
+        Test.add_func ("/cli/companion/read-restart-status", test_companion_restart_status);
         Test.add_func ("/cli/companion/preserve-variant-and-manifest-key", test_companion_preserves_identity);
         Test.add_func ("/cli/companion/deferred-game-states", test_companion_deferred);
         Test.add_func ("/cli/companion/manual-apply", test_companion_manual_apply);
@@ -208,6 +209,7 @@ namespace AppTests.CliTest {
         Test.add_func ("/cli/companion/timer-handoff", test_companion_timer_handoff);
         Test.add_func ("/cli/companion-shortcut/staged-create-and-launch-id", test_companion_shortcut);
         Test.add_func ("/cli/companion-shortcut/ambiguous-profile-and-shortcut", test_companion_shortcut_conflicts);
+        Test.add_func ("/cli/companion-shortcut/preserves-existing-identity", test_companion_shortcut_preserves_existing_identity);
         Test.add_func ("/cli/companion-shortcut/late-id-collision", test_companion_shortcut_late_collision);
         Test.add_func ("/cli/uninstall-uses-target-aware-process-policy", test_uninstall_uses_target_aware_process_policy);
     }
@@ -1417,6 +1419,7 @@ namespace AppTests.CliTest {
 
     private class ShortcutSessionFixture : Object, SteamSessionBackend {
         public uint pid = 101;
+        public bool available = true;
         public string steam_root;
         public SourceFunc? next_query;
 
@@ -1424,6 +1427,8 @@ namespace AppTests.CliTest {
         public int64 get_monotonic_time_usec () { return 60 * TimeSpan.SECOND; }
         public int64 get_clock_ticks_per_second () { return 100; }
         public NativeProcessQuery query_native_processes () {
+            if (!available)
+                return new NativeProcessQuery (false, null, "Host process probe unavailable.");
             var processes = new Gee.ArrayList<SteamProcessRecord> ();
             if (pid != 0)
                 processes.add (new SteamProcessRecord ((int) pid, Path.build_filename (steam_root, "steam"),
@@ -1439,13 +1444,14 @@ namespace AppTests.CliTest {
     }
 
     private class CompanionShortcutMutator : Object, SteamShortcutMutator {
-        public const int32 APPID = 1621167220;
+        public const uint APPID = 0xc0a15074U;
         public uint installs;
 
-        public static void save (Utils.VDF.Shortcuts shortcuts, string executable, string name = "ProtonPlus") {
+        public static void save (Utils.VDF.Shortcuts shortcuts, string executable, string name = "ProtonPlus",
+            uint appid = APPID) {
             Utils.VDF.Shortcut shortcut = {};
             shortcut.AppName = name;
-            shortcut.AppID = APPID;
+            shortcut.AppID = (int32) appid;
             shortcut.DevkitGameID = "";
             shortcut.Exe = executable;
             shortcut.FlatpakAppID = "";
@@ -1543,13 +1549,26 @@ namespace AppTests.CliTest {
             Posix.close (competing_lock);
             return Source.REMOVE;
         });
+        fixture.session.available = false;
         fixture.session.pid = 0;
+        Timeout.add (400, () => {
+            assert (!FileUtils.test (fixture.path, FileTest.EXISTS));
+            assert (fixture.state.load ().records.size == 1);
+            fixture.session.available = true;
+            return Source.REMOVE;
+        });
         Timeout.add (10, () => {
             if (!FileUtils.test (fixture.path, FileTest.IS_REGULAR))
                 return Source.CONTINUE;
             // While Steam is stopped, the receipt stays until a new generation sees the saved shortcut.
             assert (fixture.state.load ().records.size == 1);
-            fixture.session.pid = 102;
+            fixture.session.pid = 100;
+            Timeout.add (350, () => {
+                // The surviving Runtime wrapper predates the recorded client.
+                assert (fixture.state.load ().records.size == 1);
+                fixture.session.pid = 102;
+                return Source.REMOVE;
+            });
             return Source.REMOVE;
         });
         var ready = fixture.command ("watch");
@@ -1573,6 +1592,28 @@ namespace AppTests.CliTest {
         assert (fixture.command ("create", 1).get_string_member ("reason") == "shortcut_conflict");
         assert (fixture.mutator.installs == 0);
         assert (fixture.state.load ().records.size == 0);
+    }
+
+    private void test_companion_shortcut_preserves_existing_identity () {
+        var fixture = new CompanionShortcutFixture ();
+        const uint EXISTING_APPID = 3272647746U;
+        CompanionShortcutMutator.save (Utils.VDF.Shortcuts.empty (fixture.path), "/usr/bin/flatpak", "ProtonPlus",
+            EXISTING_APPID);
+        try {
+            var file = File.new_for_path (fixture.path);
+            var revision = file.query_info ("etag::value", FileQueryInfoFlags.NONE).get_etag ();
+            var ready = fixture.command ("create");
+            assert (ready.get_string_member ("status") == "ready");
+            assert (ready.get_int_member ("shortcut_app_id") == EXISTING_APPID);
+            assert (file.query_info ("etag::value", FileQueryInfoFlags.NONE).get_etag () == revision);
+            assert (fixture.mutator.installs == 0);
+
+            CompanionShortcutMutator.save (Utils.VDF.Shortcuts.load (fixture.path), "/usr/bin/false", "Other",
+                EXISTING_APPID);
+            assert (fixture.command ("create", 1).get_string_member ("reason") == "shortcut_conflict");
+        } catch (Error error) {
+            Test.fail_printf ("%s", error.message);
+        }
     }
 
     private void test_companion_shortcut_late_collision () {
@@ -1719,9 +1760,12 @@ namespace AppTests.CliTest {
         }
 
         public Json.Object run (string operation, out int status, out CLI.RecordingCliOutputSink output,
-            Cancellable? cancellable = null) {
+            Cancellable? cancellable = null, bool progress = false) {
             output = new CLI.RecordingCliOutputSink ();
-            status = run_cli ({ "protonplus", "companion-updates", operation, "--json" }, handler (output, cancellable));
+            string[] arguments = { "protonplus", "companion-updates", operation, "--json" };
+            if (progress)
+                arguments += "--progress";
+            status = run_cli (arguments, handler (output, cancellable));
             try {
                 var body = Json.from_string (output.stdout_text);
                 assert (body != null && body.get_node_type () == Json.NodeType.OBJECT);
@@ -1882,7 +1926,7 @@ namespace AppTests.CliTest {
 
             int status;
             CLI.RecordingCliOutputSink output;
-            var body = fixture.run ("apply", out status, out output);
+            var body = fixture.run ("apply", out status, out output, null, true);
             assert (status == 1);
             assert (body.get_string_member ("status") == "partial");
             assert (body.get_int_member ("updated_count") == 1);
@@ -1891,6 +1935,9 @@ namespace AppTests.CliTest {
             assert_slot_status (companion_result (body, current), "up_to_date");
             assert_slot_status (companion_result (body, busy), "busy");
             assert (output.stderr_text != "");
+            assert (output.stderr_text.contains ("protonplus-progress-v1 {\"phase\":\"installing\","));
+            assert (!output.stderr_text.contains ("\"percent\":100"));
+            assert (!output.stdout_text.contains ("protonplus-progress"));
             assert (body.get_boolean_member ("restart_pending"));
             assert (Utils.Metadata.load (good_path).tag == "v2");
             assert (Utils.Metadata.load (failed_path).tag == "v1");
@@ -1930,6 +1977,39 @@ namespace AppTests.CliTest {
             assert (Utils.Metadata.load (installed).tag == "v2");
             assert (fixture.store.load ().records.is_empty);
             assert (fixture.recorder.receipts.size == 1);
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_restart_status () {
+        var fixture = new CompanionFixture ();
+        try {
+            var source = new StaticReleaseSource (fixture.latest);
+            var tool = fixture.add ("fixture-restart-status", "Fixture Restart Status", source);
+            fixture.seed_update (tool);
+            int status;
+            CLI.RecordingCliOutputSink output;
+            var body = fixture.run ("restart-status", out status, out output);
+            assert (status == 0);
+            assert (body.get_string_member ("action") == "restart-status");
+            assert (!body.get_null_member ("restart_pending"));
+            assert (!body.get_boolean_member ("restart_pending"));
+            assert (body.get_array_member ("results").get_length () == 0);
+            assert (source.requests == 0);
+            assert (!FileUtils.test (fixture.store.path, FileTest.EXISTS));
+
+            fixture.cache_update (tool);
+            fixture.policy.enable ();
+            fixture.policy.observe ("idle");
+            fixture.apply ();
+            assert (fixture.store.load ().records.size == 1);
+            var previous_requests = source.requests;
+            var previous_state = Utils.Filesystem.get_file_content (fixture.store.path);
+            body = fixture.run ("restart-status", out status, out output);
+            assert (status == 0 && body.get_boolean_member ("restart_pending"));
+            assert (source.requests == previous_requests);
+            assert (Utils.Filesystem.get_file_content (fixture.store.path) == previous_state);
         } finally {
             fixture.close ();
         }

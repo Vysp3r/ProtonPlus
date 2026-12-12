@@ -380,7 +380,7 @@ namespace ProtonPlus.Services {
                             return new SteamCompanionShortcutResult ("unavailable", "shortcut_conflict");
                         if (!outcome.accepted || !manager.mark_configuration_stop_observed (pending))
                             return new SteamCompanionShortcutResult ("unavailable", "configuration_write_failed");
-                    } else if (appid != 0 && manager.configuration_session_changed (pending, snapshot)) {
+                    } else if (appid != 0 && manager.configuration_session_restarted (pending, snapshot)) {
                         if (!manager.clear_verified_configuration (pending))
                             return new SteamCompanionShortcutResult ("unavailable", "configuration_write_failed");
                         return new SteamCompanionShortcutResult ("ready", null, appid);

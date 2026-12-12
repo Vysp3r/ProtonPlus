@@ -2,13 +2,16 @@
 
 import asyncio
 import os
+import time
 import uuid
 from pathlib import Path
 
 from protonplus_updater import (
     DetachedUpdater, MAX_AGE_MS, Scheduler, StateDirectory, arm_shortcut_watch, request_shortcut,
-    shortcut_unavailable, steam_session, steam_account, wall_ms,
+    restart_is_clear, shortcut_unavailable, steam_session, steam_account, wall_ms,
 )
+
+RESTART_REFRESH_SECONDS = 30
 
 
 class Plugin:
@@ -26,6 +29,9 @@ class Plugin:
         self.timer = None
         self.shortcut_lock = asyncio.Lock()
         self.shortcut_startup = None
+        self.restart_refresh = None
+        self.next_restart_refresh = 0
+        self.cleared_restart_report = None
 
     async def _main(self):
         try:
@@ -75,6 +81,8 @@ class Plugin:
             self.timer.cancel()
         if self.shortcut_startup:
             self.shortcut_startup.cancel()
+        if self.restart_refresh:
+            self.restart_refresh.cancel()
         if self.scheduler:
             self.scheduler.stop()
 
@@ -209,6 +217,8 @@ class Plugin:
             return "game_state_unknown"
         if self.scheduler.operation:
             return "operation_in_progress"
+        if self.state.apply_progress():
+            return "operation_in_progress"
         check = reports["check"] or {}
         apply = reports["apply"] or {}
         resolved = {
@@ -223,10 +233,28 @@ class Plugin:
         )
         return None if available else "no_updates"
 
+    async def _refresh_restart(self, report_key):
+        if await asyncio.to_thread(restart_is_clear):
+            self.cleared_restart_report = report_key
+        self.next_restart_refresh = time.monotonic() + RESTART_REFRESH_SECONDS
+
+    def _current_restart_report(self, action, report):
+        batch = report.get("batch")
+        if not batch or batch.get("restart_pending") is not True:
+            return batch
+        report_key = (action, report["at"])
+        if report_key == self.cleared_restart_report:
+            return {**batch, "restart_pending": False}
+        if ((not self.restart_refresh or self.restart_refresh.done())
+                and time.monotonic() >= self.next_restart_refresh):
+            self.restart_refresh = asyncio.create_task(self._refresh_restart(report_key))
+        return batch
+
     async def get_status(self):
         if not self.scheduler:
             return {"automatic": False, "can_enable": False, "game_state": "unknown",
                     "operation": None, "error": self.error, "last_check": None, "check": None, "apply": None,
+                    "progress": None, "waiting_for_idle": False,
                     "gaming_session": None, "can_apply_once": False, "apply_once_reason": "updater_unavailable",
                     "last_apply": None, "last_apply_report": None, "last_apply_error": None}
 
@@ -235,6 +263,8 @@ class Plugin:
         check = reports["check"] or {}
         apply = reports["apply"] or {}
         apply_reason = self._apply_once_reason(reports)
+        show_apply = apply.get("at", 0) >= check.get("at", 0) and apply.get("batch") is not None
+        progress = self.state.apply_progress()
         return {
             "automatic": self.state.automatic,
             "can_enable": self._capabilities_allow_apply(reports),
@@ -242,14 +272,16 @@ class Plugin:
             "gaming_session": self._current_session_mode(),
             "can_apply_once": apply_reason is None,
             "apply_once_reason": apply_reason,
-            "operation": self.scheduler.operation,
+            "operation": "apply" if progress else self.scheduler.operation,
+            "progress": progress,
+            "waiting_for_idle": self.state.automatic and self.scheduler.apply_pending and self._current_state() != "idle",
             "error": self.scheduler.error or latest.get("error"),
             "last_check": check.get("at"),
             "last_apply": apply.get("at"),
             "last_apply_report": apply.get("batch"),
             "last_apply_error": apply.get("error"),
-            "check": check.get("batch"),
-            "apply": apply.get("batch") if apply.get("at", 0) >= check.get("at", 0) else None,
+            "check": check.get("batch") if show_apply else self._current_restart_report("check", check),
+            "apply": self._current_restart_report("apply", apply) if show_apply else None,
         }
 
     async def claim_notice(self, token):

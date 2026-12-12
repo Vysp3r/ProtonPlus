@@ -32,6 +32,8 @@ namespace AppTests.SteamSessionTest {
     public void register_tests () {
         Test.add_func ("/steam-session/target-identity-and-launcher-capability", test_target_identity_and_launcher_capability);
         Test.add_func ("/steam-session/proc-command-line-decoding", test_proc_command_line_decoding);
+        Test.add_func ("/steam-session/companion-host-runtime-generation", test_companion_host_runtime_generation);
+        Test.add_func ("/steam-session/companion-host-process-unavailable", test_companion_host_process_unavailable);
         Test.add_func ("/steam-session/native-stopped-running-and-starting", test_native_states);
         Test.add_func ("/steam-session/replaced-running-executable", test_replaced_running_executable);
         Test.add_func ("/steam-session/steamos-gaming-mode-detection", test_steamos_gaming_mode_detection);
@@ -78,6 +80,58 @@ namespace AppTests.SteamSessionTest {
 
         var record = new SteamProcessRecord.from_proc (42, executable, bytes, 100);
         assert (record.command_line == "%s %s".printf (executable, argument));
+    }
+
+    private string companion_process_row (int pid, int started, string role) {
+        var path = "/fixture/Steam/steamrt64/steam";
+        var args = path + " -srt-logger-opened -gamepadui";
+        return "%d\t%d\t%s\t%s\t%s\n".printf (pid, started,
+            Base64.encode (path.data), Base64.encode (args.data), role);
+    }
+
+    private void test_companion_host_runtime_generation () {
+        var target = native_target ("/fixture/Steam");
+        var backend = new FakeBackend ();
+        var service = new SteamSessionService (backend);
+        var wrapper = companion_process_row (6030, 100, "wrapper");
+        try {
+            backend.native_query = NativeProcessQuery.from_companion_output (wrapper +
+                companion_process_row (6253, 110, "client"));
+            var before = service.inspect (target);
+            assert (before.state == SteamSessionState.RUNNING && before.main_process_pid == 6253);
+            assert (before.generation.start_time_ticks == 110);
+
+            backend.native_query = NativeProcessQuery.from_companion_output (wrapper);
+            var stopped = service.inspect (target);
+            assert (stopped.state == SteamSessionState.STOPPED);
+            assert (stopped.state_confidence == SteamEvidenceLevel.CONFIRMED);
+
+            backend.native_query = NativeProcessQuery.from_companion_output (wrapper +
+                companion_process_row (10096, 120, "client"));
+            var after = service.inspect (target);
+            assert (after.state == SteamSessionState.RUNNING && after.main_process_pid == 10096);
+            assert (after.generation.start_time_ticks == 120);
+
+            backend.native_query = NativeProcessQuery.from_companion_output ("");
+            assert (service.inspect (target).state == SteamSessionState.STOPPED);
+        } catch (Error error) {
+            Test.fail_printf ("%s", error.message);
+        }
+    }
+
+    private void test_companion_host_process_unavailable () {
+        try {
+            NativeProcessQuery.from_companion_output ("6253\t110\t!\t!\tclient\n");
+            Test.fail ();
+        } catch (IOError.INVALID_DATA error) {
+            var backend = new FakeBackend ();
+            backend.native_query = new NativeProcessQuery (false, null, error.message);
+            var snapshot = new SteamSessionService (backend).inspect (native_target ("/fixture/Steam"));
+            assert (snapshot.state == SteamSessionState.UNKNOWN);
+            assert (snapshot.state_confidence == SteamEvidenceLevel.NONE);
+        } catch (Error error) {
+            Test.fail_printf ("%s", error.message);
+        }
     }
 
     private void test_target_identity_and_launcher_capability () {

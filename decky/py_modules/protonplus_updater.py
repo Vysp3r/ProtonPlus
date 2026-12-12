@@ -25,6 +25,7 @@ COMMANDS = {
     action: (FLATPAK, "run", APP_ID, "companion-updates", action, "--json")
     for action in ("capabilities", "check", "apply")
 }
+RESTART_STATUS_COMMAND = (FLATPAK, "run", APP_ID, "companion-updates", "restart-status", "--json")
 SHORTCUT_COMMANDS = {
     action: (FLATPAK, "run", APP_ID, "companion-shortcut", action, "--json")
     for action in ("status", "create", "watch")
@@ -32,6 +33,9 @@ SHORTCUT_COMMANDS = {
 MAX_AGE_MS = 6_000
 WORK_INTERVAL = 60 * 60
 RETRY_INTERVAL = 30
+APPLY_PROGRESS_FILE = "apply-progress-v1.json"
+PROGRESS_PREFIX = "protonplus-progress-v1 "
+PROGRESS_PHASES = {"preparing", "downloading", "waiting_for_download", "installing"}
 
 
 def steam_account():
@@ -200,6 +204,22 @@ class StateDirectory:
                 return notice
         return None
 
+    def apply_progress(self):
+        # A detached worker owns this lock even if Decky reloads. Ignore a
+        # progress snapshot left behind by a worker that stopped unexpectedly.
+        progress = self.read_json(APPLY_PROGRESS_FILE)
+        if not progress:
+            return None
+        try:
+            with (self.path / "worker.lock").open("rb") as worker:
+                try:
+                    fcntl.flock(worker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return progress
+        except OSError:
+            pass
+        return None
+
 
 def require_protonplus(env):
     try:
@@ -268,6 +288,23 @@ def request_shortcut(action):
         return shortcut_unavailable("shortcut_unavailable", str(error))
 
 
+def restart_is_clear():
+    """Confirm that a previously reported reminder is no longer pending."""
+    try:
+        result = subprocess.run(
+            RESTART_STATUS_COMMAND, capture_output=True, text=True, check=True, timeout=15, env=host_environment(),
+        )
+        data = json.loads(result.stdout)
+        return (
+            isinstance(data, dict) and type(data.get("schema_version")) is int and data["schema_version"] == 1
+            and data.get("launcher_id") == "steam-system" and data.get("action") == "restart-status"
+            and data.get("status") == "ok" and data.get("restart_pending") is False
+            and data.get("restart_warning") is None
+        )
+    except (KeyError, OSError, RuntimeError, subprocess.SubprocessError, ValueError):
+        return False
+
+
 async def arm_shortcut_watch(state):
     # The worker retains this lock across Decky reloads and a Steam restart.
     # A second backend can rearm an outstanding receipt without double polling.
@@ -289,15 +326,47 @@ async def arm_shortcut_watch(state):
         os.close(lock)
 
 
-def invoke(action, env):
+def stream_apply(env, update_progress):
+    # Stdout contains the final reply. Keep it in a temporary file so it
+    # cannot fill a second pipe while we read stderr progress and diagnostics.
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as response:
+        with subprocess.Popen(
+            (*COMMANDS["apply"], "--progress"), stdout=response, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", env=env,
+        ) as child:
+            for line in child.stderr:
+                if line.startswith(PROGRESS_PREFIX):
+                    try:
+                        event = json.loads(line[len(PROGRESS_PREFIX):])
+                        if isinstance(event, dict) and event.get("phase") in PROGRESS_PHASES:
+                            slot = event.get("slot")
+                            percent = event.get("percent")
+                            update_progress({
+                                "phase": event["phase"],
+                                "slot": slot if isinstance(slot, str) else None,
+                                "percent": percent if type(percent) is int and 0 <= percent <= 100 else None,
+                            })
+                            continue
+                    except (OSError, TypeError, ValueError):
+                        pass
+                print(line.rstrip(), file=sys.stderr)
+        response.seek(0)
+        return response.read()
+
+
+def invoke(action, env, update_progress=None):
     # Apply may be inside a journaled filesystem transaction. Keep the worker
     # alive through receipt recording and rollback even if Decky exits.
-    result = subprocess.run(COMMANDS[action], capture_output=True, text=True, env=env,
-                            timeout=None if action == "apply" else 120)
-    if result.stderr:
-        print(result.stderr.rstrip(), file=sys.stderr)
+    if update_progress:
+        stdout = stream_apply(env, update_progress)
+    else:
+        result = subprocess.run(COMMANDS[action], capture_output=True, text=True, env=env,
+                                timeout=None if action == "apply" else 120)
+        stdout = result.stdout
+        if result.stderr:
+            print(result.stderr.rstrip(), file=sys.stderr)
     try:
-        data = json.loads(result.stdout)
+        data = json.loads(stdout)
         if not isinstance(data, dict) or data.get("schema_version") != 1 or data.get("launcher_id") != "steam-system":
             raise ValueError("unsupported response")
         if action == "capabilities":
@@ -315,14 +384,27 @@ def invoke(action, env):
 def run_operation(state, operation):
     """Worker entry point. Its inherited lock covers report persistence as well as Flatpak."""
     checked_at = wall_ms()
+
+    def update_progress(progress):
+        try:
+            state.write(APPLY_PROGRESS_FILE, json.dumps(progress))
+        except OSError as error:
+            print(str(error), file=sys.stderr)
+
     try:
+        if operation == "apply":
+            update_progress({"phase": None, "slot": None, "percent": None})
         env = host_environment()
         capabilities = discover(env)
         if not capabilities["supported"]:
             raise RuntimeError("ProtonPlus requires native Steam on SteamOS with its own Flatpak installed.")
         if operation == "apply" and not capabilities["automatic_apply"]:
             raise RuntimeError("Update the ProtonPlus Flatpak to a release with companion auto-apply.")
-        batch = invoke(operation, env) if operation != "capabilities" else None
+        if operation == "apply" and capabilities.get("apply_progress") is True:
+            update_progress({"phase": "preparing", "slot": None, "percent": None})
+            batch = invoke(operation, env, update_progress)
+        else:
+            batch = invoke(operation, env) if operation != "capabilities" else None
         report = {"capabilities": capabilities, "batch": batch, "error": None, "at": checked_at}
         if operation == "apply" and batch["updated_count"] > 0:
             state.write_json(f"notice-{uuid.uuid4().hex}.json", {
@@ -334,7 +416,11 @@ def run_operation(state, operation):
             })
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
         report = {"capabilities": None, "batch": None, "error": str(error), "at": checked_at}
-    state.write_json(operation + ".json", report)
+    try:
+        state.write_json(operation + ".json", report)
+    finally:
+        if operation == "apply":
+            state.remove(APPLY_PROGRESS_FILE)
     return report
 
 
@@ -352,6 +438,7 @@ class DetachedUpdater:
             except BlockingIOError:
                 return None
             try:
+                self.state.remove(APPLY_PROGRESS_FILE)
                 if begin_manual:
                     self.state.write("manual-observation-v1", begin_manual())
                 log_path = Path(os.environ["DECKY_PLUGIN_LOG_DIR"]) / "protonplus-updater.log"
