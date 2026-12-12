@@ -184,6 +184,9 @@ protonplus uninstall steam-system proton-ge
 To remove TinkerGame or SteamTinkerLaunch, pass its runner ID explicitly.
 Commands that change installed tools reject unexpected arguments before starting.
 
+The optional Decky companion uses the versioned `companion-updates` commands
+for native Steam on SteamOS. [Companion CLI reference](integrations/decky.md#json-cli-version-1)
+
 [Meta Package Manager](https://mpm.run/managers/protonplus/) integrates with the
 ProtonPlus CLI to manage compatibility tools.
 

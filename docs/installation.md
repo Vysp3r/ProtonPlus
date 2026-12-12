@@ -22,6 +22,9 @@ specific launcher data directories. If a launcher is missing, check the
 [supported installation types](compatibility.md#launchers) and the
 [launcher detection steps](troubleshooting.md#a-launcher-is-missing).
 
+On Steam Deck, the optional companion can schedule tool updates in Gaming
+Mode using this Flatpak. [Decky setup](integrations/decky.md)
+
 ## GitHub release packages
 
 Choose the package for your distribution and architecture from
@@ -44,7 +47,7 @@ verify. Install [Cosign 3](https://docs.sigstore.dev/cosign/system_config/instal
 and set `tag` to the exact release tag you intended to download.
 
 ```sh
-tag=v0.6.10
+tag=v0.6.11
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
   --certificate-identity "https://github.com/Vysp3r/ProtonPlus/.github/workflows/release.yml@refs/tags/$tag" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \

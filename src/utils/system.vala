@@ -677,6 +677,12 @@ printf '%s\n' "$instances" | awk -v app="${2-}" -v runtime="$runtime_dir" '
             return distro_name;
         }
 
+        internal static bool is_gamescope_session (string? current_desktop, string? session_desktop, string? desktop_session) {
+            return (current_desktop ?? "").ascii_down ().contains ("gamescope")
+                || (session_desktop ?? "").ascii_down ().contains ("gamescope")
+                || (desktop_session ?? "").ascii_down ().contains ("gamescope");
+        }
+
         public static bool is_kde () {
             string[] desktop_identifiers = {
                 Environment.get_variable ("XDG_CURRENT_DESKTOP") ?? "",

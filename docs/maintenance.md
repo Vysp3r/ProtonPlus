@@ -56,6 +56,8 @@ validation. [Manual checks](testing.md#manual-validation)
 
 The [CI workflow](../.github/workflows/ci.yml) builds the local Flatpak, runs
 its tests, and reports advisory lint for both manifests and the exported repo.
+Push, pull request and full-scope runs also test and package the independently
+buildable [Decky companion](../decky/README.md).
 
 `make package TARGET=debian13` builds a native package into `dist/`. Other
 native targets are `ubuntu26.04`, `fedora45`, and `archlinux`. The package
@@ -87,12 +89,14 @@ Create release tags from reviewed commits.
 
 1. Inspect the working tree. Run `./tests/check.sh`, exercise the relevant
    [manual checks](testing.md#manual-validation), and review CI for both
-   architectures. Test the local Flatpak when packaging inputs changed.
+   architectures. Test the local Flatpak when packaging inputs changed. For a
+   release that introduces or changes Gaming Mode auto-apply, complete the
+   [Steam Deck release checks](integrations/decky.md#steam-deck-release-checks).
 2. Preview and set the intended version in Meson and the release Flatpak
    manifest. Replace the example version with the intended release.
 
    ```bash
-   version=0.6.10
+   version=0.6.11
    ./packaging/set-version.sh "$version" --dry-run
    ./packaging/set-version.sh "$version"
    ```
@@ -110,7 +114,8 @@ Create release tags from reviewed commits.
    [Release tag validation](../.github/workflows/release-tag.yml), which checks
    the tag against Meson, AppStream, and the tagged Flatpak source.
 6. Wait for [Release](../.github/workflows/release.yml) to finish. The tag push
-   builds and verifies the source archive, native packages, and AppImages.
+   builds and verifies the source archive, native packages, AppImages and
+   Decky companion ZIP.
    The final job signs `SHA256SUMS` with Sigstore, verifies the signature and
    checksums, and attaches the files and signature bundle to a draft release.
    A manual Release run builds artifacts for the selected branch or tag.

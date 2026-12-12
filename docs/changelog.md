@@ -3,6 +3,11 @@
 This archive contains earlier releases. The six newest releases are listed in
 the [AppStream metadata](../data/com.vysp3r.ProtonPlus.metainfo.xml.in).
 
+## 0.6.5 (2026-08-30)
+
+- 🐛 Fixed release catalogs sometimes remaining stale until application data was refreshed manually
+- 🌐 Updated Czech, German, French, Portuguese, Russian, Japanese, and Spanish localizations
+
 ## 0.6.4 (2026-08-13)
 
 - ✨ Redesigned the interface to adapt better to different window sizes

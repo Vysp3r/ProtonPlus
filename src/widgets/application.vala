@@ -2,6 +2,8 @@ namespace ProtonPlus.Widgets {
     [CCode (cheader_filename = "gtk/gtk.h", cname = "gtk_style_context_add_provider_for_display")]
     public static extern void add_provider_for_display (Gdk.Display display, Gtk.StyleProvider provider, uint priority);
 
+    public enum WindowLaunchMode { SAVED, MAXIMIZED, FULLSCREEN }
+
     public class Application : Adw.Application {
         Preferences.PreferencesDialog? active_preferences_dialog = null;
         bool reopen_preferences_after_close = false;
@@ -9,10 +11,13 @@ namespace ProtonPlus.Widgets {
         ProtonPlus.Services.SteamLifecycle? steam_lifecycle = null;
         ProtonPlus.Services.SteamRestartOrchestrator? steam_restart_orchestrator = null;
         bool show_introduction = false;
+        bool desktop_geometry_bound = false;
+        WindowLaunchMode launch_window_mode = WindowLaunchMode.SAVED;
 
         public Application (bool dev_mode = false) {
             Object (application_id: Config.APP_ID,
-                flags: dev_mode ? ApplicationFlags.NON_UNIQUE : ApplicationFlags.FLAGS_NONE);
+                flags: ApplicationFlags.HANDLES_COMMAND_LINE | ApplicationFlags.SEND_ENVIRONMENT |
+                    (dev_mode ? ApplicationFlags.NON_UNIQUE : ApplicationFlags.FLAGS_NONE));
             Globals.DEV_MODE = dev_mode;
 
             ActionEntry[] action_entries = {
@@ -37,11 +42,33 @@ namespace ProtonPlus.Widgets {
             this.set_accels_for_action ("win.navigate-back", { "<Alt>Left" });
         }
 
+        public static WindowLaunchMode get_window_launch_mode (string? steam_game_id, string? current_desktop,
+            string? session_desktop, string? desktop_session) {
+            uint64 game_id;
+            if (!uint64.try_parse (steam_game_id ?? "", out game_id) || game_id == 0)
+                return WindowLaunchMode.SAVED;
+            return Utils.System.is_gamescope_session (current_desktop, session_desktop, desktop_session)
+                ? WindowLaunchMode.FULLSCREEN : WindowLaunchMode.MAXIMIZED;
+        }
+
+        public override int command_line (ApplicationCommandLine invocation) {
+            // A second invocation may be asking the existing desktop window to open from Steam.
+            launch_window_mode = get_window_launch_mode (invocation.getenv ("SteamGameId"),
+                invocation.getenv ("XDG_CURRENT_DESKTOP"), invocation.getenv ("XDG_SESSION_DESKTOP"),
+                invocation.getenv ("DESKTOP_SESSION"));
+            activate ();
+            return 0;
+        }
+
         public override void activate () {
+            var mode = launch_window_mode;
+            launch_window_mode = WindowLaunchMode.SAVED;
             base.activate ();
 
             var window = this.active_window as Window;
             if (window != null) {
+                if (mode != WindowLaunchMode.SAVED)
+                    present_steam_window (window, mode);
                 window.present ();
                 return;
             }
@@ -63,22 +90,16 @@ namespace ProtonPlus.Widgets {
                 }
             });
 
-            Globals.SETTINGS.bind ("width",
-                                   window,
-                                   "default-width",
-                                   SettingsBindFlags.DEFAULT);
-            Globals.SETTINGS.bind ("height",
-                                   window,
-                                   "default-height",
-                                   SettingsBindFlags.DEFAULT);
-            Globals.SETTINGS.bind ("is-maximized",
-                                   window,
-                                   "maximized",
-                                   SettingsBindFlags.DEFAULT);
-            Globals.SETTINGS.bind ("is-fullscreen",
-                                   window,
-                                   "fullscreened",
-                                   SettingsBindFlags.DEFAULT);
+            desktop_geometry_bound = mode == WindowLaunchMode.SAVED;
+            if (desktop_geometry_bound) {
+                Globals.SETTINGS.bind ("width", window, "default-width", SettingsBindFlags.DEFAULT);
+                Globals.SETTINGS.bind ("height", window, "default-height", SettingsBindFlags.DEFAULT);
+                Globals.SETTINGS.bind ("is-maximized", window, "maximized", SettingsBindFlags.DEFAULT);
+                Globals.SETTINGS.bind ("is-fullscreen", window, "fullscreened", SettingsBindFlags.DEFAULT);
+            } else {
+                window.set_default_size (Globals.SETTINGS.get_int ("width"), Globals.SETTINGS.get_int ("height"));
+                present_steam_window (window, mode);
+            }
 
             window.present ();
 
@@ -90,6 +111,24 @@ namespace ProtonPlus.Widgets {
             if (migration_manager != null) {
                 migration_manager.post_migrate (new ProtonPlus.Services.Migrations.MigrationContext (window));
                 migration_manager = null;
+            }
+        }
+
+        private void present_steam_window (Window window, WindowLaunchMode mode) {
+            if (desktop_geometry_bound) {
+                // A Steam launch must keep its window changes out of the saved desktop geometry.
+                Settings.unbind (window, "default-width");
+                Settings.unbind (window, "default-height");
+                Settings.unbind (window, "maximized");
+                Settings.unbind (window, "fullscreened");
+                desktop_geometry_bound = false;
+            }
+
+            if (mode == WindowLaunchMode.FULLSCREEN) {
+                window.fullscreen ();
+            } else {
+                window.unfullscreen ();
+                window.maximize ();
             }
         }
 

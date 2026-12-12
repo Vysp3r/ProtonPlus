@@ -95,6 +95,13 @@ namespace ProtonPlus.Services {
                 if (manifest_code != ReturnCode.RUNNER_INSTALLED)
                     return yield archive_support.complete_attempt (manifest_code, archive);
             }
+            if (job.companion_snapshot != null) {
+                var staged = Utils.VDF.CompatibilityToolLoader.try_from_paths (staged_install_path, staged_install_path);
+                if (staged == null || staged.internal_title != job.companion_snapshot.steam_key) {
+                    var code = manifest_failure (job, staged_install_path, "the staged tool does not retain the Steam key");
+                    return yield archive_support.complete_attempt (code, archive);
+                }
+            }
             if (!persist_runner_install_metadata (job, staged_install_path)) {
                 job.error_message = _ ("Failed to save compatibility tool metadata");
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
@@ -125,7 +132,11 @@ namespace ProtonPlus.Services {
 
             // The destination may have changed during download, preparation,
             // or the asynchronous process check. Revalidate before mutation.
-            var final_validation = job.canceled ? ReturnCode.EXTRACTION_FAILED : validate_install (job, replace_existing);
+            var final_validation = job.canceled || job.release_lookup_cancellable?.is_cancelled () == true
+                ? ReturnCode.EXTRACTION_FAILED : validate_install (job, replace_existing);
+            if (final_validation == ReturnCode.RUNNER_INSTALLED && job.companion_snapshot != null &&
+                !job.companion_snapshot.matches (job.install_location))
+                final_validation = ReturnCode.SLOT_CHANGED;
             if (final_validation != ReturnCode.RUNNER_INSTALLED) {
                 if (backup_path != null)
                     FileUtils.unlink (replacement_receipt (job.install_location));
@@ -245,12 +256,12 @@ namespace ProtonPlus.Services {
             return yield update_latest_job (job, coordinator);
         }
 
-        internal ReturnCode check_provider_update (InstallJob job, Models.Release release) {
-            var result = prepare_provider_update_release (job, release);
+        internal ReturnCode check_provider_update (InstallJob job, Models.Release release, string? inspection_path = null) {
+            var result = prepare_provider_update_release (job, release, inspection_path);
             if (result != ReturnCode.RUNNER_INSTALLED)
                 return result;
             bool backfill_metadata;
-            return compare_latest_release (job, out backfill_metadata);
+            return compare_latest_release (job, out backfill_metadata, inspection_path);
         }
 
         private async ReturnCode prepare_provider_update (InstallJob job) {
@@ -259,6 +270,14 @@ namespace ProtonPlus.Services {
                 return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
             if (!FileUtils.test (directory, FileTest.IS_DIR))
                 return ReturnCode.RUNNER_NOT_INSTALLED;
+            if (job.companion_release != null) {
+                var code = prepare_provider_update_release (job, job.companion_release);
+                if (code == ReturnCode.RUNNER_INSTALLED &&
+                    (job.companion_variant != job.selected_variant_identity () ||
+                     job.companion_asset_id != CompanionSlotSnapshot.asset_identity (job)))
+                    return ReturnCode.SLOT_CHANGED;
+                return code;
+            }
             var catalog = job.tool.release_catalog;
             if (catalog == null)
                 return ReturnCode.INVALID_CONFIGURATION;
@@ -275,14 +294,15 @@ namespace ProtonPlus.Services {
             return prepare_provider_update_release (job, lookup.require_release ());
         }
 
-        private ReturnCode prepare_provider_update_release (InstallJob job, Models.Release release) {
+        private ReturnCode prepare_provider_update_release (InstallJob job, Models.Release release, string? inspection_path = null) {
+            var path = inspection_path ?? job.install_location;
             if (job.canceled)
                 return ReturnCode.EXTRACTION_FAILED;
-            if (FileUtils.test (job.install_location, FileTest.IS_SYMLINK))
+            if (FileUtils.test (path, FileTest.IS_SYMLINK))
                 return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
-            if (!FileUtils.test (job.install_location, FileTest.IS_DIR))
+            if (!FileUtils.test (path, FileTest.IS_DIR))
                 return ReturnCode.RUNNER_NOT_INSTALLED;
-            var metadata = Utils.Metadata.load (job.install_location);
+            var metadata = Utils.Metadata.load (path);
             job.set_release_for_update (release);
             var restored_variant = restore_installed_variant (
                 job, metadata.variant_id != "" ? metadata.variant_id : job.selected_variant_id ?? ""
@@ -328,11 +348,22 @@ namespace ProtonPlus.Services {
         }
 
         internal static string replacement_receipt (string directory) {
-            return replacement_path (directory, ".protonplus-replacement-");
+            return replacement_path (directory, REPLACEMENT_PREFIX);
         }
 
         internal static string replacement_backup (string directory) {
             return replacement_path (directory, ".protonplus-previous-");
+        }
+
+        internal const string REPLACEMENT_PREFIX = ".protonplus-replacement-";
+
+        internal static string? journal_destination (string receipt, string journal) {
+            var fields = journal.split ("\n", 2);
+            if (fields.length != 2 || fields[1] == "" || fields[1] == "." || fields[1] == ".." ||
+                Path.get_basename (fields[1]) != fields[1])
+                return null;
+            var path = Path.build_filename (Path.get_dirname (receipt), fields[1]);
+            return replacement_receipt (path) == receipt ? path : null;
         }
 
         private static bool path_exists (string path) {
@@ -354,7 +385,8 @@ namespace ProtonPlus.Services {
             var context = MainContext.ref_thread_default ();
             new Thread<void> ("replacement-journal", () => {
                 try {
-                    Utils.Filesystem.replace_text_durably (receipt, state);
+                    var journal = state + "\n" + Path.get_basename (job.install_location);
+                    Utils.Filesystem.replace_text_durably (receipt, journal);
                 } catch (Error error) {
                     failure = error.message;
                 }
@@ -378,7 +410,9 @@ namespace ProtonPlus.Services {
                 return ReturnCode.RUNNER_INSTALLED;
             string state;
             try {
-                state = Utils.Filesystem.read_regular_text (receipt);
+                var journal = Utils.Filesystem.read_regular_text (receipt);
+                var fields = journal.split ("\n", 2);
+                state = fields.length == 2 && journal_destination (receipt, journal) == directory ? fields[0] : journal;
             } catch (Error error) {
                 return recovery_error (job);
             }
@@ -483,20 +517,21 @@ namespace ProtonPlus.Services {
             return ReturnCode.RUNNER_UPDATED;
         }
 
-        private ReturnCode compare_latest_release (InstallJob job, out bool backfill_metadata) {
+        private ReturnCode compare_latest_release (InstallJob job, out bool backfill_metadata, string? inspection_path = null) {
+            var path = inspection_path ?? job.install_location;
             backfill_metadata = false;
-            if (FileUtils.test (job.install_location, FileTest.IS_SYMLINK))
+            if (FileUtils.test (path, FileTest.IS_SYMLINK))
                 return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
             var runner = job.tool as Models.Tools.ProviderTool;
-            if (runner == null || !FileUtils.test (job.install_location, FileTest.IS_DIR)) {
+            if (runner == null || !FileUtils.test (path, FileTest.IS_DIR)) {
                 job.refresh_state ();
                 return ReturnCode.RUNNER_NOT_INSTALLED;
             }
             if (runner.definition.managed_steam_manifest &&
-                !Models.InstalledToolInventory.owns_managed_installation (runner, job.install_location))
+                !Models.InstalledToolInventory.owns_managed_installation (runner, path))
                 return ReturnCode.RUNNER_NOT_INSTALLED;
 
-            var metadata = Utils.Metadata.load (job.install_location);
+            var metadata = Utils.Metadata.load (path);
             var release = job.release;
             if (metadata.release_id != "" && release.upstream_release_id != "") {
                 if (metadata.release_id == release.upstream_release_id)
@@ -505,7 +540,7 @@ namespace ProtonPlus.Services {
                 var tag = release.source_tag != "" ? release.source_tag : release.title;
                 if (metadata.tag != "" && metadata.tag == tag)
                     return ReturnCode.NOTHING_TO_UPDATE;
-                backfill_metadata = release_matches_installed_version (release, job.install_location);
+                backfill_metadata = release_matches_installed_version (release, path);
                 if (backfill_metadata)
                     return ReturnCode.NOTHING_TO_UPDATE;
             }
@@ -521,10 +556,15 @@ namespace ProtonPlus.Services {
             }
             bool backfill_metadata;
             var comparison = compare_latest_release (job, out backfill_metadata);
-            if (backfill_metadata) {
+            if (backfill_metadata && job.companion_snapshot == null) {
                 var validation = yield InstallationService.instance.validate_install_destination (job);
                 if (validation != ReturnCode.RUNNER_INSTALLED)
                     return validation;
+                var guard = yield InstallationService.instance.check_gaming_boundary (job);
+                if (guard != ReturnCode.RUNNER_INSTALLED)
+                    return guard;
+                if (job.canceled)
+                    return ReturnCode.EXTRACTION_FAILED;
                 var metadata = Utils.Metadata.load (job.install_location);
                 var release = job.release;
                 if (!persist_runner_identity (
@@ -602,8 +642,13 @@ namespace ProtonPlus.Services {
                 if (Posix.lstat (tool_manifest, out info) != 0 || !Posix.S_ISREG (info.st_mode))
                     return manifest_failure (job, tool_manifest, "expected a regular toolmanifest.vdf");
             }
-            if (!FileUtils.test (path, FileTest.IS_REGULAR))
+            if (job.companion_snapshot != null) {
+                Posix.Stat info;
+                if (Posix.lstat (path, out info) != 0 || !Posix.S_ISREG (info.st_mode))
+                    return manifest_failure (job, path, "expected a regular compatibilitytool.vdf");
+            } else if (!FileUtils.test (path, FileTest.IS_REGULAR)) {
                 return ReturnCode.RUNNER_INSTALLED;
+            }
             var content = Utils.Filesystem.get_file_content (path);
             if (content == "")
                 return manifest_failure (job, path, "manifest is empty or unreadable");
@@ -635,11 +680,15 @@ namespace ProtonPlus.Services {
                     display_title = _("%s (%s)").printf (job.title, Utils.safe_translate (variant.name));
                 }
                 // Steam stores this key in game assignments.
-                var installed_tool = Utils.VDF.CompatibilityToolLoader.try_from_paths (
-                    job.install_location, job.install_location
-                );
-                if (installed_tool != null)
-                    internal_title = installed_tool.internal_title;
+                if (job.companion_snapshot != null) {
+                    internal_title = job.companion_snapshot.steam_key;
+                } else {
+                    var installed_tool = Utils.VDF.CompatibilityToolLoader.try_from_paths (
+                        job.install_location, job.install_location
+                    );
+                    if (installed_tool != null)
+                        internal_title = installed_tool.internal_title;
+                }
             }
             content = document.replace_key (tool, internal_title);
             document = Utils.VDF.VdfParser.parse_document (content);

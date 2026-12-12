@@ -1,0 +1,31 @@
+name: Package Decky companion
+description: Test and build the independently installable ProtonPlus companion.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: decky/package-lock.json
+
+    - name: Install companion dependencies
+      working-directory: decky
+      shell: bash
+      run: npm ci
+
+    - name: Test companion
+      working-directory: decky
+      shell: bash
+      run: npm test
+
+    - name: Build and package companion
+      working-directory: decky
+      shell: bash
+      run: npm run package
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Decky companion
+        path: decky/dist/ProtonPlus-Decky-v*.zip
+        if-no-files-found: error

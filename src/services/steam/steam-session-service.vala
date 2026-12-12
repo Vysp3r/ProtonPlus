@@ -122,6 +122,7 @@ namespace ProtonPlus.Services {
         public string executable_path { get; private set; }
         public string command_line { get; private set; }
         public int64 start_time_ticks { get; private set; }
+        internal bool runtime_wrapper { get; private set; }
 
         public SteamProcessRecord (int pid, string executable_path, string command_line, int64 start_time_ticks) {
             this.pid = pid;
@@ -131,12 +132,14 @@ namespace ProtonPlus.Services {
         }
 
         public SteamProcessRecord.from_proc (
-            int pid, string executable_path, uint8[] command_line_bytes, int64 start_time_ticks
+            int pid, string executable_path, uint8[] command_line_bytes, int64 start_time_ticks,
+            bool runtime_wrapper = false
         ) {
             this.pid = pid;
             this.executable_path = normalize_executable_path (executable_path);
             this.command_line = decode_proc_command_line (command_line_bytes);
             this.start_time_ticks = start_time_ticks;
+            this.runtime_wrapper = runtime_wrapper;
         }
 
         private static string normalize_executable_path (string path) {
@@ -164,6 +167,31 @@ namespace ProtonPlus.Services {
             this.available = available;
             this.processes = processes ?? new Gee.ArrayList<SteamProcessRecord> ();
             this.diagnostic = diagnostic;
+        }
+
+        public static NativeProcessQuery from_companion_output (string output) throws Error {
+            var processes = new Gee.ArrayList<SteamProcessRecord> ();
+            if (output == "")
+                return new NativeProcessQuery (true, processes);
+            foreach (var line in output.chomp ().split ("\n")) {
+                var fields = line.split ("\t");
+                int pid = 0;
+                int64 started = 0;
+                if (fields.length != 5 || !int.try_parse (fields[0], out pid) || pid <= 0 ||
+                    !int64.try_parse (fields[1], out started) || started <= 0 ||
+                    (fields[4] != "client" && fields[4] != "wrapper"))
+                    throw new IOError.INVALID_DATA ("Malformed native Steam process observation.");
+                var executable = Base64.decode (fields[2]);
+                var command = Base64.decode (fields[3]);
+                if (executable.length == 0 || command.length == 0 ||
+                    Base64.encode (executable) != fields[2] || Base64.encode (command) != fields[3])
+                    throw new IOError.INVALID_DATA ("Malformed native Steam executable or command line.");
+                var path = Utils.bytes_to_string (executable);
+                if (!Path.is_absolute (path) || path.length != executable.length)
+                    throw new IOError.INVALID_DATA ("Malformed native Steam executable path.");
+                processes.add (new SteamProcessRecord.from_proc (pid, path, command, started, fields[4] == "wrapper"));
+            }
+            return new NativeProcessQuery (true, processes);
         }
     }
 
@@ -250,7 +278,22 @@ namespace ProtonPlus.Services {
     }
 
     private class HostSteamSessionBackend : Object, SteamSessionBackend {
+        private bool companion_host_probe;
+
+        public HostSteamSessionBackend (bool companion_host_probe = false) {
+            this.companion_host_probe = companion_host_probe;
+        }
+
         public string? get_boot_id () {
+            if (companion_host_probe && Globals.IS_FLATPAK) {
+                try {
+                    return Utils.System.query_process ({ "flatpak-spawn", "--host", "/usr/bin/cat",
+                        "/proc/sys/kernel/random/boot_id" }, "Unable to read the host boot ID.", 2500).strip ();
+                } catch (Error e) {
+                    return null;
+                }
+            }
+
             string content;
             try {
                 FileUtils.get_contents ("/proc/sys/kernel/random/boot_id", out content);
@@ -270,6 +313,8 @@ namespace ProtonPlus.Services {
         }
 
         public NativeProcessQuery query_native_processes () {
+            if (companion_host_probe)
+                return query_companion_native_anchors ();
             var processes = new Gee.ArrayList<SteamProcessRecord> ();
             try {
                 var directory = File.new_for_path ("/proc").enumerate_children ("standard::name", FileQueryInfoFlags.NONE, null);
@@ -298,6 +343,62 @@ namespace ProtonPlus.Services {
                 return new NativeProcessQuery (true, processes);
             } catch (Error e) {
                 return new NativeProcessQuery (false, processes, "Unable to inspect /proc: %s".printf (e.message));
+            }
+        }
+
+        // A Flatpak PID namespace cannot establish that host Steam stopped.
+        // For recording tool changes, observe only same-user Steam anchors.
+        // The independently scoped compatibility process guard handles games.
+        internal const string COMPANION_PROCESS_QUERY = """
+set -f
+uid=$(/usr/bin/id -u) || exit 70
+pids=$(/usr/bin/pgrep -x -u "$uid" steam)
+case $? in
+    0) [ -n "$pids" ] || exit 70 ;;
+    1) [ -z "$pids" ] || exit 70; exit 0 ;;
+    *) exit 70 ;;
+esac
+for pid in $pids; do
+    root=/proc/$pid
+    before=$(/usr/bin/cat "$root/stat") || exit 70
+    set -- ${before##*) }
+    case $1 in Z|X) continue ;; esac
+    start=${20}
+    # Encode the link target verbatim, without readlink's output delimiter.
+    exe=$(/usr/bin/readlink -n "$root/exe" | /usr/bin/base64 -w0) || exit 70
+    cmd=$(/usr/bin/base64 -w0 "$root/cmdline") || exit 70
+    [ -n "$exe" ] && [ -n "$cmd" ] || exit 70
+    role=client
+    # Steam's outer Runtime process owns this direct child. The inner
+    # Steam client has the same executable and command line and can restart
+    # while this wrapper and its Runtime container survive.
+    path=$(printf '%s' "$exe" | /usr/bin/base64 -d)
+    case "$path" in
+        */steamrt64/steam)
+            for child in $(/usr/bin/cat "$root/task/$pid/children" 2>/dev/null); do
+                helper=$(/usr/bin/readlink "/proc/$child/exe" 2>/dev/null)
+                if [ "$helper" = "${path%/steam}/pv-runtime/steam-runtime-steamrt/pressure-vessel/libexec/steam-runtime-tools-0/srt-client-container" ]; then
+                    role=wrapper
+                    break
+                fi
+            done ;;
+    esac
+    after=$(/usr/bin/cat "$root/stat") || exit 70
+    set -- ${after##*) }
+    [ "$start" = "${20}" ] || exit 70
+    printf '%s\t%s\t%s\t%s\t%s\n' "$pid" "$start" "$exe" "$cmd" "$role"
+done
+""";
+
+        private NativeProcessQuery query_companion_native_anchors () {
+            try {
+                string[] command = Globals.IS_FLATPAK
+                    ? new string[] { "flatpak-spawn", "--host", "/bin/sh", "-c", COMPANION_PROCESS_QUERY }
+                    : new string[] { "/bin/sh", "-c", COMPANION_PROCESS_QUERY };
+                var output = Utils.System.query_process (command, "Unable to observe native Steam.", 2500);
+                return NativeProcessQuery.from_companion_output (output);
+            } catch (Error e) {
+                return new NativeProcessQuery (false, null, e.message);
             }
         }
 
@@ -343,14 +444,8 @@ namespace ProtonPlus.Services {
         }
 
         public bool is_steamos_gaming_mode () {
-            return environment_identifies_gamescope ("XDG_CURRENT_DESKTOP")
-                || environment_identifies_gamescope ("XDG_SESSION_DESKTOP")
-                || environment_identifies_gamescope ("DESKTOP_SESSION");
-        }
-
-        private bool environment_identifies_gamescope (string name) {
-            var value = Environment.get_variable (name);
-            return value != null && ((!) value).down ().contains ("gamescope");
+            return Utils.System.is_gamescope_session (Environment.get_variable ("XDG_CURRENT_DESKTOP"),
+                Environment.get_variable ("XDG_SESSION_DESKTOP"), Environment.get_variable ("DESKTOP_SESSION"));
         }
     }
 
@@ -408,6 +503,10 @@ namespace ProtonPlus.Services {
 
         public SteamSessionService (SteamSessionBackend? backend = null) {
             this.backend = backend ?? new HostSteamSessionBackend ();
+        }
+
+        internal SteamSessionService.for_companion () {
+            this (new HostSteamSessionBackend (true));
         }
 
         internal SteamSessionService create_unmonitored_session () {
@@ -536,7 +635,7 @@ namespace ProtonPlus.Services {
             foreach (var process in query.processes) {
                 if (is_associated (target, process))
                     collect_blocker (target, process, blockers);
-                if (!is_anchor (target, process))
+                if (process.runtime_wrapper || !is_anchor (target, process))
                     continue;
                 anchors.add (process);
             }

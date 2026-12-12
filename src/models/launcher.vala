@@ -210,7 +210,7 @@ namespace ProtonPlus.Models {
             return true;
         }
 
-        private static async bool initialize_launcher_groups (
+        internal static async bool initialize_launcher_groups (
             Gee.LinkedList<Launcher> launchers, ProviderRegistry definitions
         ) {
             foreach (var launcher in launchers) {

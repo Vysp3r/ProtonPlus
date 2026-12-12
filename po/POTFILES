@@ -93,8 +93,10 @@ src/services/game-optiscaler.vala
 src/services/heroic/heroic-launch-service.vala
 src/services/heroic/heroic-library.vala
 src/services/installation/archive-workflow-support.vala
+src/services/installation/companion-tool-update.vala
 src/services/installation/compatibility-process-guard.vala
 src/services/installation/download-failure.vala
+src/services/installation/gaming-update-policy.vala
 src/services/installation/install-job.vala
 src/services/installation/installation-service.vala
 src/services/installation/installation-workflow.vala

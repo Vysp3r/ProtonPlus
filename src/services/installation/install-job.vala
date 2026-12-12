@@ -46,6 +46,14 @@ namespace ProtonPlus.Services {
         internal Models.ReleaseCatalog.LatestLookupBatch? release_lookup_batch;
         internal Cancellable? release_lookup_cancellable;
 
+        internal GamingUpdatePolicy? gaming_policy;
+        internal bool timer_update;
+        internal CompanionSlotSnapshot? companion_snapshot;
+        internal CompanionToolSlot? companion_slot;
+        internal Models.Release? companion_release;
+        internal string? companion_variant;
+        internal string? companion_asset_id;
+
         internal string? replacement_backup_path { get; set; default = null; }
         public SteamTinkerLaunchContext? steam_tinker_launch_context { get; private set; default = null; }
 
@@ -64,6 +72,7 @@ namespace ProtonPlus.Services {
         }
 
         public string? progress { get; internal set; default = null; }
+        internal int64? download_percentage { get; private set; }
         public Utils.Web.DownloadPhase download_phase { get; private set; default = Utils.Web.DownloadPhase.DOWNLOADING; }
         public int download_attempt { get; private set; default = 1; }
         public int retry_delay_seconds { get; private set; default = 0; }
@@ -315,6 +324,7 @@ namespace ProtonPlus.Services {
             step = Step.NOTHING;
             last_step = Step.NOTHING;
             progress = null;
+            download_percentage = null;
             download_phase = Utils.Web.DownloadPhase.DOWNLOADING;
             download_attempt = 1;
             retry_delay_seconds = 0;
@@ -355,6 +365,7 @@ namespace ProtonPlus.Services {
 
         internal void report_progress (bool is_percent, int64 progress, double speed_kbps, double? remaining_seconds) {
             this.is_percent = is_percent;
+            download_percentage = is_percent ? (int64?) progress : null;
             this.progress = is_percent ? "%s%%".printf (progress.to_string ()) : format_size (progress);
             this.speed_kbps = speed_kbps;
             this.seconds_remaining = remaining_seconds ?? -1.0;
