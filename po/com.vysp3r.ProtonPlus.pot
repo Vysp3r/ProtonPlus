@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 16:17-0500\n"
+"POT-Creation-Date: 2026-12-10 18:30-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -71,123 +71,123 @@ msgctxt "shortcut window"
 msgid "Search Current View"
 msgstr ""
 
-#: src/cli/cli.vala:360
+#: src/cli/cli.vala:403
 #, c-format
 msgid "Error: Unknown command '%s'\n"
 msgstr ""
 
-#: src/cli/cli.vala:365 src/cli/cli.vala:899
+#: src/cli/cli.vala:408 src/cli/cli.vala:960
 #, c-format
 msgid "Usage: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:433 src/cli/cli.vala:438
+#: src/cli/cli.vala:494 src/cli/cli.vala:499
 #, c-format
 msgid "Warning: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:476
+#: src/cli/cli.vala:537
 msgid "Select a Steam launcher for this repair.\n"
 msgstr ""
 
-#: src/cli/cli.vala:502
+#: src/cli/cli.vala:563
 msgid "Steam compatibility key repair completed.\n"
 msgstr ""
 
-#: src/cli/cli.vala:505
+#: src/cli/cli.vala:566
 #, c-format
 msgid "Steam compatibility key repair: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:512
+#: src/cli/cli.vala:573
 msgid ""
 "An interrupted repair is available. Exit Steam and run this command with "
 "resume.\n"
 msgstr ""
 
-#: src/cli/cli.vala:525
+#: src/cli/cli.vala:586
 #, c-format
 msgid ""
 "\n"
 "Shared Steam key %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:530
+#: src/cli/cli.vala:591
 #, c-format
 msgid "  %s (external or ownership uncertain)\n"
 msgstr ""
 
-#: src/cli/cli.vala:534
+#: src/cli/cli.vala:595
 #, c-format
 msgid "  %s (fresh key %s)\n"
 msgstr ""
 
-#: src/cli/cli.vala:537
+#: src/cli/cli.vala:598
 msgid "    Can retain the historical key.\n"
 msgstr ""
 
-#: src/cli/cli.vala:539
+#: src/cli/cli.vala:600
 #, c-format
 msgid "    Cannot retain the historical key: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:548
+#: src/cli/cli.vala:609
 msgid "  AppID 0 (global default, also used by games that inherit it)\n"
 msgstr ""
 
-#: src/cli/cli.vala:550
+#: src/cli/cli.vala:611
 #, c-format
 msgid "  AppID %u\n"
 msgstr ""
 
-#: src/cli/cli.vala:557
+#: src/cli/cli.vala:618
 #, c-format
 msgid "  Pending ProtonPlus edit for AppID %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:558
+#: src/cli/cli.vala:619
 msgid "inherit default"
 msgstr ""
 
-#: src/cli/cli.vala:562
+#: src/cli/cli.vala:623
 msgid "No duplicate Steam compatibility keys were found.\n"
 msgstr ""
 
-#: src/cli/cli.vala:564
+#: src/cli/cli.vala:625
 #, c-format
 msgid ""
 "\n"
 "Preview token %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:599 src/cli/cli.vala:1519
+#: src/cli/cli.vala:660 src/cli/cli.vala:1831
 msgid "Runner ID"
 msgstr ""
 
-#: src/cli/cli.vala:599 src/cli/cli.vala:1196
+#: src/cli/cli.vala:660 src/cli/cli.vala:1504
 #: src/widgets/games/games-mass-edit-view.vala:356
 msgid "Version"
 msgstr ""
 
-#: src/cli/cli.vala:599 src/cli/cli.vala:666 src/cli/cli.vala:1130
-#: src/cli/cli.vala:1196 src/cli/cli.vala:1511 src/cli/cli.vala:1519
+#: src/cli/cli.vala:660 src/cli/cli.vala:727 src/cli/cli.vala:1438
+#: src/cli/cli.vala:1504 src/cli/cli.vala:1823 src/cli/cli.vala:1831
 #: src/widgets/games/lutris-environment-editor.vala:20
 msgid "Name"
 msgstr ""
 
-#: src/cli/cli.vala:628
+#: src/cli/cli.vala:689
 msgid "No runners installed\n"
 msgstr ""
 
-#: src/cli/cli.vala:666 src/cli/cli.vala:795
+#: src/cli/cli.vala:727 src/cli/cli.vala:856
 msgid "Package ID"
 msgstr ""
 
-#: src/cli/cli.vala:691
+#: src/cli/cli.vala:752
 msgid "No matching runners\n"
 msgstr ""
 
-#: src/cli/cli.vala:795 src/widgets/preferences/preferences-dialog.vala:530
+#: src/cli/cli.vala:856 src/widgets/preferences/preferences-dialog.vala:530
 #: src/widgets/preferences/preferences-dialog.vala:533
 #: src/widgets/tools/tools-group-box.vala:782
 #: src/widgets/tools/tools-page.vala:136
@@ -195,321 +195,341 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-#: src/cli/cli.vala:795
+#: src/cli/cli.vala:856
 msgid "Available"
 msgstr ""
 
-#: src/cli/cli.vala:795
+#: src/cli/cli.vala:856
 msgid "Variant"
 msgstr ""
 
-#: src/cli/cli.vala:815
+#: src/cli/cli.vala:876
 #, c-format
 msgid "Error: Could not check %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:825
+#: src/cli/cli.vala:886
 msgid "No updates available\n"
 msgstr ""
 
-#: src/cli/cli.vala:863
+#: src/cli/cli.vala:924
 #, c-format
 msgid "Error: Could not sync %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:869
+#: src/cli/cli.vala:930
 msgid "Release cache is up to date\n"
 msgstr ""
 
-#: src/cli/cli.vala:876
+#: src/cli/cli.vala:937
 msgid "Error: Could not clear the cache\n"
 msgstr ""
 
-#: src/cli/cli.vala:879
+#: src/cli/cli.vala:940
 msgid "Cache cleared\n"
 msgstr ""
 
-#: src/cli/cli.vala:956
+#: src/cli/cli.vala:1109
+msgid "Native Steam was not found."
+msgstr ""
+
+#: src/cli/cli.vala:1110
+msgid "The companion requires Flatpak ProtonPlus on SteamOS."
+msgstr ""
+
+#: src/cli/cli.vala:1120
+msgid "Could not discover the native Steam tool groups."
+msgstr ""
+
+#: src/cli/cli.vala:1264
 #, c-format
 msgid "Enable niche tools in Preferences to install %s.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1047
+#: src/cli/cli.vala:1355
 msgid ""
 "SteamTinkerLaunch is legacy. Install tinkergame for a new installation.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1073 src/cli/cli.vala:1119
+#: src/cli/cli.vala:1381 src/cli/cli.vala:1427
 #, c-format
 msgid "Error: Failed to load releases: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1078 src/cli/cli.vala:1122
+#: src/cli/cli.vala:1386 src/cli/cli.vala:1430
 msgid "Error: No releases are available\n"
 msgstr ""
 
-#: src/cli/cli.vala:1082
+#: src/cli/cli.vala:1390
 #, c-format
 msgid "Installing %s Latest...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1091
+#: src/cli/cli.vala:1399
 #, c-format
 msgid "Successfully installed %s Latest\n"
 msgstr ""
 
-#: src/cli/cli.vala:1093 src/cli/cli.vala:1171
+#: src/cli/cli.vala:1401 src/cli/cli.vala:1479
 #, c-format
 msgid "Error: Installation failed: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1120
+#: src/cli/cli.vala:1428
 msgid "Error: No cached release archives are available for this tool\n"
 msgstr ""
 
-#: src/cli/cli.vala:1128
+#: src/cli/cli.vala:1436
 msgid "Showing releases with cached archives.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1129
+#: src/cli/cli.vala:1437
 #, c-format
 msgid "Available releases for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1130 src/cli/cli.vala:1151 src/cli/cli.vala:1196
+#: src/cli/cli.vala:1438 src/cli/cli.vala:1459 src/cli/cli.vala:1504
 msgid "Number"
 msgstr ""
 
-#: src/cli/cli.vala:1130
+#: src/cli/cli.vala:1438
 msgid "Release date"
 msgstr ""
 
-#: src/cli/cli.vala:1138 src/cli/cli.vala:1203
+#: src/cli/cli.vala:1446 src/cli/cli.vala:1511
 msgid "Select release number"
 msgstr ""
 
-#: src/cli/cli.vala:1151 src/widgets/tools/tools-build-dropdown.vala:8
+#: src/cli/cli.vala:1459 src/widgets/tools/tools-build-dropdown.vala:8
 #: src/widgets/tools/tools-release-row.vala:127
 msgid "Build"
 msgstr ""
 
-#: src/cli/cli.vala:1155
+#: src/cli/cli.vala:1463
 msgid "Select build number"
 msgstr ""
 
-#: src/cli/cli.vala:1164
+#: src/cli/cli.vala:1472
 #, c-format
 msgid "Installing %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1169
+#: src/cli/cli.vala:1477
 #, c-format
 msgid "Successfully installed %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1191 src/cli/cli.vala:1214
+#: src/cli/cli.vala:1499 src/cli/cli.vala:1522
 #, c-format
 msgid "No installed releases found for %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1195
+#: src/cli/cli.vala:1503
 #, c-format
 msgid "Installed releases for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1218
+#: src/cli/cli.vala:1526
 #, c-format
 msgid "Uninstalling all releases for %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1230
+#: src/cli/cli.vala:1538
 #, c-format
 msgid "Uninstalling all releases for launcher %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1256
+#: src/cli/cli.vala:1564
 #, c-format
 msgid "Uninstalling %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1260
+#: src/cli/cli.vala:1568
 #, c-format
 msgid "Successfully uninstalled %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1262
+#: src/cli/cli.vala:1570
 #, c-format
 msgid "Error: Uninstallation failed: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1267
+#: src/cli/cli.vala:1575
 msgid "Updating all runners...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1272
+#: src/cli/cli.vala:1580
 #, c-format
 msgid "Updating runners for %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1282 src/cli/cli.vala:1324
+#: src/cli/cli.vala:1590 src/cli/cli.vala:1634
 #, c-format
 msgid "Successfully updated %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1285 src/cli/cli.vala:1326
+#: src/cli/cli.vala:1593 src/cli/cli.vala:1636
 #, c-format
 msgid "Already up to date: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1288 src/cli/cli.vala:1330
+#: src/cli/cli.vala:1596 src/cli/cli.vala:1640
 #, c-format
 msgid "Error: Failed to update %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1312 src/cli/cli.vala:1339
+#: src/cli/cli.vala:1620 src/cli/cli.vala:1649
 #, c-format
 msgid "Updating %s..."
 msgstr ""
 
-#: src/cli/cli.vala:1316
+#: src/cli/cli.vala:1626
 msgid "Already up to date\n"
 msgstr ""
 
-#: src/cli/cli.vala:1358
+#: src/cli/cli.vala:1668
 msgid "Error: Failed to load launchers\n"
 msgstr ""
 
-#: src/cli/cli.vala:1370
+#: src/cli/cli.vala:1680
 #, c-format
 msgid "Error: Launcher '%s' not found\n"
 msgstr ""
 
-#: src/cli/cli.vala:1384
+#: src/cli/cli.vala:1694
 #, c-format
 msgid "Error: Tool '%s' not found\n"
 msgstr ""
 
-#: src/cli/cli.vala:1454
+#: src/cli/cli.vala:1764
 #, c-format
 msgid "Error: Tool '%s' does not support %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1475
+#: src/cli/cli.vala:1785
 msgid "Error: Invalid input, please enter a number\n"
 msgstr ""
 
-#: src/cli/cli.vala:1480
+#: src/cli/cli.vala:1790
 msgid "Error: Selection out of range\n"
 msgstr ""
 
-#: src/cli/cli.vala:1487
+#: src/cli/cli.vala:1797
 msgid "Usage:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1489
+#: src/cli/cli.vala:1799
 msgid "Commands:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1490
+#: src/cli/cli.vala:1800
 msgid "Command"
 msgstr ""
 
-#: src/cli/cli.vala:1490
+#: src/cli/cli.vala:1800
 msgid "Description"
 msgstr ""
 
-#: src/cli/cli.vala:1491
+#: src/cli/cli.vala:1801
 msgid "Show version"
 msgstr ""
 
-#: src/cli/cli.vala:1492
+#: src/cli/cli.vala:1802
 msgid "Show this help"
 msgstr ""
 
-#: src/cli/cli.vala:1493
+#: src/cli/cli.vala:1803
 msgid "List launchers or installed runners"
 msgstr ""
 
-#: src/cli/cli.vala:1494
+#: src/cli/cli.vala:1804
 msgid "Search available runners"
 msgstr ""
 
-#: src/cli/cli.vala:1495
+#: src/cli/cli.vala:1805
 msgid "List available runner updates"
 msgstr ""
 
-#: src/cli/cli.vala:1496
+#: src/cli/cli.vala:1806
 msgid "Refresh cached release metadata"
 msgstr ""
 
-#: src/cli/cli.vala:1497
+#: src/cli/cli.vala:1807
 msgid "Clear cached releases and downloads"
 msgstr ""
 
-#: src/cli/cli.vala:1498
+#: src/cli/cli.vala:1808
 msgid "Install runner"
 msgstr ""
 
-#: src/cli/cli.vala:1499
+#: src/cli/cli.vala:1809
 msgid "Uninstall runner"
 msgstr ""
 
-#: src/cli/cli.vala:1500
+#: src/cli/cli.vala:1810
 msgid "Update runner"
 msgstr ""
 
-#: src/cli/cli.vala:1501
+#: src/cli/cli.vala:1811
+msgid "Check or apply Decky companion updates"
+msgstr ""
+
+#: src/cli/cli.vala:1812
+msgid "Show or create the ProtonPlus Steam shortcut"
+msgstr ""
+
+#: src/cli/cli.vala:1813
 msgid "Preview or resolve shared Steam compatibility keys"
 msgstr ""
 
-#: src/cli/cli.vala:1506
+#: src/cli/cli.vala:1818
 msgid ""
 "\n"
 "Available launchers:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1511
+#: src/cli/cli.vala:1823
 msgid "Launcher ID"
 msgstr ""
 
-#: src/cli/cli.vala:1518
+#: src/cli/cli.vala:1830
 #, c-format
 msgid ""
 "\n"
 "Available runners for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1536
+#: src/cli/cli.vala:1848
 #, c-format
 msgid "ETA: %s"
 msgstr ""
 
-#: src/cli/cli.vala:1538
+#: src/cli/cli.vala:1850
 msgid "ETA: --"
 msgstr ""
 
-#: src/cli/cli.vala:1541
+#: src/cli/cli.vala:1853
 msgid "Updating"
 msgstr ""
 
-#: src/cli/cli.vala:1541 src/services/installation/download-failure.vala:70
+#: src/cli/cli.vala:1853 src/services/installation/download-failure.vala:70
 #: src/widgets/header/header-downloads-indicator.vala:529
 msgid "Installing"
 msgstr ""
 
-#: src/cli/cli.vala:1554 src/widgets/header/header-downloads-indicator.vala:549
+#: src/cli/cli.vala:1866 src/widgets/header/header-downloads-indicator.vala:549
 #: src/widgets/tools/tools-release-row.vala:1232
 #, c-format
 msgid "%dh %dm %ds"
 msgstr ""
 
-#: src/cli/cli.vala:1556 src/widgets/header/header-downloads-indicator.vala:551
+#: src/cli/cli.vala:1868 src/widgets/header/header-downloads-indicator.vala:551
 #: src/widgets/tools/tools-release-row.vala:1236
 #, c-format
 msgid "%dm %ds"
 msgstr ""
 
-#: src/cli/cli.vala:1558 src/widgets/header/header-downloads-indicator.vala:552
+#: src/cli/cli.vala:1870 src/widgets/header/header-downloads-indicator.vala:552
 #: src/widgets/tools/tools-release-row.vala:1237
 #, c-format
 msgid "%ds"
@@ -2827,7 +2847,7 @@ msgstr ""
 
 #: src/models/games/lutris.vala:91
 #: src/services/installation/download-failure.vala:44
-#: src/services/installation/standard-archive-workflow.vala:635
+#: src/services/installation/standard-archive-workflow.vala:680
 #: src/widgets/games/games-collection.vala:26
 #: src/widgets/games/games-page.vala:499
 #, c-format
@@ -3176,105 +3196,121 @@ msgid ""
 "Beta software. Review migrated settings before playing."
 msgstr ""
 
-#: src/return-code.vala:41
-msgid "The release lookup was canceled."
-msgstr ""
-
-#: src/return-code.vala:43
-msgid "The release lookup timed out."
-msgstr ""
-
 #: src/return-code.vala:45
-msgid "The request could not be completed."
+msgid "A game is running in Gaming Mode."
 msgstr ""
 
 #: src/return-code.vala:47
-msgid "The required data is invalid or incomplete."
+msgid "Gaming Mode game activity could not be confirmed."
 msgstr ""
 
 #: src/return-code.vala:49
-msgid "The download failed."
+msgid "Decky is responsible for native Steam updates in Gaming Mode."
 msgstr ""
 
 #: src/return-code.vala:51
-msgid "A filesystem operation failed."
+msgid "The installed slot changed during the update check."
 msgstr ""
 
 #: src/return-code.vala:53
-msgid "This compatibility tool is already being processed."
+msgid "The release lookup was canceled."
 msgstr ""
 
 #: src/return-code.vala:55
-msgid "This compatibility tool is already installed."
+msgid "The release lookup timed out."
 msgstr ""
 
 #: src/return-code.vala:57
-msgid "This compatibility tool is not installed."
+msgid "The request could not be completed."
 msgstr ""
 
 #: src/return-code.vala:59
-msgid "This compatibility tool is not configured correctly."
+msgid "The required data is invalid or incomplete."
 msgstr ""
 
 #: src/return-code.vala:61
-msgid "This operation is not supported for this compatibility tool."
+msgid "The download failed."
+msgstr ""
+
+#: src/return-code.vala:63
+msgid "A filesystem operation failed."
 msgstr ""
 
 #: src/return-code.vala:65
-msgid "Unable to reach the API."
+msgid "This compatibility tool is already being processed."
 msgstr ""
 
 #: src/return-code.vala:67
-msgid "API limit reached."
+msgid "This compatibility tool is already installed."
 msgstr ""
 
 #: src/return-code.vala:69
-msgid "Invalid access token."
+msgid "This compatibility tool is not installed."
 msgstr ""
 
 #: src/return-code.vala:71
-msgid "A secure connection could not be established."
+msgid "This compatibility tool is not configured correctly."
 msgstr ""
 
 #: src/return-code.vala:73
-msgid "This archive format is not supported."
-msgstr ""
-
-#: src/return-code.vala:75
-msgid "The archive could not be extracted."
+msgid "This operation is not supported for this compatibility tool."
 msgstr ""
 
 #: src/return-code.vala:77
-msgid "The selected variant is not compatible with this system."
+msgid "Unable to reach the API."
 msgstr ""
 
 #: src/return-code.vala:79
+msgid "API limit reached."
+msgstr ""
+
+#: src/return-code.vala:81
+msgid "Invalid access token."
+msgstr ""
+
+#: src/return-code.vala:83
+msgid "A secure connection could not be established."
+msgstr ""
+
+#: src/return-code.vala:85
+msgid "This archive format is not supported."
+msgstr ""
+
+#: src/return-code.vala:87
+msgid "The archive could not be extracted."
+msgstr ""
+
+#: src/return-code.vala:89
+msgid "The selected variant is not compatible with this system."
+msgstr ""
+
+#: src/return-code.vala:91
 msgid ""
 "ProtonPlus cannot replace a compatibility tool directory that is a symbolic "
 "link."
 msgstr ""
 
-#: src/return-code.vala:81
+#: src/return-code.vala:93
 msgid "A Lutris game uses this runner."
 msgstr ""
 
-#: src/return-code.vala:83
+#: src/return-code.vala:95
 msgid "Could not check the Lutris library."
 msgstr ""
 
-#: src/return-code.vala:85
+#: src/return-code.vala:97
 msgid ""
 "A compatibility tool is currently in use. Close the running game and try "
 "again."
 msgstr ""
 
-#: src/return-code.vala:87
+#: src/return-code.vala:99
 msgid ""
 "Running compatibility tools could not be checked. Try again before changing "
 "an installed tool."
 msgstr ""
 
-#: src/return-code.vala:89
+#: src/return-code.vala:101
 msgid "The operation could not be completed."
 msgstr ""
 
@@ -3498,17 +3534,17 @@ msgstr ""
 msgid "Invalid Heroic metadata in %s."
 msgstr ""
 
-#: src/services/installation/archive-workflow-support.vala:96
+#: src/services/installation/archive-workflow-support.vala:102
 msgid "The cached archive is no longer available."
 msgstr ""
 
-#: src/services/installation/archive-workflow-support.vala:111
+#: src/services/installation/archive-workflow-support.vala:117
 #, c-format
 msgid ""
 "The downloaded archive “%s” does not match its checksum. Please try again."
 msgstr ""
 
-#: src/services/installation/archive-workflow-support.vala:112
+#: src/services/installation/archive-workflow-support.vala:118
 #, c-format
 msgid "Could not verify the downloaded archive “%s”."
 msgstr ""
@@ -3533,7 +3569,7 @@ msgid "Preparing"
 msgstr ""
 
 #: src/services/installation/download-failure.vala:66
-#: src/services/installation/install-job.vala:82
+#: src/services/installation/install-job.vala:90
 msgid "Downloading"
 msgstr ""
 
@@ -3549,18 +3585,18 @@ msgstr ""
 msgid "Finalizing the update"
 msgstr ""
 
-#: src/services/installation/install-job.vala:74
+#: src/services/installation/install-job.vala:82
 msgid "Waiting for connection"
 msgstr ""
 
-#: src/services/installation/install-job.vala:76
+#: src/services/installation/install-job.vala:84
 #, c-format
 msgid "Waiting to retry in %d second (attempt %d)"
 msgid_plural "Waiting to retry in %d seconds (attempt %d)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/services/installation/install-job.vala:80
+#: src/services/installation/install-job.vala:88
 #, c-format
 msgid "Reconnecting (attempt %d)"
 msgstr ""
@@ -3584,27 +3620,27 @@ msgstr ""
 msgid "Nothing to update"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:160
+#: src/services/installation/installation-service.vala:161
 msgid "A compatibility tool operation is already in progress for this target."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:164
+#: src/services/installation/installation-service.vala:165
 msgid "The Steam tool directory could not be locked for repair."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:216
+#: src/services/installation/installation-service.vala:217
 #, c-format
 msgid "Could not lock the installation directory at %s."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:396
+#: src/services/installation/installation-service.vala:397
 #, c-format
 msgid ""
 "Choose a different runner for these Lutris games, then retry removal:\n"
 "%s"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:1209
+#: src/services/installation/installation-service.vala:1498
 msgid ""
 "The compatibility tool changed, but the Steam restart reminder could not be "
 "saved."
@@ -3617,40 +3653,40 @@ msgid "Extraction failed"
 msgstr ""
 
 #: src/services/installation/standard-archive-workflow.vala:76
-#: src/services/installation/standard-archive-workflow.vala:144
+#: src/services/installation/standard-archive-workflow.vala:155
 #: src/services/installation/steam-tinker-launch-workflow.vala:62
 #: src/services/installation/steam-tinker-launch-workflow.vala:109
 msgid "Moving failed"
 msgstr ""
 
-#: src/services/installation/standard-archive-workflow.vala:99
+#: src/services/installation/standard-archive-workflow.vala:106
 msgid "Failed to save compatibility tool metadata"
 msgstr ""
 
-#: src/services/installation/standard-archive-workflow.vala:345
+#: src/services/installation/standard-archive-workflow.vala:376
 #, c-format
 msgid "Could not recover the interrupted replacement at %s."
 msgstr ""
 
-#: src/services/installation/standard-archive-workflow.vala:346
+#: src/services/installation/standard-archive-workflow.vala:377
 #, c-format
 msgid ""
 "The installation at %s is unavailable. ProtonPlus could not restore the "
 "previous installation."
 msgstr ""
 
-#: src/services/installation/standard-archive-workflow.vala:432
+#: src/services/installation/standard-archive-workflow.vala:466
 #, c-format
 msgid ""
 "The runner was updated, but files remain in the previous installation’s "
 "backup at %s."
 msgstr ""
 
-#: src/services/installation/standard-archive-workflow.vala:659
+#: src/services/installation/standard-archive-workflow.vala:708
 msgid "Failed to update compatibilitytool.vdf"
 msgstr ""
 
-#: src/services/installation/standard-archive-workflow.vala:675
+#: src/services/installation/standard-archive-workflow.vala:724
 msgid "The compatibility tool manifest is invalid or incomplete"
 msgstr ""
 
@@ -3978,146 +4014,146 @@ msgstr ""
 msgid "The Proton-Autogen profile requires an absolute executable path."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:61
-#: src/services/steam/steam-configuration-service.vala:70
+#: src/services/steam/steam-configuration-service.vala:73
+#: src/services/steam/steam-configuration-service.vala:82
 msgid "This compatibility tool is only for macOS games."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:130
-#: src/services/steam/steam-configuration-service.vala:213
+#: src/services/steam/steam-configuration-service.vala:142
+#: src/services/steam/steam-configuration-service.vala:227
 msgid "The Steam profile configuration is unavailable."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:145
-#: src/services/steam/steam-configuration-service.vala:224
+#: src/services/steam/steam-configuration-service.vala:157
+#: src/services/steam/steam-configuration-service.vala:238
 msgid "The Steam profile configuration could not be read."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:179
+#: src/services/steam/steam-configuration-service.vala:193
 #: src/widgets/games/games-mass-edit-view.vala:582
 msgid ""
 "Remove the standalone installation from the game's actions menu before "
 "enabling Proton's OptiScaler integration."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:216
-#: src/services/steam/steam-configuration-service.vala:236
-#: src/services/steam/steam-configuration-service.vala:258
-#: src/services/steam/steam-configuration-service.vala:282
+#: src/services/steam/steam-configuration-service.vala:230
+#: src/services/steam/steam-configuration-service.vala:250
+#: src/services/steam/steam-configuration-service.vala:272
+#: src/services/steam/steam-configuration-service.vala:296
 msgid ""
 "Apply the pending Steam launch-options change before managing OptiScaler."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:227
-#: src/services/steam/steam-configuration-service.vala:244
-#: src/services/steam/steam-configuration-service.vala:274
+#: src/services/steam/steam-configuration-service.vala:241
+#: src/services/steam/steam-configuration-service.vala:258
+#: src/services/steam/steam-configuration-service.vala:288
 msgid "The game's Steam launch options changed. Review them and try again."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:233
-#: src/services/steam/steam-configuration-service.vala:279
+#: src/services/steam/steam-configuration-service.vala:247
+#: src/services/steam/steam-configuration-service.vala:293
 msgid "The Steam launch options could not be saved."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:255
-#: src/services/steam/steam-configuration-service.vala:305
+#: src/services/steam/steam-configuration-service.vala:269
+#: src/services/steam/steam-configuration-service.vala:319
 msgid "The Steam shortcut configuration is unavailable."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:271
-#: src/services/steam/steam-configuration-service.vala:290
+#: src/services/steam/steam-configuration-service.vala:285
+#: src/services/steam/steam-configuration-service.vala:304
 msgid "The Steam shortcut changed. Reload the Games list and try again."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:298
+#: src/services/steam/steam-configuration-service.vala:312
 msgid "Exit Steam completely and try again."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:430
+#: src/services/steam/steam-configuration-service.vala:511
 msgid "The externally managed compatibility tool is no longer available."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:440
+#: src/services/steam/steam-configuration-service.vala:521
 msgid "A Steam compatibility key repair is in progress."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:452
+#: src/services/steam/steam-configuration-service.vala:533
 msgid "The Steam installation is unavailable."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:456
+#: src/services/steam/steam-configuration-service.vala:537
 msgid "Steam’s config.vdf is missing or inaccessible."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:460
+#: src/services/steam/steam-configuration-service.vala:541
 msgid "Steam’s config.vdf could not be parsed."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:556
+#: src/services/steam/steam-configuration-service.vala:637
 msgid "The targeted Steam setting changed externally."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:622
-#: src/services/steam/steam-configuration-service.vala:652
-#: src/services/steam/steam-configuration-service.vala:710
+#: src/services/steam/steam-configuration-service.vala:706
+#: src/services/steam/steam-configuration-service.vala:738
+#: src/services/steam/steam-configuration-service.vala:796
 msgid "Configuration file could not be parsed."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:647
+#: src/services/steam/steam-configuration-service.vala:733
 msgid "The Steam configuration is unavailable."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:695
-#: src/services/steam/steam-configuration-service.vala:715
+#: src/services/steam/steam-configuration-service.vala:781
+#: src/services/steam/steam-configuration-service.vala:801
 msgid "Unable to apply a pending Steam setting."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:700
-#: src/services/steam/steam-configuration-service.vala:702
+#: src/services/steam/steam-configuration-service.vala:786
+#: src/services/steam/steam-configuration-service.vala:788
 msgid "The Steam shortcut changed."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:730
-#: src/services/steam/steam-configuration-service.vala:735
+#: src/services/steam/steam-configuration-service.vala:816
+#: src/services/steam/steam-configuration-service.vala:821
 msgid "Steam compatibility mappings could not be read."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:748
+#: src/services/steam/steam-configuration-service.vala:834
 msgid "Steam compatibility mappings contain an invalid or repeated AppID."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:754
+#: src/services/steam/steam-configuration-service.vala:840
 msgid "A Steam compatibility mapping has an ambiguous tool name."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:768
+#: src/services/steam/steam-configuration-service.vala:854
 #, c-format
 msgid "Steam configuration has an ambiguous %s section."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:776
+#: src/services/steam/steam-configuration-service.vala:862
 msgid "A Steam compatibility mapping changed since the preview."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:779
+#: src/services/steam/steam-configuration-service.vala:865
 msgid "A Steam compatibility mapping could not be rewritten."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:798
+#: src/services/steam/steam-configuration-service.vala:884
 #, c-format
 msgid "The Steam mapping for AppID %u changed during the repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:833
+#: src/services/steam/steam-configuration-service.vala:919
 #: src/services/steam/steam-key-repair.vala:343
 msgid "Exit Steam completely before applying or resuming this repair."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:845
+#: src/services/steam/steam-configuration-service.vala:931
 msgid "Unable to save Steam restart state."
 msgstr ""
 
-#: src/services/steam/steam-configuration-service.vala:848
+#: src/services/steam/steam-configuration-service.vala:934
 msgid "Steam config.vdf changed during the repair."
 msgstr ""
 
@@ -4231,7 +4267,11 @@ msgstr ""
 msgid "The selected Steam profile changed. Try again."
 msgstr ""
 
-#: src/services/steam/steam-restart-manager.vala:67
+#: src/services/steam/steam-restart-manager.vala:68
+msgid "Steam restart state is being updated by another process."
+msgstr ""
+
+#: src/services/steam/steam-restart-manager.vala:69
 msgid "Steam restart state could not be locked or read."
 msgstr ""
 
@@ -4274,36 +4314,36 @@ msgstr ""
 msgid "This archive is already being downloaded. Try again later."
 msgstr ""
 
-#: src/utils/web.vala:330
+#: src/utils/web.vala:341
 msgid "The download timed out. Check your connection and try again."
 msgstr ""
 
-#: src/utils/web.vala:376
+#: src/utils/web.vala:387
 #, c-format
 msgid "HTTP %u: %s"
 msgstr ""
 
-#: src/utils/web.vala:382
+#: src/utils/web.vala:393
 msgid "Server rejected the download range"
 msgstr ""
 
-#: src/utils/web.vala:390
+#: src/utils/web.vala:401
 msgid "Unexpected download content encoding"
 msgstr ""
 
-#: src/utils/web.vala:401
+#: src/utils/web.vala:412
 msgid "Invalid resumed download response"
 msgstr ""
 
-#: src/utils/web.vala:467
+#: src/utils/web.vala:478
 msgid "The download exceeded its expected size."
 msgstr ""
 
-#: src/utils/web.vala:496
+#: src/utils/web.vala:507
 msgid "Incomplete download response"
 msgstr ""
 
-#: src/utils/web.vala:589 src/utils/web.vala:617
+#: src/utils/web.vala:600 src/utils/web.vala:628
 msgid "Download recovery time limit reached. Retry to continue."
 msgstr ""
 

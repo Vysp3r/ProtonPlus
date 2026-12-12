@@ -29,6 +29,17 @@ jobs:
       - uses: ./.github/actions/package-source
         id: source
 
+  decky:
+    name: Decky companion
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/package-decky
+
   native:
     name: ${{ matrix.distro.name }} (${{ matrix.arch }})
     needs: source
@@ -80,7 +91,7 @@ jobs:
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     name: Sign and stage draft release
-    needs: [source, native, appimage]
+    needs: [source, native, appimage, decky]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

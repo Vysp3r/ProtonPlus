@@ -207,7 +207,7 @@ namespace ProtonPlus.Models.Launchers {
         private async bool load_steam_profiles () {
             var selected_profile_id = get_saved_profile_id (Globals.SETTINGS);
             SteamGameLibraryIssue? issue;
-            var discovered_profiles = yield SteamProfile.get_profiles (this, out issue);
+            var discovered_profiles = yield SteamProfile.get_profiles (this, false, out issue);
             var loaded_profiles = new List<SteamProfile> ();
 
             foreach (var candidate in discovered_profiles) {

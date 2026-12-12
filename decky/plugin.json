@@ -1,0 +1,10 @@
+{
+  "name": "ProtonPlus",
+  "author": "ProtonPlus contributors",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["proton", "compatibility", "updates"],
+    "description": "Check and apply ProtonPlus compatibility tool updates in SteamOS Gaming Mode."
+  }
+}

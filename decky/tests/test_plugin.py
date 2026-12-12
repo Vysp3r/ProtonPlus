@@ -1,0 +1,177 @@
+import asyncio
+import importlib
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+# Decky adds each plugin's py_modules directory before importing main.py.
+plugin_modules = Path(__file__).resolve().parents[1] / "py_modules"
+with patch.object(sys, "path", [str(plugin_modules), *sys.path]):
+    backend = importlib.import_module("main")
+    protonplus_updater = importlib.import_module("protonplus_updater")
+
+
+class NoUpdates:
+    async def run(self, _operation):
+        return {"batch": {"results": []}, "error": None}
+
+
+class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.state = protonplus_updater.StateDirectory(Path(root.name) / "state")
+        self.state.set_automatic(True)
+        self.plugin = backend.Plugin()
+        self.plugin.state = self.state
+        self.plugin.scheduler = protonplus_updater.Scheduler(self.state, NoUpdates())
+        self.now = 100_000
+        self.session = "7"
+        clock = patch.object(backend, "wall_ms", side_effect=lambda: self.now)
+        session = patch.object(backend, "steam_session", side_effect=lambda _uid: (
+            self.session, True if self.session is not None else None
+        ))
+        clock.start()
+        session.start()
+        self.addCleanup(clock.stop)
+        self.addCleanup(session.stop)
+
+    def recorded(self):
+        return (self.state.path / "observation-v1").read_text().splitlines()
+
+    async def test_freshness_suspend_and_session_transition_roll_apply_epoch(self):
+        token = await self.plugin.open_observer()
+        self.assertTrue(await self.plugin.observe(token, 1, self.now, "idle"))
+        old_epoch = self.plugin.epoch
+        self.assertEqual(self.recorded(), ["7", old_epoch, "100000", "idle"])
+
+        self.now += 7000
+        self.assertEqual(self.plugin._current_state(), "unknown")
+        self.assertFalse(await self.plugin.observe(token, 2, 100_000, "idle"))
+        self.assertTrue(await self.plugin.observe(token, 3, self.now, "playing"))
+        self.assertNotEqual(self.plugin.epoch, old_epoch)
+        self.assertEqual(self.recorded()[3], "playing")
+
+        self.session = None
+        self.assertTrue(await self.plugin.observe(token, 4, self.now, "idle"))
+        self.assertFalse((self.state.path / "observation-v1").exists())
+        self.assertTrue(self.state.automatic)
+
+        self.session = "9"
+        self.assertTrue(await self.plugin.observe(token, 5, self.now, "unknown"))
+        self.assertEqual(self.recorded()[0], "9")
+        self.assertFalse(await self.plugin.observe(token, 4, self.now, "idle"))
+        self.assertEqual(self.recorded()[3], "unknown")
+
+    async def test_reload_invalidates_observer_without_releasing_ownership(self):
+        first = await self.plugin.open_observer()
+        await self.plugin.observe(first, 1, self.now, "idle")
+        first_epoch = self.plugin.epoch
+        second = await self.plugin.open_observer()
+        await self.plugin.close_observer(first)
+        self.assertFalse(await self.plugin.observe(first, 2, self.now, "idle"))
+        self.assertTrue(await self.plugin.observe(second, 1, self.now, "playing"))
+        self.assertNotEqual(self.recorded()[1], first_epoch)
+        await self.plugin._unload()
+        self.assertFalse((self.state.path / "observation-v1").exists())
+        self.assertTrue(self.state.automatic)
+        await self.plugin._uninstall()
+        self.assertFalse(self.state.automatic)
+
+    def available_update(self):
+        slot = {"tool_id": "steam-system/proton/proton-ge", "slot": "GE-Proton Latest", "status": "available"}
+        capabilities = {"supported": True, "automatic_apply": True, "manual_apply": True}
+        self.state.write_json("check.json", {
+            "at": self.now, "batch": {"results": [slot]}, "capabilities": capabilities, "error": None,
+        })
+        return slot, capabilities
+
+    async def test_apply_once_revokes_observation_when_game_starts_and_releases_it_at_completion(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        token = await self.plugin.open_observer()
+        await self.plugin.observe(token, 1, self.now, "idle")
+        resume = asyncio.Event()
+        started = asyncio.Event()
+        observation_path = self.state.path / "manual-observation-v1"
+        state = self.state
+
+        class Child:
+            async def wait(self):
+                started.set()
+                await resume.wait()
+                state.write_json("apply.json", {
+                    "at": 100_001, "capabilities": capabilities, "error": None,
+                    "batch": {"results": [{**slot, "status": "deferred", "reason": "game_running"}]},
+                })
+                return 0
+
+        self.plugin.scheduler.updater = protonplus_updater.DetachedUpdater(state)
+        with (
+            patch.dict(os.environ, {"DECKY_PLUGIN_LOG_DIR": str(state.path)}),
+            patch.object(protonplus_updater.asyncio, "create_subprocess_exec", return_value=Child()) as spawn,
+        ):
+            self.assertTrue((await self.plugin.get_status())["can_apply_once"])
+            self.assertEqual((await self.plugin.apply_updates_once())["operation"], "apply")
+            await asyncio.wait_for(started.wait(), timeout=1)
+            self.assertEqual(observation_path.read_text().splitlines()[3], "idle")
+            self.assertFalse(state.automatic)
+            self.assertFalse((state.path / "observation-v1").exists())
+            await self.plugin.apply_updates_once()
+            self.assertEqual(spawn.await_count, 1)
+
+            await self.plugin.observe(token, 2, self.now, "playing")
+            self.assertEqual(observation_path.read_text().splitlines()[3], "playing")
+            self.assertEqual((await self.plugin.get_status())["apply_once_reason"], "game_running")
+            resume.set()
+            await self.plugin.scheduler.task
+
+        self.assertFalse(observation_path.exists())
+        self.assertFalse(state.automatic)
+        self.assertEqual((await self.plugin.get_status())["last_apply_report"]["results"][0]["status"], "deferred")
+
+    async def test_apply_once_explains_desktop_and_stale_state_and_keeps_last_attempt(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        self.state.write_json("apply.json", {
+            "at": self.now - 1, "capabilities": capabilities, "error": None,
+            "batch": {"results": [{**slot, "status": "updated"}]},
+        })
+        token = await self.plugin.open_observer()
+        with patch.object(backend, "steam_session", return_value=("8", False)):
+            await self.plugin.observe(token, 1, self.now, "unknown")
+        status = await self.plugin.apply_updates_once()
+        self.assertEqual(status["apply_once_reason"], "desktop_mode")
+        self.assertFalse(status["gaming_session"])
+        self.assertIsNone(status["apply"])
+        self.assertEqual(status["last_apply_report"]["results"][0]["status"], "updated")
+        self.assertIsNone(self.plugin.scheduler.task)
+
+        await self.plugin.observe(token, 2, self.now, "idle")
+        self.now += protonplus_updater.MAX_AGE_MS
+        self.assertEqual((await self.plugin.apply_updates_once())["apply_once_reason"], "session_unknown")
+        self.assertIsNone(self.plugin.scheduler.task)
+
+    async def test_shortcut_requests_only_arm_the_watcher_when_steam_must_restart(self):
+        missing = {"status": "missing", "shortcut_app_id": None, "reason": None}
+        queued = {"status": "restart_required", "shortcut_app_id": None, "reason": None}
+
+        async def run_in_fixture(operation, action):
+            return operation(action)
+
+        with (
+            patch.object(backend, "request_shortcut", side_effect=[missing, queued, queued]) as request,
+            patch.object(backend, "arm_shortcut_watch") as watch,
+            patch.object(backend.asyncio, "to_thread", side_effect=run_in_fixture),
+        ):
+            self.assertEqual(await self.plugin.get_shortcut_status(), missing)
+            watch.assert_not_awaited()
+            self.assertEqual(await self.plugin.create_shortcut(), queued)
+            request.assert_called_with("create")
+            watch.assert_awaited_once_with(self.state)
+            watch.side_effect = OSError("fixture watcher startup failed")
+            result = await self.plugin.get_shortcut_status()
+        self.assertEqual(result["reason"], "shortcut_watch_unavailable")

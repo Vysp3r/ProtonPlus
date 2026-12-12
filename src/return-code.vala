@@ -32,11 +32,23 @@ namespace ProtonPlus {
         LUTRIS_RUNNER_REQUIRED,
         LIBRARY_INSPECTION_FAILED,
         RELEASE_LOOKUP_CANCELLED,
-        RELEASE_LOOKUP_TIMED_OUT
+        RELEASE_LOOKUP_TIMED_OUT,
+        GAMING_ACTIVE,
+        GAMING_STATE_UNKNOWN,
+        DECKY_SCHEDULE_OWNER,
+        SLOT_CHANGED
     }
 
     public string get_return_code_message (ReturnCode code) {
         switch (code) {
+        case ReturnCode.GAMING_ACTIVE:
+            return _("A game is running in Gaming Mode.");
+        case ReturnCode.GAMING_STATE_UNKNOWN:
+            return _("Gaming Mode game activity could not be confirmed.");
+        case ReturnCode.DECKY_SCHEDULE_OWNER:
+            return _("Decky is responsible for native Steam updates in Gaming Mode.");
+        case ReturnCode.SLOT_CHANGED:
+            return _("The installed slot changed during the update check.");
         case ReturnCode.RELEASE_LOOKUP_CANCELLED:
             return _("The release lookup was canceled.");
         case ReturnCode.RELEASE_LOOKUP_TIMED_OUT:

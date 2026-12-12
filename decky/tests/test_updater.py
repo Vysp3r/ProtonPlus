@@ -1,0 +1,242 @@
+import asyncio
+import fcntl
+import io
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from py_modules import protonplus_updater as updater
+
+
+def batch(*rows, updated=0):
+    return {"results": rows, "updated_count": updated, "restart_pending": True}
+
+
+def report(value):
+    return {"error": None, "batch": value}
+
+
+class FakeUpdater:
+    def __init__(self, *results):
+        self.results = iter(results)
+        self.calls = []
+        self.pending = None
+
+    async def run(self, operation):
+        self.calls.append(operation)
+        if self.pending:
+            await self.pending.wait()
+        return next(self.results)
+
+
+class SchedulerTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.state = updater.StateDirectory(Path(root.name) / "state")
+        self.now = 0
+
+    async def finish(self, scheduler):
+        if scheduler.task:
+            await scheduler.task
+
+    async def test_manual_and_periodic_requests_coalesce_and_defer(self):
+        fake = FakeUpdater(report(batch({"status": "available"})), report(batch({"status": "updated"}, updated=1)))
+        fake.pending = asyncio.Event()
+        scheduler = updater.Scheduler(self.state, fake, lambda: self.now)
+        scheduler.tick("idle")
+        self.assertIsNone(scheduler.task)
+
+        scheduler.configure(True)
+        scheduler.tick("playing")
+        await asyncio.sleep(0)
+        scheduler.request("check")
+        scheduler.tick("idle")
+        self.assertEqual(fake.calls, ["check"])
+        fake.pending.set()
+        await self.finish(scheduler)
+
+        scheduler.tick("playing")
+        scheduler.tick("unknown")
+        self.assertEqual(fake.calls, ["check"])
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        self.assertEqual(fake.calls, ["check", "apply"])
+
+        self.now = updater.WORK_INTERVAL - 1
+        scheduler.tick("idle")
+        self.assertIsNone(scheduler.operation)
+
+    async def test_apply_deferral_retries_when_idle_and_disable_drops_ownership(self):
+        fake = FakeUpdater(
+            report(batch({"status": "available"})),
+            report(batch({"status": "deferred", "reason": "game_running"})),
+            report(batch({"status": "updated"}, updated=1)),
+        )
+        scheduler = updater.Scheduler(self.state, fake, lambda: self.now)
+        scheduler.configure(True)
+        scheduler.tick("playing")
+        await self.finish(scheduler)
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        scheduler.tick("playing")
+        scheduler.tick("unknown")
+        self.assertEqual(fake.calls, ["check", "apply"])
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        self.assertEqual(fake.calls, ["check", "apply", "apply"])
+        scheduler.configure(False)
+        self.assertFalse(self.state.automatic)
+
+    async def test_reloaded_scheduler_keeps_setting_and_waits_for_old_worker(self):
+        first = updater.Scheduler(self.state, FakeUpdater(), lambda: self.now)
+        first.configure(True)
+        first.stop()
+        second_updater = FakeUpdater(None, report(batch()))
+        second = updater.Scheduler(self.state, second_updater, lambda: self.now)
+        self.assertTrue(self.state.automatic)
+        second.tick("unknown")
+        self.assertIsNone(second.task)
+        second.tick("idle")
+        await self.finish(second)
+        second.tick("idle")
+        self.assertEqual(second_updater.calls, ["check"])
+        self.now = updater.RETRY_INTERVAL
+        second.tick("idle")
+        await self.finish(second)
+        self.assertEqual(second_updater.calls, ["check", "check"])
+
+    async def test_detached_updater_respects_another_workers_lock(self):
+        lock_path = self.state.path / "worker.lock"
+        with lock_path.open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with patch.object(updater.asyncio, "create_subprocess_exec") as start:
+                def unexpected_observation():
+                    self.fail("A busy worker must not receive the new request's manual observation.")
+
+                self.assertIsNone(await updater.DetachedUpdater(self.state).run("apply", unexpected_observation))
+                start.assert_not_called()
+        self.assertFalse((self.state.path / "manual-observation-v1").exists())
+
+    async def test_shortcut_watcher_reuses_a_previous_workers_lock(self):
+        async def inherit_lock(*_args, pass_fds, **_kwargs):
+            self.assertEqual(len(pass_fds), 1)
+            worker_lease = os.dup(pass_fds[0])
+            self.addCleanup(os.close, worker_lease)
+
+        with (
+            patch.dict(os.environ, {"DECKY_PLUGIN_LOG_DIR": str(self.state.path)}),
+            patch.object(updater.asyncio, "create_subprocess_exec", side_effect=inherit_lock) as spawn,
+        ):
+            await updater.arm_shortcut_watch(self.state)
+            await updater.arm_shortcut_watch(self.state)
+        spawn.assert_awaited_once()
+        self.assertEqual(spawn.call_args.args, (updater.PYTHON, str(Path(updater.__file__).resolve()), "shortcut-watch"))
+        self.assertTrue(spawn.call_args.kwargs["start_new_session"])
+
+    async def test_monitor_cancellation_keeps_ownership(self):
+        fake = FakeUpdater()
+        fake.pending = asyncio.Event()
+        scheduler = updater.Scheduler(self.state, fake, lambda: self.now)
+        scheduler.configure(True)
+        scheduler.tick("idle")
+        await asyncio.sleep(0)
+        scheduler.stop()
+        with self.assertRaises(asyncio.CancelledError):
+            await scheduler.task
+        self.assertTrue(self.state.automatic)
+
+
+class UpdaterTest(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.state = updater.StateDirectory(Path(root.name) / "state")
+
+    def test_partial_batch_notice_is_claimed_once_across_reloads(self):
+        capabilities = {"supported": True, "automatic_apply": True}
+        result = batch(
+            {"status": "updated", "restart_receipt_warning": "Could not persist reminder"},
+            {"status": "failed"},
+            updated=1,
+        )
+        with (
+            patch.object(updater, "host_environment", return_value={}),
+            patch.object(updater, "discover", return_value=capabilities),
+            patch.object(updater, "invoke", return_value=result),
+        ):
+            updater.run_operation(self.state, "apply")
+        reloaded = updater.StateDirectory(self.state.path)
+        self.assertEqual(reloaded.claim_notification(), {"count": 1, "restart_pending": True, "receipt_warning": True})
+        self.assertIsNone(self.state.claim_notification())
+        self.assertEqual(reloaded.read_json("apply.json")["batch"]["updated_count"], 1)
+
+    def test_incompatible_and_missing_protonplus_are_actionable(self):
+        missing = subprocess.CompletedProcess([updater.FLATPAK], 0, "com.vysp3r.ProtonPlus.Beta\n", "")
+        with patch.object(updater.subprocess, "run", return_value=missing):
+            with self.assertRaisesRegex(RuntimeError, "Install ProtonPlus from Discover"):
+                updater.discover({})
+        broken = subprocess.CalledProcessError(1, [updater.FLATPAK], stderr="Repository read failed")
+        with (
+            patch.object(updater.subprocess, "run", side_effect=broken),
+            patch("sys.stderr", new_callable=io.StringIO) as diagnostics,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Flatpak could not list installed apps"):
+                updater.discover({})
+        self.assertIn("Repository read failed", diagnostics.getvalue())
+        obsolete = subprocess.CompletedProcess(updater.COMMANDS["capabilities"], 1, "Usage", "")
+        with patch.object(updater.subprocess, "run", return_value=obsolete):
+            with self.assertRaisesRegex(RuntimeError, "Update the ProtonPlus Flatpak"):
+                updater.invoke("capabilities", {})
+
+    def test_discovery_lists_flatpak_app_ids_before_capabilities(self):
+        args = ("/usr/bin/flatpak", "list", "--app", "--columns=application")
+        installed = subprocess.CompletedProcess(args, 0, "com.vysp3r.ProtonPlus\norg.other.App\n", "")
+        capabilities = {"supported": True, "automatic_apply": True}
+        env = {"XDG_DATA_HOME": "/fixture/data"}
+        with (
+            patch.object(updater.subprocess, "run", return_value=installed) as run,
+            patch.object(updater, "invoke", return_value=capabilities) as invoke,
+        ):
+            self.assertEqual(updater.discover(env), capabilities)
+        run.assert_called_once_with(args, capture_output=True, text=True, check=True, timeout=10, env=env)
+        invoke.assert_called_once_with("capabilities", env)
+
+    def test_fixed_arguments_and_partial_nonzero_json(self):
+        result = {"schema_version": 1, "launcher_id": "steam-system", "results": [], "updated_count": 1}
+        completed = subprocess.CompletedProcess(updater.COMMANDS["apply"], 1, json.dumps(result), "")
+        env = {"XDG_CACHE_HOME": "/fixture/cache", "XDG_STATE_HOME": "/fixture/state"}
+        with patch.object(updater.subprocess, "run", return_value=completed) as run:
+            self.assertEqual(updater.invoke("apply", env), result)
+        run.assert_called_once_with(
+            ("/usr/bin/flatpak", "run", "com.vysp3r.ProtonPlus", "companion-updates", "apply", "--json"),
+            capture_output=True, text=True, env=env, timeout=None,
+        )
+
+    def test_shortcut_status_uses_fixed_arguments_and_requires_trusted_app_id(self):
+        args = ("/usr/bin/flatpak", "run", "com.vysp3r.ProtonPlus", "companion-shortcut", "status", "--json")
+        status = {"status": "ready", "shortcut_app_id": 4000000000, "reason": None}
+        response = {"schema_version": 1, "launcher_id": "steam-system", "action": "status", **status}
+        valid = subprocess.CompletedProcess(args, 0, json.dumps(response), "")
+        forged = subprocess.CompletedProcess(
+            args, 0, json.dumps({**response, "shortcut_app_id": True}), "",
+        )
+        with patch.object(updater.subprocess, "run", side_effect=[valid, forged]) as run:
+            self.assertEqual(updater.invoke_shortcut("status", {}), status)
+            self.assertEqual(updater.invoke_shortcut("status", {})["reason"], "shortcut_incompatible")
+        self.assertEqual(run.call_args.args[0], args)
+
+    def test_logged_in_steam_user_must_match(self):
+        account = type("Account", (), {"pw_uid": 1000, "pw_dir": "/home/deck"})()
+        with (
+            patch.dict(os.environ, {"DECKY_USER": "deck", "DECKY_USER_HOME": "/home/deck", "HOME": "/home/deck"}),
+            patch.object(updater.pwd, "getpwnam", return_value=account),
+            patch.object(updater.os, "getuid", return_value=0),
+            patch.object(updater.os, "geteuid", return_value=0),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "unprivileged"):
+                updater.steam_account()

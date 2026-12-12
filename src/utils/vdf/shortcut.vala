@@ -21,6 +21,7 @@ namespace ProtonPlus.Utils.VDF {
     }
 
     public class Shortcuts : Binary {
+        private const int32 PROTONPLUS_APP_ID = 1621167220;
         private string shortcuts_file_path;
 
         private Shortcuts (string path) {
@@ -50,10 +51,12 @@ namespace ProtonPlus.Utils.VDF {
         /* This deliberately has no Steam/session policy.  Callers that write
          * shortcuts.vdf must go through SteamConfigurationService first. */
         public bool install_for_current_environment () {
+            if (find_shortcut_by_appid ((uint) PROTONPLUS_APP_ID) != null || get_installed_status ())
+                return false;
             Shortcut pp_shortcut = {};
 
             string exe = "";
-            string launch_options = "LC_ALL=%s".printf (Environment.get_variable ("LANG")) + " %command%";
+            string launch_options = "LC_ALL=%s".printf (Shell.quote (Environment.get_variable ("LANG") ?? "C")) + " %command%";
 
             if (FileUtils.test ("/.flatpak-info", FileTest.EXISTS)) {
                 exe = "\"/usr/bin/flatpak\"";
@@ -70,7 +73,7 @@ namespace ProtonPlus.Utils.VDF {
             return false;
 
             try {
-                pp_shortcut.AppID = 1621167220;
+                pp_shortcut.AppID = PROTONPLUS_APP_ID;
                 pp_shortcut.AppName = "ProtonPlus";
                 pp_shortcut.Exe = exe;
                 pp_shortcut.StartDir = "./";
@@ -152,6 +155,54 @@ namespace ProtonPlus.Utils.VDF {
             var shortcut = get_shortcut_by_name ("ProtonPlus");
 
             return shortcut.AppName != null;
+        }
+
+        // The launch target must be unambiguous and run the ProtonPlus Flatpak.
+        // Leave user-edited and unrelated shortcuts alone.
+        internal bool inspect_companion_shortcut (out uint appid) {
+            appid = 0;
+            var occupied_ids = new Gee.HashSet<uint> ();
+            var duplicate_ids = new Gee.HashSet<uint> ();
+            foreach (var entry in nodes.entries) {
+                if (!is_shortcut_node (entry.key))
+                    continue;
+                var id = (uint) get_int_field (entry.value, "appid");
+                if (!occupied_ids.add (id))
+                    duplicate_ids.add (id);
+                if (get_string_field (entry.value, "AppName") != "ProtonPlus")
+                    continue;
+                if (appid != 0 || id == 0 || !is_protonplus_flatpak_command (read_shortcut (entry.value)))
+                    return false;
+                appid = id;
+            }
+            return appid == 0 ? !occupied_ids.contains ((uint) PROTONPLUS_APP_ID) : !duplicate_ids.contains (appid);
+        }
+
+        private static bool is_protonplus_flatpak_command (Shortcut shortcut) {
+            if (shortcut.Exe != "/usr/bin/flatpak" && shortcut.Exe != "\"/usr/bin/flatpak\"")
+                return false;
+            var raw = shortcut.LaunchOptions ?? "";
+            if (raw.contains ("\n") || raw.contains ("\r"))
+                return false;
+            string[] args;
+            try {
+                Shell.parse_argv (raw, out args);
+            } catch (ShellError error) {
+                return false;
+            }
+            int index = 0;
+            if (args.length > index && args[index].has_prefix ("LC_ALL=")) {
+                if (!Regex.match_simple ("^LC_ALL=[A-Za-z0-9_.@-]+$", args[index]))
+                    return false;
+                index++;
+            }
+            if (args.length > index && args[index] == "%command%")
+                index++;
+            if (args.length - index == 2)
+                return args[index] == "run" && args[index + 1] == Config.APP_ID;
+            return args.length - index == 5 && args[index] == "run" &&
+                args[index + 1] == "--branch=stable" && args[index + 2] == "--arch=x86_64" &&
+                args[index + 3] == "--command=protonplus" && args[index + 4] == Config.APP_ID;
         }
 
         private bool get_shortcut_id_from_path (string path, out int id) {

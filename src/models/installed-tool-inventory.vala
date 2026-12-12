@@ -311,6 +311,10 @@ namespace ProtonPlus.Models {
             return !get_linked_latest_paths (tool).is_empty;
         }
 
+        internal Gee.Set<string> get_collection_paths () {
+            return collection_paths.read_only_view;
+        }
+
         internal Gee.List<string> get_linked_latest_paths (Tools.ProviderTool tool) {
             var names = new Gee.HashSet<string> ();
             var titles = new Gee.ArrayList<string> ();
@@ -504,13 +508,19 @@ namespace ProtonPlus.Models {
 
         private static void add_entry (string path, string parent, ScanRequest request,
             Gee.Set<string> legacy, ScanResult result) {
+            var entry = inspect_entry (path);
+            if (!entry.has_compatibilitytool_vdf && !FileUtils.test (path, FileTest.IS_DIR))
+                return;
+            if (request.lutris_target == null || Launchers.Lutris.matches_tool_storage_entry (
+                (!) request.lutris_target, entry.launcher_id, request.shared_roots.contains (parent), legacy.contains (parent)))
+                result.entries.add (entry);
+        }
+
+        internal static InstalledToolEntry inspect_entry (string path, string? logical_name = null) {
             var compatibilitytoolvdf_path = Path.build_filename (path, "compatibilitytool.vdf");
             var has_compatibilitytool_vdf = FileUtils.test (compatibilitytoolvdf_path, FileTest.IS_REGULAR);
 
-            if (!has_compatibilitytool_vdf && !FileUtils.test (path, FileTest.IS_DIR))
-                return;
-
-            var directory_name = Path.get_basename (path);
+            var directory_name = logical_name ?? Path.get_basename (path);
             var internal_title = directory_name;
             var display_title = directory_name;
             if (has_compatibilitytool_vdf) {
@@ -520,15 +530,12 @@ namespace ProtonPlus.Models {
             }
 
             var metadata = Utils.Metadata.load (path);
-            if (request.lutris_target != null && !Launchers.Lutris.matches_tool_storage_entry (
-                (!) request.lutris_target, metadata.launcher_id, request.shared_roots.contains (parent), legacy.contains (parent)))
-                return;
-            result.entries.add (new InstalledToolEntry (
+            return new InstalledToolEntry (
                 path, directory_name, internal_title, display_title,
                 metadata.runner_endpoint, metadata.runner_title, metadata.tag,
                 metadata.provider_id, metadata.tool_id, metadata.launcher_id,
                 metadata.variant_id, metadata.release_id, has_compatibilitytool_vdf, metadata.install_mode
-            ));
+            );
         }
 
         private void resolve_entries (bool migrate_legacy_metadata) {

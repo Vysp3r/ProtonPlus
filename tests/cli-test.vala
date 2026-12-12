@@ -75,9 +75,15 @@ namespace AppTests.CliTest {
     private class RecordingSteamChange : Object, SteamChangeRecorder {
         public SteamRestartRecordResult next_result = SteamRestartRecordResult.ADDED;
         public Gee.List<SteamChangeReceipt> receipts = new Gee.ArrayList<SteamChangeReceipt> ();
+        public SteamRestartStateStore? state_store;
 
         public SteamRestartRecordResult record (SteamChangeReceipt receipt) {
             receipts.add (receipt);
+            if (state_store != null && next_result != SteamRestartRecordResult.PERSISTENCE_FAILED) {
+                var records = state_store.load ().records;
+                records.add (new SteamRestartPendingRecord (receipt, receipt.changed_at, receipt.changed_at, 1, null));
+                assert (state_store.save (records));
+            }
             return next_result;
         }
     }
@@ -189,6 +195,20 @@ namespace AppTests.CliTest {
         Test.add_func ("/cli/bulk-update-restores-backup-only-installation", test_bulk_update_restores_backup_only_installation);
         Test.add_func ("/cli/bulk-update-retains-backup-beside-primary", test_bulk_update_retains_backup_beside_primary);
         Test.add_func ("/cli/steam-lifecycle-receipts", test_steam_lifecycle_receipts);
+        Test.add_func ("/cli/companion/contract-and-eligibility", test_companion_check);
+        Test.add_func ("/cli/companion/partial-apply-and-restart-receipts", test_companion_partial_apply);
+        Test.add_func ("/cli/companion/receipt-warning", test_companion_receipt_warning);
+        Test.add_func ("/cli/companion/preserve-variant-and-manifest-key", test_companion_preserves_identity);
+        Test.add_func ("/cli/companion/deferred-game-states", test_companion_deferred);
+        Test.add_func ("/cli/companion/manual-apply", test_companion_manual_apply);
+        Test.add_func ("/cli/companion/final-gate-and-cancellation", test_companion_final_gate);
+        Test.add_func ("/cli/companion/guarded-legacy-recovery", () => test_companion_recovery (true));
+        Test.add_func ("/cli/companion/guarded-renamed-recovery", () => test_companion_recovery (false));
+        Test.add_func ("/cli/companion/guarded-manual-recovery", () => test_companion_recovery (false, true));
+        Test.add_func ("/cli/companion/timer-handoff", test_companion_timer_handoff);
+        Test.add_func ("/cli/companion-shortcut/staged-create-and-launch-id", test_companion_shortcut);
+        Test.add_func ("/cli/companion-shortcut/ambiguous-profile-and-shortcut", test_companion_shortcut_conflicts);
+        Test.add_func ("/cli/companion-shortcut/late-id-collision", test_companion_shortcut_late_collision);
         Test.add_func ("/cli/uninstall-uses-target-aware-process-policy", test_uninstall_uses_target_aware_process_policy);
     }
 
@@ -245,7 +265,8 @@ namespace AppTests.CliTest {
         VariantCompatibility? compatibility = null,
         Category category = Category.PROTON,
         ReturnCode? failure = null,
-        StaticReleaseSource? source = null
+        StaticReleaseSource? source = null,
+        bool preview_only = false
     ) {
         var definition = new ProviderDefinition (new ProviderConfig () {
             category = category,
@@ -256,6 +277,7 @@ namespace AppTests.CliTest {
             endpoint = "https://fixtures.invalid/releases",
             repository_url = "https://fixtures.invalid/source",
             sort_priority = 1,
+            preview_only = preview_only,
             variants = { new VariantDefinition ("default", "Default", "$release_name", true, compatibility) },
             install_layouts = { InstallLayout.template ("default", "$release_name") }
         });
@@ -290,13 +312,14 @@ namespace AppTests.CliTest {
         return launchers;
     }
 
-    private void cache_archive (string cache, ProviderTool runner, Release release) {
+    private void cache_archive (string cache, ProviderTool runner, Release release,
+        string fixture = "runner.zip.base64") {
         var path = ArchiveWorkflowSupport.get_cache_archive_path (
             cache, runner.provider_id, release, release.asset.download_url, ".zip");
         assert (Utils.Filesystem.create_directory (Path.get_dirname (path)));
         try {
             FileUtils.set_data (path, Base64.decode (Utils.Filesystem.get_file_content (
-                Path.build_filename ("fixtures", "archives", "runner.zip.base64")
+                Path.build_filename ("fixtures", "archives", fixture)
             ).strip ()));
         } catch (FileError e) {
             critical ("Could not seed cached archive: %s", e.message);
@@ -1389,6 +1412,829 @@ namespace AppTests.CliTest {
         } finally {
             InstallationService.reset_lifecycle_configuration_for_tests ();
             assert (delete_directory (root));
+        }
+    }
+
+    private class ShortcutSessionFixture : Object, SteamSessionBackend {
+        public uint pid = 101;
+        public string steam_root;
+        public SourceFunc? next_query;
+
+        public string? get_boot_id () { return "shortcut-fixture"; }
+        public int64 get_monotonic_time_usec () { return 60 * TimeSpan.SECOND; }
+        public int64 get_clock_ticks_per_second () { return 100; }
+        public NativeProcessQuery query_native_processes () {
+            var processes = new Gee.ArrayList<SteamProcessRecord> ();
+            if (pid != 0)
+                processes.add (new SteamProcessRecord ((int) pid, Path.build_filename (steam_root, "steam"),
+                    steam_root, pid));
+            var callback = (owned) next_query;
+            if (callback != null)
+                callback ();
+            return new NativeProcessQuery (true, processes);
+        }
+        public FlatpakProcessQuery query_flatpak_processes () { return new FlatpakProcessQuery (true); }
+        public SteamDesktopEntry? find_desktop_entry (string? id) { return null; }
+        public bool is_steamos_gaming_mode () { return true; }
+    }
+
+    private class CompanionShortcutMutator : Object, SteamShortcutMutator {
+        public const int32 APPID = 1621167220;
+        public uint installs;
+
+        public static void save (Utils.VDF.Shortcuts shortcuts, string executable, string name = "ProtonPlus") {
+            Utils.VDF.Shortcut shortcut = {};
+            shortcut.AppName = name;
+            shortcut.AppID = APPID;
+            shortcut.DevkitGameID = "";
+            shortcut.Exe = executable;
+            shortcut.FlatpakAppID = "";
+            shortcut.LaunchOptions =
+                "LC_ALL='en_US.UTF-8' %command% \"run\" \"--branch=stable\" \"--arch=x86_64\" \"--command=protonplus\" \"com.vysp3r.ProtonPlus\"";
+            shortcut.ShortcutPath = "";
+            shortcut.StartDir = "./";
+            shortcut.Icon = "";
+            shortcuts.append_shortcut (shortcut);
+            try { shortcuts.save (); }
+            catch (Error error) { assert_not_reached (); }
+        }
+
+        public bool install (Utils.VDF.Shortcuts shortcuts) {
+            installs++;
+            save (shortcuts, "\"/usr/bin/flatpak\"");
+            return true;
+        }
+
+        public bool remove (Utils.VDF.Shortcuts shortcuts) {
+            assert_not_reached ();
+        }
+    }
+
+    private class CompanionShortcutFixture : Object {
+        public string root = temporary_directory ();
+        public string path;
+        public string loginusers;
+        public ShortcutSessionFixture session = new ShortcutSessionFixture ();
+        public CompanionShortcutMutator mutator = new CompanionShortcutMutator ();
+        public SteamRestartStateStore state;
+        public SteamRestartManager manager;
+        public SteamRestartTarget target;
+        public SteamConfigurationService configuration;
+        public Launchers.Steam steam;
+
+        public CompanionShortcutFixture () {
+            steam = new Launchers.Steam (Launcher.InstallationTypes.SYSTEM);
+            steam.directory = root;
+            target = steam.get_steam_restart_target ();
+            session.steam_root = root;
+            var sessions = new SteamSessionService (session);
+            state = new SteamRestartStateStore (Path.build_filename (root, "restart-state.json"));
+            manager = new SteamRestartManager (sessions, state);
+            configuration = new SteamConfigurationService (sessions, manager, mutator);
+            var config = Path.build_filename (root, "config");
+            assert (Utils.Filesystem.create_directory (config));
+            loginusers = Path.build_filename (config, "loginusers.vdf");
+            foreach (var id in new string[] { "1", "2" }) {
+                assert (Utils.Filesystem.create_directory (Path.build_filename (root, "userdata", id, "config")));
+            }
+            path = Path.build_filename (root, "userdata", "2", "config", "shortcuts.vdf");
+            select_profiles (false);
+        }
+
+        public void select_profiles (bool ambiguous) {
+            assert (Utils.Filesystem.modify_file (loginusers,
+                "\"users\" { \"76561197960265729\" { \"PersonaName\" \"Other\" \"MostRecent\" \"%s\" } ".printf (ambiguous ? "1" : "0") +
+                "\"76561197960265730\" { \"PersonaName\" \"Active\" \"MostRecent\" \"1\" } }"));
+        }
+
+        public Json.Object command (string action, int expected_exit = 0) {
+            var output = new ProtonPlus.CLI.RecordingCliOutputSink ();
+            var handler = new ProtonPlus.CLI.Handler (launcher_list (steam), output);
+            handler.configure_companion_shortcut_fixture (configuration);
+            assert (run_cli ({ "protonplus", "companion-shortcut", action, "--json" }, handler) == expected_exit);
+            var parser = new Json.Parser ();
+            try { parser.load_from_data (output.stdout_text); }
+            catch (Error error) { assert_not_reached (); }
+            var result = parser.get_root ().get_object ();
+            assert (result.get_int_member ("schema_version") == 1);
+            assert (result.get_string_member ("action") == action);
+            return result;
+        }
+
+        ~CompanionShortcutFixture () {
+            assert (delete_directory (root));
+        }
+    }
+
+    private void test_companion_shortcut () {
+        var fixture = new CompanionShortcutFixture ();
+        assert (fixture.command ("status").get_string_member ("status") == "missing");
+        var created = fixture.command ("create");
+        assert (created.get_string_member ("status") == "restart_required");
+        assert (created.get_member ("shortcut_app_id").is_null ());
+        assert (fixture.command ("create").get_string_member ("status") == "restart_required");
+        assert (!FileUtils.test (fixture.path, FileTest.EXISTS));
+        assert (fixture.state.load ().records.size == 1);
+        assert (fixture.mutator.installs == 0);
+
+        var competing_lock = Posix.open (fixture.state.path + ".lock", Posix.O_RDWR | Posix.O_CLOEXEC);
+        assert (competing_lock >= 0 && lock_file (competing_lock, LOCK_EXCLUSIVE | LOCK_NONBLOCKING) == 0);
+        Timeout.add (20, () => {
+            Posix.close (competing_lock);
+            return Source.REMOVE;
+        });
+        fixture.session.pid = 0;
+        Timeout.add (10, () => {
+            if (!FileUtils.test (fixture.path, FileTest.IS_REGULAR))
+                return Source.CONTINUE;
+            // While Steam is stopped, the receipt stays until a new generation sees the saved shortcut.
+            assert (fixture.state.load ().records.size == 1);
+            fixture.session.pid = 102;
+            return Source.REMOVE;
+        });
+        var ready = fixture.command ("watch");
+        assert (ready.get_string_member ("status") == "ready");
+        assert (ready.get_int_member ("shortcut_app_id") == CompanionShortcutMutator.APPID);
+        assert (fixture.mutator.installs == 1);
+        assert (fixture.state.load ().records.size == 0);
+        assert (fixture.command ("status").get_string_member ("status") == "ready");
+        assert (!FileUtils.test (Path.build_filename (fixture.root, "userdata", "1", "config", "shortcuts.vdf"),
+            FileTest.EXISTS));
+    }
+
+    private void test_companion_shortcut_conflicts () {
+        var fixture = new CompanionShortcutFixture ();
+        fixture.select_profiles (true);
+        assert (fixture.command ("create", 1).get_string_member ("reason") == "profile_unavailable");
+        assert (fixture.state.load ().records.size == 0);
+        fixture.select_profiles (false);
+        CompanionShortcutMutator.save (Utils.VDF.Shortcuts.empty (fixture.path), "/usr/bin/false");
+        assert (fixture.command ("status", 1).get_string_member ("reason") == "shortcut_conflict");
+        assert (fixture.command ("create", 1).get_string_member ("reason") == "shortcut_conflict");
+        assert (fixture.mutator.installs == 0);
+        assert (fixture.state.load ().records.size == 0);
+    }
+
+    private void test_companion_shortcut_late_collision () {
+        var fixture = new CompanionShortcutFixture ();
+        assert (fixture.command ("create").get_string_member ("status") == "restart_required");
+        fixture.session.pid = 0;
+        fixture.session.next_query = () => {
+            CompanionShortcutMutator.save (Utils.VDF.Shortcuts.empty (fixture.path), "/usr/bin/false", "Unrelated shortcut");
+            return Source.REMOVE;
+        };
+        assert (fixture.command ("watch", 1).get_string_member ("reason") == "shortcut_conflict");
+        assert (fixture.mutator.installs == 0);
+        assert (fixture.state.load ().records.size == 1);
+        try {
+            var shortcuts = Utils.VDF.Shortcuts.load (fixture.path);
+            assert (shortcuts.get_shortcut_by_appid ((uint) CompanionShortcutMutator.APPID).AppName == "Unrelated shortcut");
+        } catch (Error error) {
+            assert_not_reached ();
+        }
+    }
+
+    private class FixtureGamingUpdatePolicy : GamingUpdatePolicy {
+        public GamingUpdateSessionMode mode = GamingUpdateSessionMode.GAMING;
+        public string session_id = "fixture-gaming";
+        public uint calls;
+        private string directory;
+
+        public FixtureGamingUpdatePolicy (string directory) {
+            base (directory);
+            this.directory = directory;
+            assert (Utils.Filesystem.create_directory (directory));
+        }
+
+        public override async GamingUpdateSession session () {
+            calls++;
+            return new GamingUpdateSession (mode, session_id);
+        }
+
+        public void enable () {
+            assert (Utils.Filesystem.modify_file (Path.build_filename (directory, "automatic-v1"), "1\n"));
+        }
+
+        public void disable () {
+            assert (FileUtils.unlink (Path.build_filename (directory, "automatic-v1")) == 0);
+        }
+
+        public void disconnect_observer (bool manual = false) {
+            var filename = manual ? "manual-observation-v1" : "observation-v1";
+            assert (FileUtils.unlink (Path.build_filename (directory, filename)) == 0);
+        }
+
+        public void observe (string state, int age_ms = 0, string? observed_session = null,
+            string epoch = "fixture-plugin", bool manual = false) {
+            var stamp = get_real_time () / 1000 - age_ms;
+            var contents = ("%s\n%s\n%" + int64.FORMAT + "\n%s\n").printf (
+                observed_session ?? session_id, epoch, stamp, state);
+            var filename = manual ? "manual-observation-v1" : "observation-v1";
+            assert (Utils.Filesystem.modify_file (Path.build_filename (directory, filename), contents));
+        }
+    }
+
+    private string slot_artifact (string path, string prefix) {
+        var key = Checksum.compute_for_string (ChecksumType.SHA256, Path.get_basename (path));
+        return Path.build_filename (Path.get_dirname (path), prefix + key);
+    }
+
+    private string replacement_journal (string path) {
+        return slot_artifact (path, ".protonplus-replacement-");
+    }
+
+    private delegate void CompanionBoundaryAction ();
+
+    private class FinalStageQuery : Object, CompatibilityProcessQueryBackend {
+        public bool exercised;
+        private string path;
+        private CompanionBoundaryAction action;
+
+        public FinalStageQuery (string path, owned CompanionBoundaryAction action) {
+            this.path = path;
+            this.action = (owned) action;
+        }
+
+        public async CompatibilityProcessInspectionResult inspect_processes () {
+            bool staged = FileUtils.test (replacement_journal (path), FileTest.IS_REGULAR);
+            if (staged && !exercised) {
+                exercised = true;
+                action ();
+                Idle.add (inspect_processes.callback);
+                yield;
+            }
+            return CompatibilityProcessInspectionResult.clear ();
+        }
+    }
+
+    private class CompanionFixture : Object {
+        public string root;
+        public FixtureSteamLauncher launcher;
+        public ProviderTool runner;
+        public Release latest;
+        public Gee.LinkedList<Launcher> launchers;
+        public FixtureGamingUpdatePolicy policy;
+        public SteamRestartStateStore store;
+        public RecordingSteamChange recorder;
+        private string previous_cache;
+        private CpuCapabilities previous_capabilities;
+
+        public CompanionFixture () {
+            root = temporary_directory ();
+            previous_cache = Globals.CACHE_PATH;
+            previous_capabilities = Globals.CPU_CAPABILITIES;
+            Globals.CACHE_PATH = Path.build_filename (root, "cache");
+            Globals.CPU_CAPABILITIES = new CpuCapabilities (CpuArchitecture.X86_64, X86_64Level.V2);
+            InstallationService.reset_lifecycle_configuration_for_tests ();
+            SteamConfigurationService.reset_configuration ();
+
+            latest = release ("v2", "v2", "https://fixtures.invalid/companion.zip");
+            launcher = setup_launcher (root, "fixture-companion", "Fixture Companion", latest, out runner);
+            launchers = launcher_list (launcher);
+            policy = new FixtureGamingUpdatePolicy (Path.build_filename (root, "decky"));
+            store = new SteamRestartStateStore (Path.build_filename (root, "restart-state.json"));
+            recorder = new RecordingSteamChange ();
+            recorder.state_store = store;
+            configure_fixture_services (recorder, root);
+        }
+
+        public void close () {
+            InstallationService.reset_lifecycle_configuration_for_tests ();
+            SteamConfigurationService.reset_configuration ();
+            Globals.CACHE_PATH = previous_cache;
+            Globals.CPU_CAPABILITIES = previous_capabilities;
+            assert (delete_directory (root));
+        }
+
+        public ProviderTool add (string id, string title, StaticReleaseSource? source = null,
+            bool preview_only = false) {
+            return add_runner (launcher, runner.group, id, title, latest, null, Category.PROTON,
+                null, source, preview_only);
+        }
+
+        public FixtureHandler handler (CLI.RecordingCliOutputSink output, Cancellable? cancellable = null) {
+            var handler = new FixtureHandler (launchers, FixtureJobBehavior.NORMAL, output);
+            handler.configure_companion_fixture (policy, store, cancellable);
+            return handler;
+        }
+
+        public Json.Object run (string operation, out int status, out CLI.RecordingCliOutputSink output,
+            Cancellable? cancellable = null) {
+            output = new CLI.RecordingCliOutputSink ();
+            status = run_cli ({ "protonplus", "companion-updates", operation, "--json" }, handler (output, cancellable));
+            try {
+                var body = Json.from_string (output.stdout_text);
+                assert (body != null && body.get_node_type () == Json.NodeType.OBJECT);
+                return body.get_object ();
+            } catch (Error e) {
+                error ("Invalid companion JSON: %s\nstdout: %s\nstderr: %s", e.message, output.stdout_text, output.stderr_text);
+            }
+        }
+
+        public Json.Object check () {
+            int status;
+            CLI.RecordingCliOutputSink output;
+            var body = run ("check", out status, out output);
+            assert (status == 0);
+            return body;
+        }
+
+        public Json.Object apply () {
+            int status;
+            CLI.RecordingCliOutputSink output;
+            return run ("apply", out status, out output);
+        }
+
+        public string seed_update (ProviderTool? tool = null, string tag = "v1", string? name = null) {
+            var selected = tool ?? runner;
+            var directory = seed_managed_installation (selected, name ?? (selected.title + " Latest"),
+                "historical-steam-key", "Fixture Installed");
+            var receipt = Utils.Metadata.load (directory);
+            receipt.tag = tag;
+            receipt.release_id = "fixture-" + tag;
+            receipt.variant_id = "default";
+            receipt.install_mode = "latest";
+            assert (receipt.save (directory));
+            return directory;
+        }
+
+        public void cache_update (ProviderTool? tool = null) {
+            cache_archive (Globals.CACHE_PATH, tool ?? runner, latest, "wrapped-manifest-runner.zip.base64");
+        }
+    }
+
+    private Json.Object companion_result (Json.Object body, ProviderTool tool) {
+        var slots = body.get_array_member ("results");
+        for (var i = 0; i < slots.get_length (); i++) {
+            var slot = slots.get_object_element (i);
+            if (slot.get_string_member ("tool_id") == tool.id)
+                return slot;
+        }
+        error ("Missing companion result for %s", tool.id);
+    }
+
+    private void assert_slot_status (Json.Object row, string expected) {
+        assert_cmpstr (row.get_string_member ("status"), CompareOperator.EQ, expected);
+    }
+
+    private void test_companion_check () {
+        var fixture = new CompanionFixture ();
+        try {
+            int status;
+            CLI.RecordingCliOutputSink output;
+            var capabilities = fixture.run ("capabilities", out status, out output);
+            assert (status == 0 && output.stderr_text == "");
+            assert (capabilities.get_int_member ("schema_version") == 1);
+            assert (capabilities.get_string_member ("launcher_id") == "steam-system");
+            assert (capabilities.get_boolean_member ("supported"));
+            assert (capabilities.get_boolean_member ("automatic_apply"));
+            assert (capabilities.get_boolean_member ("manual_apply"));
+
+            var active = fixture.seed_update ();
+            var legacy = fixture.add ("fixture-legacy-companion", "Fixture Legacy Companion");
+            var legacy_path = seed_managed_installation (legacy, legacy.title + " Latest", "legacy-steam-key", "Legacy");
+            var legacy_receipt = new Utils.Metadata ();
+            legacy_receipt.runner_title = legacy.title;
+            legacy_receipt.runner_endpoint = legacy.endpoint;
+            legacy_receipt.tag = "v2";
+            assert (legacy_receipt.save (legacy_path));
+            var raw_legacy_metadata = Utils.Filesystem.get_file_content (Path.build_filename (legacy_path, ".protonplus"));
+
+            var fixed_source = new StaticReleaseSource (fixture.latest);
+            var fixed_tool = fixture.add ("fixture-fixed", "Fixture Fixed", fixed_source);
+            var fixed_path = fixture.seed_update (fixed_tool, "v1", "Fixture Fixed v1");
+            var fixed_receipt = Utils.Metadata.load (fixed_path);
+            fixed_receipt.install_mode = "versioned";
+            assert (fixed_receipt.save (fixed_path));
+            var preview_source = new StaticReleaseSource (fixture.latest);
+            var preview = fixture.add ("fixture-preview", "Fixture Preview", preview_source, true);
+            fixture.seed_update (preview);
+            var external_source = new StaticReleaseSource (fixture.latest);
+            var external = fixture.add ("fixture-external", "Fixture External", external_source);
+            var external_path = seed_managed_installation (external, external.title + " Latest", "external-key", "External");
+            assert (FileUtils.unlink (Path.build_filename (external_path, ".protonplus")) == 0);
+            assert (Utils.Filesystem.create_directory (Path.build_filename (fixture.root, "compatibilitytools.d", "Proton Experimental")));
+
+            var other = new FixtureLutrisLauncher (Path.build_filename (fixture.root, "lutris"));
+            var other_group = new Group ("Lutris fixture", "", "/runners/wine", other, "fixture");
+            other_group.tools = new Gee.LinkedList<Tool> ();
+            other.groups = { other_group };
+            var other_source = new StaticReleaseSource (fixture.latest);
+            var other_tool = add_runner (other, other_group, "fixture-other", "Fixture Other", fixture.latest,
+                null, Category.WINE, null, other_source);
+            fixture.seed_update (other_tool);
+            fixture.launchers.add (other);
+
+            fixture.policy.enable ();
+            fixture.policy.observe ("playing");
+            var body = fixture.check ();
+            assert (body.get_int_member ("schema_version") == 1);
+            assert (body.get_string_member ("launcher_id") == "steam-system");
+            assert (body.get_array_member ("results").get_length () == 2);
+            var row = companion_result (body, fixture.runner);
+            assert_slot_status (row, "available");
+            assert (row.get_string_member ("slot") == Path.get_basename (active));
+            assert (row.get_string_member ("installed_version") == "v1");
+            assert (row.get_string_member ("available_version") == "v2");
+            assert (row.get_string_member ("variant_id") == "default");
+            assert (!row.get_boolean_member ("recovery_pending"));
+            assert (row.get_null_member ("restart_receipt_warning"));
+            assert_slot_status (companion_result (body, legacy), "up_to_date");
+            assert (fixture.policy.calls == 0);
+            assert (body.get_int_member ("updated_count") == 0);
+            assert (!body.get_boolean_member ("restart_pending"));
+            assert (fixed_source.requests == 0 && preview_source.requests == 0 &&
+                external_source.requests == 0 && other_source.requests == 0);
+            assert (Utils.Filesystem.get_file_content (Path.build_filename (legacy_path, ".protonplus")) == raw_legacy_metadata);
+            assert (!FileUtils.test (fixture.store.path, FileTest.EXISTS));
+            assert (!FileUtils.test (Globals.CACHE_PATH, FileTest.EXISTS));
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private const int LOCK_EXCLUSIVE = 2;
+    private const int LOCK_NONBLOCKING = 4;
+
+    [CCode (cname = "flock", cheader_filename = "sys/file.h")]
+    private static extern int lock_file (int fd, int operation);
+
+    private void test_companion_partial_apply () {
+        var fixture = new CompanionFixture ();
+        var busy_lock = -1;
+        try {
+            var good_path = fixture.seed_update ();
+            fixture.cache_update ();
+            var failed = fixture.add ("fixture-lookup-failure", "Fixture Lookup Failure",
+                new StaticReleaseSource (fixture.latest, ReturnCode.CONNECTION_ISSUE));
+            var failed_path = fixture.seed_update (failed);
+            var current = fixture.add ("fixture-current", "Fixture Current");
+            fixture.seed_update (current, "v2");
+            var busy = fixture.add ("fixture-busy", "Fixture Busy");
+            var busy_path = fixture.seed_update (busy);
+            fixture.cache_update (busy);
+            var lock_name = ".protonplus-lock-" + Checksum.compute_for_string (ChecksumType.SHA256, Path.get_basename (busy_path));
+            busy_lock = Posix.open (Path.build_filename (Path.get_dirname (busy_path), lock_name),
+                Posix.O_CREAT | Posix.O_RDWR, 0600);
+            assert (busy_lock >= 0 && lock_file (busy_lock, LOCK_EXCLUSIVE | LOCK_NONBLOCKING) == 0);
+            fixture.policy.enable ();
+            fixture.policy.observe ("idle");
+
+            int status;
+            CLI.RecordingCliOutputSink output;
+            var body = fixture.run ("apply", out status, out output);
+            assert (status == 1);
+            assert (body.get_string_member ("status") == "partial");
+            assert (body.get_int_member ("updated_count") == 1);
+            assert_slot_status (companion_result (body, fixture.runner), "updated");
+            assert_slot_status (companion_result (body, failed), "failed");
+            assert_slot_status (companion_result (body, current), "up_to_date");
+            assert_slot_status (companion_result (body, busy), "busy");
+            assert (output.stderr_text != "");
+            assert (body.get_boolean_member ("restart_pending"));
+            assert (Utils.Metadata.load (good_path).tag == "v2");
+            assert (Utils.Metadata.load (failed_path).tag == "v1");
+            assert (Utils.Metadata.load (busy_path).tag == "v1");
+            assert_single_receipt (fixture.recorder, SteamChangeKind.COMPATIBILITY_TOOL_UPDATED_OR_REPLACED,
+                fixture.launcher, good_path);
+            assert (fixture.store.load ().records.size == 1);
+            var follow_up = fixture.run ("check", out status, out output);
+            assert (follow_up.get_boolean_member ("restart_pending"));
+        } finally {
+            if (busy_lock >= 0)
+                Posix.close (busy_lock);
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_receipt_warning () {
+        var fixture = new CompanionFixture ();
+        try {
+            var installed = fixture.seed_update ();
+            fixture.cache_update ();
+            fixture.policy.enable ();
+            fixture.policy.observe ("idle");
+            fixture.recorder.next_result = SteamRestartRecordResult.PERSISTENCE_FAILED;
+
+            int status;
+            CLI.RecordingCliOutputSink output;
+            var body = fixture.run ("apply", out status, out output);
+            var slot = companion_result (body, fixture.runner);
+            assert (status == 0);
+            assert_slot_status (slot, "updated");
+            assert (body.get_int_member ("updated_count") == 1);
+            assert (!slot.get_null_member ("restart_receipt_warning"));
+            assert (slot.get_string_member ("restart_receipt_warning") != "");
+            assert (body.get_null_member ("restart_pending"));
+            assert (output.stderr_text != "");
+            assert (Utils.Metadata.load (installed).tag == "v2");
+            assert (fixture.store.load ().records.is_empty);
+            assert (fixture.recorder.receipts.size == 1);
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_preserves_identity () {
+        var fixture = new CompanionFixture ();
+        try {
+            var group = fixture.runner.group;
+            var definition = new ProviderRegistry ().get_by_id ("proton-cachyos-wineland");
+            assert (definition != null);
+            var default_url = "https://fixtures.invalid/default.zip";
+            var variant_url = "https://fixtures.invalid/wow64.zip";
+            var upstream = new Release ("v2", "", "", new Models.Assets.Asset ("runner.zip", default_url),
+                "", 0, "release-v2", "v2");
+            upstream.variants.add (new Models.Variant ("x86-64", "x86_64", "", true, default_url));
+            var variant = new Models.Variant ("x86-64-wow64", "x86_64_wow64", "", false, variant_url);
+            upstream.variants.add (variant);
+            var tool = new ProviderTool.with_catalog ((!) definition, new StaticReleaseSource (upstream), group,
+                InstallLayout.template ("default", "$release_name"));
+            group.tools.add (tool);
+
+            var old_name = tool.get_directory_name ("Proton-CachyOS Wineland Latest", variant);
+            var directory = seed_managed_installation (tool, old_name, "assigned-key-in-steam", "Old name");
+            var old = new Utils.Metadata ();
+            old.runner_title = "Proton-CachyOS Wineland";
+            old.runner_endpoint = tool.endpoint;
+            old.tag = "v1";
+            assert (old.save (directory));
+            var cache_path = ArchiveWorkflowSupport.get_cache_archive_path (Globals.CACHE_PATH, tool.provider_id,
+                upstream, variant_url, ".zip");
+            assert (Utils.Filesystem.create_directory (Path.get_dirname (cache_path)));
+            assert (Utils.Filesystem.modify_file (Path.build_filename (directory, "user_settings.py"), "keep settings"));
+            try {
+                FileUtils.set_data (cache_path, Base64.decode (Utils.Filesystem.get_file_content (
+                    "fixtures/archives/wrapped-manifest-runner.zip.base64").strip ()));
+            } catch (FileError e) {
+                error ("Could not seed variant archive: %s", e.message);
+            }
+            fixture.policy.enable ();
+            fixture.policy.observe ("idle");
+            var body = fixture.apply ();
+            assert_slot_status (companion_result (body, tool), "updated");
+            assert (Utils.Metadata.load (directory).variant_id == variant.id);
+            assert (Utils.Metadata.load (directory).release_id == "release-v2");
+            assert (Utils.VDF.CompatibilityToolLoader.from_path (directory).internal_title == "assigned-key-in-steam");
+            assert (Utils.Filesystem.get_file_content (Path.build_filename (directory, "user_settings.py")) == "keep settings");
+            assert (!FileUtils.test (Path.build_filename (fixture.root, "compatibilitytools.d",
+                tool.get_directory_name (tool.title + " Latest", variant)), FileTest.EXISTS));
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_deferred () {
+        var fixture = new CompanionFixture ();
+        try {
+            var installed = fixture.seed_update ();
+            fixture.cache_update ();
+            fixture.policy.enable ();
+            fixture.policy.observe ("playing");
+            var playing = companion_result (fixture.apply (), fixture.runner);
+            assert_slot_status (playing, "deferred");
+            assert (playing.get_string_member ("reason") == "game_running");
+
+            fixture.policy.observe ("unknown");
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            fixture.policy.observe ("idle", 7000);
+            var stale = companion_result (fixture.apply (), fixture.runner);
+            assert_slot_status (stale, "deferred");
+            assert (stale.get_string_member ("reason") == "game_state_unknown");
+            fixture.policy.observe ("idle", -1000);
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            fixture.policy.observe ("idle", 0, "previous-login");
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            fixture.policy.disconnect_observer ();
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (Utils.Metadata.load (installed).tag == "v1");
+            assert (fixture.recorder.receipts.is_empty);
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_final_gate () {
+        var fixture = new CompanionFixture ();
+        try {
+            var installed = fixture.seed_update ();
+            fixture.cache_update ();
+            fixture.policy.enable ();
+            fixture.policy.observe ("idle");
+            Test.message ("Starting a game after archive staging");
+            var starts_game = new FinalStageQuery (installed, () => {
+                fixture.policy.observe ("playing");
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (starts_game));
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (starts_game.exercised);
+            assert (Utils.Metadata.load (installed).tag == "v1");
+            assert (!FileUtils.test (replacement_journal (installed), FileTest.EXISTS));
+
+            fixture.policy.observe ("idle");
+            Test.message ("Canceling while the staged archive is pending promotion");
+            var cancellable = new Cancellable ();
+            var cancel_at_stage = new FinalStageQuery (installed, () => {
+                cancellable.cancel ();
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (cancel_at_stage));
+            int status;
+            CLI.RecordingCliOutputSink output;
+            var canceled = fixture.run ("apply", out status, out output, cancellable);
+            assert (cancel_at_stage.exercised && cancellable.is_cancelled ());
+            assert (status == 130 && canceled.get_string_member ("status") == "canceled");
+            assert (canceled.get_int_member ("updated_count") == 0);
+            assert (Utils.Metadata.load (installed).tag == "v1");
+            assert (!FileUtils.test (replacement_journal (installed), FileTest.EXISTS));
+            assert (fixture.recorder.receipts.is_empty);
+
+            fixture.policy.observe ("idle");
+            Test.message ("Reloading Decky while the staged archive is pending promotion");
+            var reload_at_stage = new FinalStageQuery (installed, () => {
+                fixture.policy.observe ("idle", 0, null, "reloaded-plugin");
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (reload_at_stage));
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (reload_at_stage.exercised && Utils.Metadata.load (installed).tag == "v1");
+
+            Test.message ("Rejecting a slot changed by another writer during staging");
+            fixture.policy.observe ("idle", 0, null, "reloaded-plugin");
+            var change_at_stage = new FinalStageQuery (installed, () => {
+                var changed = Utils.Metadata.load (installed);
+                changed.tag = "concurrent-release";
+                changed.release_id = "fixture-concurrent-release";
+                assert (changed.save (installed));
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (change_at_stage));
+            var skipped = companion_result (fixture.apply (), fixture.runner);
+            assert_slot_status (skipped, "skipped");
+            assert (skipped.get_string_member ("reason") == "slot_changed");
+            assert (change_at_stage.exercised);
+            assert (Utils.Metadata.load (installed).tag == "concurrent-release");
+            assert (fixture.recorder.receipts.is_empty);
+
+            Test.message ("Retrying from the new Decky session");
+            configure_fixture_services (fixture.recorder, fixture.root);
+            fixture.policy.observe ("idle", 0, null, "reloaded-plugin");
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "updated");
+            assert (Utils.Metadata.load (installed).tag == "v2");
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_manual_apply () {
+        var fixture = new CompanionFixture ();
+        try {
+            var installed = fixture.seed_update ();
+            fixture.cache_update ();
+            // Automatically published observations alone cannot authorize a manual apply.
+            fixture.policy.observe ("idle");
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+
+            fixture.policy.observe ("playing", 0, null, "manual", true);
+            var playing = companion_result (fixture.apply (), fixture.runner);
+            assert_slot_status (playing, "deferred");
+            assert (playing.get_string_member ("reason") == "game_running");
+            fixture.policy.observe ("idle", 7000, null, "manual", true);
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            fixture.policy.observe ("idle", 0, "previous-login", "manual", true);
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+
+            fixture.policy.observe ("idle", 0, null, "manual", true);
+            var revoke_at_stage = new FinalStageQuery (installed, () => {
+                fixture.policy.disconnect_observer (true);
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (revoke_at_stage));
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (revoke_at_stage.exercised && Utils.Metadata.load (installed).tag == "v1");
+
+            fixture.policy.observe ("idle", 0, null, "manual", true);
+            var enable_at_stage = new FinalStageQuery (installed, () => {
+                fixture.policy.enable ();
+                fixture.policy.observe ("idle", 0, null, "manual");
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (enable_at_stage));
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (enable_at_stage.exercised && Utils.Metadata.load (installed).tag == "v1");
+            assert (fixture.recorder.receipts.is_empty);
+
+            fixture.policy.disable ();
+            configure_fixture_services (fixture.recorder, fixture.root);
+            fixture.policy.observe ("idle", 0, null, "manual", true);
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "updated");
+            assert (Utils.Metadata.load (installed).tag == "v2");
+            assert (fixture.recorder.receipts.size == 1);
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_recovery (bool legacy_journal, bool manual = false) {
+        var fixture = new CompanionFixture ();
+        try {
+            var installed = fixture.seed_update (null, "v2", legacy_journal ? null : "Renamed Fixture Slot");
+            var backup = slot_artifact (installed, ".protonplus-previous-");
+            var journal = replacement_journal (installed);
+            assert (FileUtils.rename (installed, backup) == 0);
+            var contents = legacy_journal ? "prepared" : "prepared\n" + Path.get_basename (installed);
+            assert (Utils.Filesystem.modify_file (journal, contents));
+            if (!manual)
+                fixture.policy.enable ();
+            fixture.policy.observe ("playing", 0, null, "recovery", manual);
+
+            var check = companion_result (fixture.check (), fixture.runner);
+            assert (check.get_boolean_member ("recovery_pending"));
+            assert (!FileUtils.test (installed, FileTest.EXISTS));
+            assert (FileUtils.test (backup, FileTest.IS_DIR));
+            var deferred = companion_result (fixture.apply (), fixture.runner);
+            assert_slot_status (deferred, "deferred");
+            assert (!FileUtils.test (installed, FileTest.EXISTS));
+            assert (FileUtils.test (journal, FileTest.IS_REGULAR));
+
+            fixture.policy.observe ("idle", 0, null, "recovery", manual);
+            var game_during_recovery = new FinalStageQuery (installed, () => {
+                fixture.policy.observe ("playing", 0, null, "recovery", manual);
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (game_during_recovery));
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "deferred");
+            assert (game_during_recovery.exercised && !FileUtils.test (installed, FileTest.EXISTS));
+            assert (FileUtils.test (journal, FileTest.IS_REGULAR));
+
+            configure_fixture_services (fixture.recorder, fixture.root);
+            fixture.policy.observe ("idle", 0, null, "recovery", manual);
+            assert_slot_status (companion_result (fixture.apply (), fixture.runner), "up_to_date");
+            assert (Utils.Metadata.load (installed).tag == "v2");
+            assert (!FileUtils.test (backup, FileTest.EXISTS));
+            assert (!FileUtils.test (journal, FileTest.EXISTS));
+        } finally {
+            fixture.close ();
+        }
+    }
+
+    private void test_companion_timer_handoff () {
+        var fixture = new CompanionFixture ();
+        try {
+            var native_source = new StaticReleaseSource (fixture.latest);
+            var native = fixture.add ("fixture-native-timer", "Fixture Native Timer", native_source);
+            fixture.seed_update (native, "v2");
+            var other = new FixtureLutrisLauncher (Path.build_filename (fixture.root, "other"));
+            var group = new Group ("Fixture", "", "/runners/wine", other, "fixture");
+            other.groups = { group };
+            group.tools = new Gee.LinkedList<Tool> ();
+            var other_source = new StaticReleaseSource (fixture.latest);
+            var other_tool = add_runner (other, group, "fixture-other-timer", "Fixture Other Timer", fixture.latest,
+                null, Category.WINE, null, other_source);
+            fixture.seed_update (other_tool, "v2");
+            fixture.launchers.add (other);
+
+            fixture.policy.enable ();
+            fixture.policy.observe ("playing");
+            var args = new string[] { "protonplus", "update", "all" };
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 0 && other_source.requests == 1);
+
+            fixture.policy.disconnect_observer ();
+            fixture.policy.mode = GamingUpdateSessionMode.UNKNOWN;
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 0 && other_source.requests == 2);
+
+            fixture.policy.mode = GamingUpdateSessionMode.DESKTOP;
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 1 && other_source.requests == 3);
+
+            fixture.policy.mode = GamingUpdateSessionMode.GAMING;
+            fixture.policy.session_id = "new-login";
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 1 && other_source.requests == 4);
+
+            fixture.policy.disable ();
+            fixture.policy.observe ("idle", 0, null, "manual", true);
+            Test.message ("Manual apply observation leaves automatic scheduling with the timer");
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (native_source.requests == 2 && other_source.requests == 5);
+
+            var installed = fixture.seed_update ();
+            fixture.cache_update ();
+            var enable_at_stage = new FinalStageQuery (installed, () => {
+                fixture.policy.enable ();
+                fixture.policy.observe ("playing");
+            });
+            InstallationService.instance.configure_compatibility_process_guard (
+                new CompatibilityProcessGuard (enable_at_stage));
+            assert (run_cli (args, fixture.handler (new CLI.RecordingCliOutputSink ())) == 0);
+            assert (enable_at_stage.exercised);
+            assert (Utils.Metadata.load (installed).tag == "v1");
+            assert (other_source.requests == 6);
+        } finally {
+            fixture.close ();
         }
     }
 

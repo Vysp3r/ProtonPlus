@@ -17,6 +17,7 @@ namespace ProtonPlus.Services {
         private const int SCHEMA_VERSION = 2;
         public string path { get; private set; }
         public string? last_error { get; private set; default = null; }
+        internal bool lock_busy { get; private set; }
 
         [CCode (cname = "flock", cheader_filename = "sys/file.h")]
         private static extern int flock (int fd, int operation);
@@ -30,6 +31,7 @@ namespace ProtonPlus.Services {
                 transaction_depth++;
                 return true;
             }
+            lock_busy = false;
             if (DirUtils.create_with_parents (Path.get_dirname (path), 0700) != 0) {
                 last_error = get_return_code_message (ReturnCode.FILESYSTEM_ERROR);
                 return false;
@@ -40,6 +42,7 @@ namespace ProtonPlus.Services {
                 return false;
             }
             if (flock (fd, 2 | 4) != 0) {
+                lock_busy = Posix.errno == Posix.EWOULDBLOCK;
                 Posix.close (fd);
                 last_error = get_return_code_message (ReturnCode.OPERATION_IN_PROGRESS);
                 return false;

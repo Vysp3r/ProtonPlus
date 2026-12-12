@@ -46,6 +46,14 @@ namespace ProtonPlus.Services {
         internal Models.ReleaseCatalog.LatestLookupBatch? release_lookup_batch;
         internal Cancellable? release_lookup_cancellable;
 
+        internal GamingUpdatePolicy? gaming_policy;
+        internal bool timer_update;
+        internal CompanionSlotSnapshot? companion_snapshot;
+        internal CompanionToolSlot? companion_slot;
+        internal Models.Release? companion_release;
+        internal string? companion_variant;
+        internal string? companion_asset_id;
+
         internal string? replacement_backup_path { get; set; default = null; }
         public SteamTinkerLaunchContext? steam_tinker_launch_context { get; private set; default = null; }
 
