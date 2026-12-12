@@ -1,17 +1,17 @@
 # Decky companion
 
 The optional **ProtonPlus** companion checks for updates to compatibility tools
-in Gaming Mode and desktop Steam Big Picture on Linux. Open its Quick Access panel to see the last check,
-available updates and any deferral or failure reason. **Check for Updates**
-refreshes release information. **Apply Updates** installs available
-updates after a check and leaves the automatic setting as it was. It becomes
-available when Steam confirms the Big Picture interface is idle. If the operation is
-deferred, retry it once idle. **View Details** shows the active session,
-game state, and per-slot results and version changes. The main panel shows
-when an update is downloading, installing, or waiting for Steam to be idle.
+in Gaming Mode and desktop Steam Big Picture on Linux. Open its Quick Access
+panel to see the last check, available updates, and any deferral or failure
+reason. **Check for Updates** refreshes release information. **Apply Updates** installs available
+updates and leaves the automatic setting as it was. It becomes available when
+Steam confirms Big Picture is idle and a check or earlier Apply found pending
+work. If the operation is deferred, retry it once idle. **View Details** shows
+the active session, game state, and per-slot outcomes and version changes.
+The main panel shows when an update is downloading, installing, or waiting for Steam to be idle.
 It shows a download percentage when the transfer total is known.
-**Automatic updates** starts background checks
-and installs available updates when Gaming Mode is idle. The setting starts
+**Automatic updates** starts background checks and installs available updates
+when Steam is idle in Gaming Mode or desktop Big Picture. The setting starts
 off, and background work continues when the panel is closed.
 
 The companion uses Decky Loader 3.3.1 or later with Decky API v1 and manages
@@ -33,9 +33,11 @@ observation is missing or stale, or when ProtonPlus detects a compatibility
 process using the destination. A successful batch posts one notification.
 If the result says a Steam restart is pending, choose **Restart Steam** in the
 panel once Steam is idle. From a desktop login, Decky reopens Big Picture
-after it observes the replacement Steam client in the same session. The panel
-refreshes a pending reminder independently of release checks. Steam restart
-remains a user action.
+after it observes the replacement Steam client in the same session. Decky retries
+temporary session lookup failures within the restart timeout. The panel refreshes
+a pending reminder independently of release checks. If a newer result from the
+same ProtonPlus package confirms the restart cleared, a queued notification
+uses that confirmation. Steam restart remains a user action.
 
 ## Open ProtonPlus from Steam
 
@@ -50,8 +52,8 @@ If Steam returns before the watcher confirms shutdown, open the ProtonPlus
 panel and follow the restart prompt again.
 
 Steam opens the ProtonPlus window maximized in desktop Big Picture and
-fullscreen in a Gamescope session. Regular desktop launches use the saved
-window size and state.
+fullscreen in a Gamescope session. A new window opened directly from the
+desktop uses the saved size and state.
 
 Shortcut requests go through the separate versioned
 `companion-shortcut {status|create|watch} --json` commands. The update
@@ -85,6 +87,14 @@ return scheduling to ProtonPlus.
 One-time application with automation off provides an observation for that
 operation and leaves the scheduling owner unchanged. The regular
 cross-process locks protect tool destinations if the systemd timer overlaps.
+
+Decky saves pending work from each check and Apply in operation order. An
+incomplete retry keeps the last known results, including updates first found
+and deferred during Apply. Completed or incompatible slots leave the update
+list. Failed batches and skipped-slot reasons still appear in **View Details**.
+Automatic retries wait 30 seconds after a temporary launch failure or when a
+game-state deferral repeats under the same idle observation. A fresh transition
+to idle can release a game-state deferral sooner.
 
 ## JSON CLI version 1
 
@@ -237,3 +247,5 @@ Steam client behave together.
    in both cases. Close the game and verify idle detection resumes. Exit Big
    Picture and verify the timer resumes native Steam scheduling. Re-enter Big
    Picture and verify that Decky waits for fresh idle evidence.
+   From desktop Big Picture, restart Steam through the panel and verify that
+   Decky reopens Big Picture in the same login session.

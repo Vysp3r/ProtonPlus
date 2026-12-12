@@ -78,7 +78,7 @@ continues to expose the resulting flags to existing consumers.
 | `src/cli/` | Command parsing, stable/legacy identity matching, progress, return codes, and injectable terminal output. |
 | `data/` | GResources, CSS, icons, desktop/AppStream metadata, GSettings schema, and systemd user units. |
 | `tests/` | Test entry point, Vala unit and maintenance suites, standalone GTK tests, and host-independent fixtures. |
-| `decky/` | Optional Decky frontend and unprivileged Flatpak updater backend, with an independent build and tests. |
+| `decky/` | Optional Decky frontend and unprivileged updater backend for native or Flatpak ProtonPlus, with an independent build and tests. |
 | `po/` | Gettext POT source list, template, and translation catalogs. |
 | `Makefile` | Development builds and maintenance targets for translations, icons, and packages. |
 | `packaging/` | Version metadata, native distro recipes, clean-install checks, and AppImage build scripts. |
@@ -341,9 +341,11 @@ Desktop Mode reconciliation path.
 The state file is safety state, not cache. Clearing the release cache must not
 remove a pending restart requirement.
 
-### Gaming Mode compatibility-tool updates
+### Decky compatibility-tool updates
 
-The Decky companion calls the Flatpak's versioned `companion-updates` CLI.
+The Decky companion calls the versioned `companion-updates` CLI in Gaming Mode
+and desktop Big Picture. It prefers the ProtonPlus Flatpak when installed and
+otherwise uses the native ProtonPlus command.
 This path loads native Steam tool groups without initializing Steam profiles.
 `InstallationService` reads owned stable Latest slots from
 `InstalledToolInventory`, resolves releases through `ReleaseCatalog` and
@@ -357,6 +359,11 @@ the policy and the existing target-aware process guard before filesystem
 mutation. The user timer's existing `update all` entry point checks the
 automatic scheduling marker for physical native Steam storage, including
 launcher aliases that share the target. [Decky interface and scheduling](integrations/decky.md)
+
+The detached Decky worker serializes report writes with a worker lock and
+assigns their order independently of the wall clock. Reports store the pending
+update list alongside the latest attempt so that an incomplete scan or a
+plugin reload preserves the last known work.
 
 The separate `companion-shortcut` CLI resolves the active native Steam
 profile and routes shortcut creation through `SteamConfigurationService`.

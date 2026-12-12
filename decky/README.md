@@ -39,11 +39,11 @@ independently of ProtonPlus's Meson build.
 cd decky
 npm ci
 npm test
-npm run build
 npm run package
 ```
 
-The installable archive is `dist/ProtonPlus-Decky-v0.6.11.zip`. The bundle uses
+Packaging builds and tests the frontend bundle before replacing
+`dist/ProtonPlus-Decky-v0.6.11.zip`. The bundle uses
 Decky Loader's `@decky/api` and `@decky/ui` packages. The backend uses Python's
 standard library and launches the selected ProtonPlus package as the Steam user.
 
@@ -81,7 +81,9 @@ mode and running-app state every two seconds. It requires 15 seconds of
 continuous idle evidence after warm-up, a source interruption, or a game
 exit. ProtonPlus independently confirms the active graphical logind session
 and rejects observations six seconds old or older. The scheduler still checks
-for updates while Steam reports a game running.
+for updates while Steam reports a game running. If Steam's event API is still
+starting when Decky loads the plugin, the plugin retries the subscription
+during its regular observation poll.
 
 Automatic scheduling ownership for native Steam is stored in
 `~/.protonplus-decky/automatic-v1`. Disable **Automatic updates** or uninstall
@@ -95,15 +97,19 @@ Picture observations stop.
 A one-time apply with automatic updates off publishes game-state observations
 only for that operation. It leaves timer scheduling alone and uses the same
 tool locks and transaction guards as automatic application. If a game starts
-and ProtonPlus defers a one-time apply, retry it once Steam is idle.
+and ProtonPlus defers a one-time apply, retry it once Steam is idle. Decky keeps
+pending updates across transient failures and reloads. Automatic retries wait
+30 seconds after a temporary launch failure or a deferral with unchanged game
+state. A fresh transition to idle can release a game-state deferral sooner.
 
 An updater already running can finish or roll back through a normal plugin
 reload. Its observation is invalidated immediately and a detached worker
 retains the batch result for the next panel or notification. Stopping Decky
 Loader's entire systemd service can terminate its child processes, in which
-case ProtonPlus's transaction journal handles interruption recovery. A
-notification is claimed once, so a Steam UI disconnect after the claim can
-leave only the saved batch status.
+case ProtonPlus's transaction journal handles interruption recovery. Decky uses
+newer restart confirmations from the same ProtonPlus package when delivering a
+queued notification. A notification is claimed once, so a Steam UI disconnect
+after the claim can leave only the saved batch status.
 
 See the [integration guide](../docs/integrations/decky.md) for the JSON
 contract, scheduling handoff, and device checks.

@@ -225,7 +225,8 @@ test game that displays a confirmation or records its saved argument.
 
 The [Decky companion](../decky/README.md) builds and tests independently of
 Meson. From `decky/`, run `npm ci`, `npm test` and `npm run package`.
-Use the resulting ZIP and the candidate ProtonPlus Flatpak for
+Packaging runs the compiled frontend fixtures before writing the ZIP. Use the
+resulting ZIP and the candidate ProtonPlus Flatpak for
 [Steam Deck release checks](integrations/decky.md#steam-deck-release-checks).
 
 Run these only when the change requires them:
