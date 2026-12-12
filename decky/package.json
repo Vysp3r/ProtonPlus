@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc --noEmit && rollup -c",
     "test": "node --experimental-strip-types tests/game-state.test.ts && python3 -m unittest discover -s tests",
-    "package": "npm run build && python3 package.py"
+    "package": "npm run build && node tests/frontend.test.mjs && python3 package.py"
   },
   "engines": {
     "node": ">=22.6"

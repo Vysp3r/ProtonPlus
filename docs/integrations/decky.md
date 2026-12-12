@@ -114,9 +114,10 @@ members when consuming version 1. Each response includes `schema_version`
   recovery.
 - `apply` performs a fresh check and updates eligible slots. It requires a
   fresh idle observation from the same login session, authorized by Decky
-  automation or a one-time Decky apply. The panel requires a preceding
-  check with an available update or recovery, and the CLI independently
-  revalidates the slot and the game state during the transaction.
+  automation or a one-time Decky apply. The panel offers Apply after a check
+  finds an available update or recovery, or when an earlier Apply leaves work
+  to retry. The CLI independently revalidates the slot and the game state
+  during the transaction.
   With `--progress` after `--json`, it also writes progress events to stderr
   on lines prefixed by `protonplus-progress-v1 `. Each event reports
   `phase` (`preparing`, `downloading`, `waiting_for_download`, or

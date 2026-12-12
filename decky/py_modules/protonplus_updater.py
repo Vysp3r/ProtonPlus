@@ -61,6 +61,44 @@ def wall_ms():
     return time.time_ns() // 1_000_000
 
 
+def report_order(report):
+    return report.get("sequence", 0), report.get("at", 0)
+
+
+def valid_result_row(row):
+    return isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("tool_id", "slot", "status"))
+
+
+def reconcile_available_updates(previous, action, batch):
+    if not batch or batch.get("reason"):
+        return previous
+    rows = batch.get("results", [])
+    if not isinstance(rows, list) or not all(valid_result_row(row) for row in rows):
+        return previous
+    outcomes = {(row["tool_id"], row["slot"]): row for row in rows}
+    available = {(row["tool_id"], row["slot"]): row for row in previous}
+    if batch.get("status") in {"ok", "partial", "deferred", "failed"}:
+        available = {key: row for key, row in available.items() if key in outcomes}
+    for key, row in outcomes.items():
+        status = row["status"]
+        if status in {"available", "deferred", "busy"} or (action == "check" and row.get("recovery_pending")):
+            available[key] = row
+        elif status in {"updated", "up_to_date"} or (status == "skipped" and row.get("reason") != "canceled"):
+            available.pop(key, None)
+    return list(available.values())
+
+
+def available_updates(reports):
+    available = []
+    for action in sorted(("check", "apply"), key=lambda action: report_order(reports[action])):
+        report = reports[action]
+        if "available_updates" in report:
+            available = report["available_updates"]
+        else:
+            available = reconcile_available_updates(available, action, report.get("batch"))
+    return available
+
+
 def command_output(*argv, env=None):
     return subprocess.run(
         argv, capture_output=True, text=True, check=True, timeout=3, env=env,
@@ -199,13 +237,22 @@ async def watch_steam_restart(home, root, previous, session, gaming):
                     continue
                 if gaming:
                     return
-                env = await asyncio.to_thread(host_environment)
-                if (await steam_session(os.geteuid()) == (session, False)
-                        and steam_client_identity(home, root) == candidate):
-                    await asyncio.create_subprocess_exec(
-                        STEAM, "steam://open/bigpicture", env=env, start_new_session=True,
-                        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-                    )
+                try:
+                    env = await asyncio.to_thread(host_environment)
+                except SteamSessionUnavailable:
+                    continue
+                active_session, active_gaming = await steam_session(os.geteuid())
+                if active_session is None:
+                    continue
+                if (active_session, active_gaming) != (session, False):
+                    return
+                if steam_client_identity(home, root) != candidate:
+                    candidate = None
+                    continue
+                await asyncio.create_subprocess_exec(
+                    STEAM, "steam://open/bigpicture", env=env, start_new_session=True,
+                    stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+                )
                 return
     except (OSError, RuntimeError, TimeoutError) as error:
         print(f"Could not complete the Steam restart check: {error}", file=sys.stderr)
@@ -248,6 +295,9 @@ class StateDirectory:
             return json.loads((self.path / name).read_text())
         except (ValueError, OSError):
             return None
+
+    def read_reports(self):
+        return {action: self.read_json(action + ".json") or {} for action in UPDATE_ACTIONS}
 
     def remove(self, name, *, durable=False):
         try:
@@ -453,7 +503,8 @@ def invoke(action, env, application, update_progress=None):
         if action == "capabilities":
             if type(data.get("supported")) is not bool or type(data.get("automatic_apply")) is not bool:
                 raise ValueError("missing capabilities")
-        elif not isinstance(data.get("results"), list) or type(data.get("updated_count")) is not int:
+        elif (not isinstance(data.get("results"), list) or not all(valid_result_row(row) for row in data["results"])
+              or type(data.get("updated_count")) is not int):
             raise ValueError("missing batch results")
     except (ValueError, TypeError) as error:
         if action == "capabilities":
@@ -472,6 +523,7 @@ def run_operation(state, operation):
         except OSError as error:
             print(str(error), file=sys.stderr)
 
+    capabilities = None
     try:
         if operation == "apply":
             update_progress({"phase": None, "slot": None, "percent": None})
@@ -490,26 +542,36 @@ def run_operation(state, operation):
         report = {"capabilities": capabilities, "batch": batch, "error": None, "at": checked_at,
                   "native": application != FLATPAK_APP}
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
-        report = {"capabilities": None, "batch": None, "error": str(error), "at": checked_at,
-                  "session_unavailable": isinstance(error, SteamSessionUnavailable)}
+        report = {"capabilities": capabilities, "batch": None, "error": str(error), "at": checked_at,
+                  "session_unavailable": isinstance(error, SteamSessionUnavailable),
+                  "retryable": isinstance(error, (BlockingIOError, subprocess.TimeoutExpired))}
     batch = report["batch"] or {}
     try:
-        if operation == "check" and batch.get("restart_pending") is None:
-            # Carry the observation time forward so a later apply can supersede it.
-            previous = state.read_json("check.json") or {}
-            last_restart_check = previous.get("last_restart_check")
+        # The worker lock serializes report writes. Keep their order independent of the display clock.
+        reports = state.read_reports()
+        report["sequence"] = max(reports.values(), key=report_order).get("sequence", 0) + 1
+        if operation in ("check", "apply"):
+            report["available_updates"] = reconcile_available_updates(available_updates(reports), operation, batch)
+        if operation in ("check", "apply") and batch.get("restart_pending") is None:
+            # Preserve the original observation so newer known reports can supersede it.
+            previous = reports[operation]
+            restart_key = "last_restart_" + operation
+            last_restart = previous.get(restart_key)
             previous_pending = (previous.get("batch") or {}).get("restart_pending")
             if type(previous_pending) is bool:
-                last_restart_check = {"at": previous["at"], "native": previous.get("native") is True,
-                                      "batch": {"restart_pending": previous_pending}}
-            if last_restart_check:
-                report["last_restart_check"] = last_restart_check
+                last_restart = {"at": previous["at"], "native": previous.get("native") is True,
+                                "batch": {"restart_pending": previous_pending}}
+                if "sequence" in previous:
+                    last_restart["sequence"] = previous["sequence"]
+            if last_restart:
+                report[restart_key] = last_restart
         state.write_json(operation + ".json", report)
         if operation == "apply" and batch.get("updated_count", 0) > 0:
             try:
                 state.write_json(f"notice-{uuid.uuid4().hex}.json", {
                     "count": batch["updated_count"],
                     "restart_pending": batch.get("restart_pending"),
+                    "source_report": {key: report[key] for key in ("at", "sequence", "native")},
                     "receipt_warning": bool(batch.get("restart_warning") or any(
                         row.get("restart_receipt_warning") for row in batch["results"]
                     )),
@@ -570,6 +632,9 @@ class Scheduler:
         self.next_apply = 0
         self.apply_pending = False
         self.game_blocked = False
+        self.game_state = "unknown"
+        self.idle_generation = 0
+        self.apply_idle_generation = 0
         self.error = None
         self.manual_epoch = None
 
@@ -584,9 +649,23 @@ class Scheduler:
     def request(self, operation, manual_observation=None):
         if self.task and not self.task.done():
             return
+        if operation == "apply":
+            self.apply_idle_generation = self.idle_generation
         self.operation = operation
         self.error = None
         self.task = asyncio.create_task(self._run(operation, manual_observation))
+
+    def _retry_temporary_failure(self, operation):
+        deadline = self.clock() + RETRY_INTERVAL
+        if operation == "capabilities":
+            self.next_capabilities = deadline
+        elif operation == "check":
+            self.next_check = deadline
+            self.apply_pending = False
+        elif operation == "apply":
+            self.next_apply = deadline
+            self.apply_pending = self.state.automatic
+            self.game_blocked = False
 
     async def _run(self, operation, manual_observation):
         def begin_manual():
@@ -608,6 +687,9 @@ class Scheduler:
                         self.error = "Another ProtonPlus batch is finishing. Try applying again shortly."
                 return
             self.error = result["error"]
+            if result.get("retryable") is True:
+                self._retry_temporary_failure(operation)
+                return
             batch = result["batch"]
             session_unavailable = result.get("session_unavailable") is True
             self.next_capabilities = self.clock() + SESSION_RETRY_INTERVAL if session_unavailable else None
@@ -626,6 +708,9 @@ class Scheduler:
                 ))
                 self.game_blocked = any(row.get("reason") in {"game_running", "game_state_unknown"} for row in rows)
                 self.next_apply = self.clock() + RETRY_INTERVAL
+        except BlockingIOError as error:
+            self.error = str(error)
+            self._retry_temporary_failure(operation)
         except (OSError, RuntimeError) as error:
             self.error = str(error)
             self.next_capabilities = None
@@ -636,6 +721,9 @@ class Scheduler:
             self.operation = None
 
     def tick(self, game_state, *, allow_apply=True):
+        if game_state == "idle" and self.game_state != "idle":
+            self.idle_generation += 1
+        self.game_state = game_state
         if self.operation:
             return
         if self.next_capabilities is not None and self.clock() >= self.next_capabilities:
@@ -643,7 +731,8 @@ class Scheduler:
             return
         if not self.state.automatic:
             return
-        if self.apply_pending and self.game_blocked and game_state == "idle":
+        if (self.apply_pending and self.game_blocked and game_state == "idle"
+                and self.idle_generation != self.apply_idle_generation):
             self.game_blocked = False
             self.next_apply = 0
         if game_state == "unknown":

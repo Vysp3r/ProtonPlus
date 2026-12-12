@@ -31,6 +31,7 @@ type Status = {
   can_enable: boolean;
   can_apply_once: boolean;
   apply_once_reason: string | null;
+  available_updates: Slot[];
   operation: "capabilities" | "check" | "apply" | null;
   progress: { phase: "preparing" | "downloading" | "waiting_for_download" | "installing" | null;
     slot: string | null; percent: number | null } | null;
@@ -78,6 +79,7 @@ const cancelSteamRestart = callable<[token: string], void>("cancel_steam_restart
 
 const initial: Status = {
   automatic: false, can_enable: false, can_apply_once: false, apply_once_reason: "operation_in_progress",
+  available_updates: [],
   operation: "capabilities", gaming_session: null, game_state: "unknown",
   progress: null, waiting_for_idle: false,
   error: null, last_check: null, check: null, apply: null,
@@ -168,7 +170,7 @@ function summary(status: Status, available: number) {
   if (status.apply?.status === "deferred") return "Updates deferred.";
   if (status.apply?.updated_count) return updatedLabel(status.apply.updated_count);
   if (!status.check) return "Ready to check for updates.";
-  if (status.check.status === "ok" && status.check.results.length === 0) {
+  if (report?.status === "ok" && report.results.length === 0) {
     return "No managed Latest tools installed. Install a stable tool as Latest in ProtonPlus.";
   }
   if (report?.results.length && report.results.every(row => row.status === "up_to_date")) {
@@ -373,6 +375,7 @@ export default definePlugin(() => {
   let bigPictureActive = false;
   let noticePending = false;
   let statusRequest = 0;
+  let statusRequestsInFlight = 0;
   let lifetimeRegistration: Unregister | undefined;
   let modeRegistration: Unregister | undefined;
   let shortcut: ShortcutState = { action: null, result: null, error: null, confirmInline: false };
@@ -506,6 +509,7 @@ export default definePlugin(() => {
 
   async function updateStatus(action: () => Promise<Status>) {
     const request = ++statusRequest;
+    statusRequestsInFlight++;
     try {
       const next = await action();
       if (request === statusRequest) setStatus(next);
@@ -513,7 +517,13 @@ export default definePlugin(() => {
       if (request === statusRequest) {
         setStatus({ ...status, operation: null, error: "Decky lost its connection to the ProtonPlus backend." });
       }
+    } finally {
+      statusRequestsInFlight--;
     }
+  }
+
+  function pollStatus() {
+    if (statusRequestsInFlight === 0) void updateStatus(() => withTimeout(loadStatus(), 6000));
   }
 
   function subscribe(listener: () => void) {
@@ -534,6 +544,8 @@ export default definePlugin(() => {
         title: "ProtonPlus",
         body: updatedLabel(count) + restart,
       });
+    } catch {
+      // The saved batch still appears in the panel if the notification fails.
     } finally {
       noticePending = false;
     }
@@ -586,6 +598,7 @@ export default definePlugin(() => {
     if (sampling || stopped) return;
     sampling = true;
     try {
+      connectSteamEvents();
       if (!token) {
         const opened = await openObserver();
         if (stopped) {
@@ -608,26 +621,32 @@ export default definePlugin(() => {
     }
   }
 
-  try {
-    lifetimeRegistration = globals.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.(event => {
-      const state = activity.lifetime(event);
-      if (bigPictureActive) void publish(state);
-    });
-    modeRegistration = globals.SteamClient?.UI?.RegisterForUIModeChanged?.(mode => {
-      bigPictureActive = mode === GAMEPAD_MODE;
-      readGameActivity(false);
-      void publish(bigPictureActive ? "unknown" : "inactive");
-    });
-  } catch {
-    // The poller keeps reporting unknown when Steam APIs are unavailable.
+  function connectSteamEvents() {
+    try {
+      lifetimeRegistration ??= globals.SteamClient?.GameSessions?.RegisterForAppLifetimeNotifications?.(event => {
+        const state = activity.lifetime(event);
+        if (bigPictureActive) void publish(state);
+      });
+    } catch {
+      // Retry when the Steam UI has finished starting.
+    }
+    try {
+      modeRegistration ??= globals.SteamClient?.UI?.RegisterForUIModeChanged?.(mode => {
+        bigPictureActive = mode === GAMEPAD_MODE;
+        readGameActivity(false);
+        void publish(bigPictureActive ? "unknown" : "inactive");
+      });
+    } catch {
+      // UI mode polling still runs while the event API is unavailable.
+    }
   }
 
   const timer = setInterval(() => {
     void sample();
-    void updateStatus(loadStatus);
+    pollStatus();
   }, 2000);
   void sample();
-  void updateStatus(loadStatus);
+  pollStatus();
 
   function Panel() {
     const current = useSyncExternalStore(subscribe, () => status);
@@ -635,12 +654,7 @@ export default definePlugin(() => {
     const currentUpdateRestart = useSyncExternalStore(subscribe, () => updateRestart);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const latest = current.apply ?? current.check;
-    const applyBySlot = new Map(current.apply?.results.map(row => [`${row.tool_id}:${row.slot}`, row]));
-    const available = (current.check?.results ?? []).filter(row => {
-      const applied = applyBySlot.get(`${row.tool_id}:${row.slot}`);
-      const resolved = applied?.status === "updated" || applied?.status === "up_to_date";
-      return !resolved && (row.status === "available" || row.recovery_pending);
-    });
+    const available = current.available_updates;
     const restart = restartStatus(current.restart_pending, latest);
     const restartLabel = current.restart_pending ? steamRestartLabel() : null;
     const summaryText = summary(current, available.length);
@@ -717,11 +731,12 @@ export default definePlugin(() => {
     icon: <span aria-hidden="true">+</span>,
     onDismount() {
       stopped = true;
-      shortcutPrompt?.Close();
       clearInterval(timer);
-      lifetimeRegistration?.unregister();
-      modeRegistration?.unregister();
       if (token) void closeObserver(token).catch(() => undefined);
+      for (const registration of [lifetimeRegistration, modeRegistration]) {
+        try { registration?.unregister(); } catch { /* Steam may have disconnected. */ }
+      }
+      shortcutPrompt?.Close();
     },
   };
 });

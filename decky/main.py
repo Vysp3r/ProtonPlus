@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 from protonplus_updater import (
-    DetachedUpdater, MAX_AGE_MS, Scheduler, StateDirectory, arm_shortcut_watch, request_shortcut,
+    DetachedUpdater, MAX_AGE_MS, Scheduler, StateDirectory, arm_shortcut_watch, available_updates, report_order, request_shortcut,
     restart_is_clear, shortcut_unavailable, steam_client_identity, steam_session,
     steam_account, wall_ms, watch_steam_restart,
 )
@@ -210,12 +210,14 @@ class Plugin:
             return result
 
     async def apply_updates_once(self):
-        if self.scheduler and self._apply_once_reason(self._reports()) is None:
-            if self.state.automatic:
-                self.scheduler.request("apply")
-            else:
-                epoch = self.epoch
-                self.scheduler.request("apply", lambda: self._begin_manual_observation(epoch))
+        if self.scheduler:
+            reports = self.state.read_reports()
+            if self._apply_once_reason(reports, available_updates(reports)) is None:
+                if self.state.automatic:
+                    self.scheduler.request("apply")
+                else:
+                    epoch = self.epoch
+                    self.scheduler.request("apply", lambda: self._begin_manual_observation(epoch))
         return await self.get_status()
 
     def _begin_manual_observation(self, epoch):
@@ -226,7 +228,7 @@ class Plugin:
     async def set_automatic(self, enabled):
         can_enable = (
             self.scheduler and self.scheduler.operation != "apply"
-            and self._capabilities_allow_apply(self._reports())
+            and self._capabilities_allow_apply(self.state.read_reports())
         )
         if self.scheduler and type(enabled) is bool and (not enabled or can_enable):
             # Changing scheduling ownership revokes old apply authorizations.
@@ -238,18 +240,15 @@ class Plugin:
                 self._publish_observation()
         return await self.get_status()
 
-    def _reports(self):
-        return {action: self.state.read_json(action + ".json") for action in ("capabilities", "check", "apply")}
-
     @staticmethod
     def _latest_report(reports):
-        return max((report for report in reports.values() if report), key=lambda report: report["at"], default={})
+        return max(reports.values(), key=report_order)
 
     def _capabilities_allow_apply(self, reports):
         capabilities = self._latest_report(reports).get("capabilities") or {}
         return capabilities.get("supported") is True and capabilities.get("automatic_apply") is True
 
-    def _apply_once_reason(self, reports):
+    def _apply_once_reason(self, reports, available_updates):
         capabilities = self._latest_report(reports).get("capabilities") or {}
         if capabilities.get("supported") is not True:
             return "updater_unavailable"
@@ -265,19 +264,7 @@ class Plugin:
             return "game_state_unknown"
         if self.scheduler.operation or self._steam_restart_pending() or self.state.apply_progress():
             return "operation_in_progress"
-        check = reports["check"] or {}
-        apply = reports["apply"] or {}
-        resolved = {
-            (row["tool_id"], row["slot"])
-            for row in (apply.get("batch") or {}).get("results", [])
-            if row["status"] in {"updated", "up_to_date"}
-        } if apply.get("at", 0) >= check.get("at", 0) else set()
-        available = any(
-            (row["status"] == "available" or row.get("recovery_pending"))
-            and (row["tool_id"], row["slot"]) not in resolved
-            for row in (check.get("batch") or {}).get("results", [])
-        )
-        return None if available else "no_updates"
+        return None if available_updates else "no_updates"
 
     async def _refresh_restart(self, report_key):
         if await asyncio.to_thread(restart_is_clear, report_key["native"]):
@@ -293,6 +280,8 @@ class Plugin:
         if not batch or batch.get("restart_pending") is not True:
             return batch
         report_key = {"action": action, "at": report["at"], "native": report.get("native") is True}
+        if "sequence" in report:
+            report_key["sequence"] = report["sequence"]
         if report_key == self.cleared_restart_report or report_key == self.state.read_json(CLEARED_RESTART_REPORT):
             return {**batch, "restart_pending": False}
         if ((not self.restart_refresh or self.restart_refresh.done())
@@ -300,30 +289,45 @@ class Plugin:
             self.restart_refresh = asyncio.create_task(self._refresh_restart(report_key))
         return batch
 
+    @staticmethod
+    def _latest_restart_report(check, apply, native=None):
+        known = []
+        for action, report in (("apply", apply), ("check", check)):
+            if type((report.get("batch") or {}).get("restart_pending")) is bool:
+                observation = report
+            else:
+                observation = report.get("last_restart_" + action)
+            if observation and (native is None or observation.get("native") is native):
+                known.append((action, observation))
+        return max(known, key=lambda item: report_order(item[1]), default=(None, None))
+
     async def get_status(self):
         if not self.scheduler:
             return {"automatic": False, "can_enable": False, "game_state": "unknown",
                     "operation": None, "error": self.error, "last_check": None, "check": None, "apply": None,
                     "progress": None, "waiting_for_idle": False,
                     "gaming_session": None, "can_apply_once": False, "apply_once_reason": "updater_unavailable",
-                    "last_apply": None, "last_apply_report": None, "last_apply_error": None,
+                    "last_apply": None, "last_apply_report": None, "last_apply_error": None, "available_updates": [],
                     "restart_pending": False}
 
-        reports = self._reports()
+        reports = self.state.read_reports()
         latest = self._latest_report(reports)
         check = reports["check"] or {}
         apply = reports["apply"] or {}
-        apply_reason = self._apply_once_reason(reports)
-        show_apply = apply.get("at", 0) >= check.get("at", 0) and apply.get("batch") is not None
-        check_batch = check.get("batch") if show_apply else self._current_restart_report("check", check)
-        apply_batch = self._current_restart_report("apply", apply) if show_apply else None
-        restart_pending = (apply_batch or check_batch or {}).get("restart_pending")
-        if restart_pending is None and not show_apply:
-            last_restart_check = check.get("last_restart_check") or {}
-            if last_restart_check and last_restart_check["at"] > apply.get("at", 0):
-                restart_pending = self._current_restart_report("check", last_restart_check)["restart_pending"]
-            else:
-                restart_pending = (self._current_restart_report("apply", apply) or {}).get("restart_pending")
+        pending_updates = available_updates(reports)
+        apply_reason = self._apply_once_reason(reports, pending_updates)
+        show_apply = report_order(apply) >= report_order(check) and apply.get("batch") is not None
+        check_batch = check.get("batch")
+        apply_batch = apply.get("batch") if show_apply else None
+        restart_pending = False
+        action, report = self._latest_restart_report(check, apply)
+        if report is not None:
+            restart_batch = self._current_restart_report(action, report)
+            restart_pending = restart_batch["restart_pending"]
+            if show_apply and report is apply:
+                apply_batch = restart_batch
+            elif not show_apply and report is check:
+                check_batch = restart_batch
         progress = self.state.apply_progress()
         return {
             "automatic": self.state.automatic,
@@ -332,6 +336,7 @@ class Plugin:
             "gaming_session": self._current_session_mode(),
             "can_apply_once": apply_reason is None,
             "apply_once_reason": apply_reason,
+            "available_updates": pending_updates,
             "operation": "apply" if progress else self.scheduler.operation,
             "progress": progress,
             "waiting_for_idle": self.state.automatic and self.scheduler.apply_pending and self._current_state() != "idle",
@@ -346,6 +351,16 @@ class Plugin:
         }
 
     async def claim_notice(self, token):
-        if self.state and token == self.observer and self._current_state() != "unknown":
-            return self.state.claim_notification()
-        return None
+        if not self.state or token != self.observer or self._current_state() == "unknown":
+            return None
+        notice = self.state.claim_notification()
+        if not notice:
+            return None
+        source = notice.pop("source_report", None)
+        if source and notice.get("restart_pending") is True:
+            reports = self.state.read_reports()
+            action, report = self._latest_restart_report(reports["check"], reports["apply"], source["native"])
+            if report and report_order(report) >= report_order(source):
+                batch = self._current_restart_report(action, report)
+                notice["restart_pending"] = batch["restart_pending"]
+        return notice

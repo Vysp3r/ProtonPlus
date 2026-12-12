@@ -80,6 +80,24 @@ class SchedulerTest(unittest.IsolatedAsyncioTestCase):
             else:
                 spawn.assert_not_awaited()
 
+    async def test_desktop_restart_retries_temporarily_unavailable_session(self):
+        home = self.state.path.parent
+        old, replacement = (100, 500), (200, 800)
+        env = {"DISPLAY": ":0"}
+        with (
+            patch.object(updater.asyncio, "sleep"),
+            patch.object(updater, "steam_client_identity", return_value=replacement),
+            patch.object(updater, "steam_process_identity", return_value=None),
+            patch.object(updater.asyncio, "to_thread", side_effect=[updater.SteamSessionUnavailable(), env, env]),
+            patch.object(updater, "steam_session", side_effect=[(None, None), ("7", False)]) as probe,
+            patch.object(updater.asyncio, "create_subprocess_exec") as spawn,
+        ):
+            await updater.watch_steam_restart(home, home / "Steam", old, "7", False)
+
+        self.assertEqual(probe.await_count, 2)
+        spawn.assert_awaited_once()
+        self.assertEqual(spawn.call_args.args, (updater.STEAM, "steam://open/bigpicture"))
+
     async def test_manual_and_periodic_requests_coalesce_and_defer(self):
         fake = FakeUpdater(report(batch({"status": "available"})), report(batch({"status": "updated"}, updated=1)))
         fake.pending = asyncio.Event()
@@ -146,6 +164,67 @@ class SchedulerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fake.calls, ["check", "apply", "apply"])
         scheduler.configure(False)
         self.assertFalse(self.state.automatic)
+
+    async def test_unchanged_idle_keeps_apply_deferral_backoff(self):
+        deferred = report(batch({"status": "deferred", "reason": "game_state_unknown"}))
+        fake = FakeUpdater(report(batch({"status": "available"})), deferred, deferred, deferred)
+        scheduler = updater.Scheduler(self.state, fake, lambda: self.now)
+        scheduler.configure(True)
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+
+        self.now = updater.RETRY_INTERVAL - 1
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        self.assertEqual(fake.calls, ["check", "apply"])
+
+        self.now += 1
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        self.assertEqual(fake.calls, ["check", "apply", "apply"])
+
+        scheduler.tick("unknown")
+        scheduler.tick("idle")
+        await self.finish(scheduler)
+        self.assertEqual(fake.calls, ["check", "apply", "apply", "apply"])
+
+    async def test_automatic_apply_retries_a_temporary_process_launch_failure(self):
+        capabilities = {"supported": True, "automatic_apply": True}
+        slot = {"tool_id": "steam-system/proton/fixture", "slot": "Fixture Latest", "status": "available"}
+        checked = {**batch(slot), "status": "ok"}
+        applied = {**batch({**slot, "status": "updated"}), "status": "ok"}
+        state = self.state
+
+        class FixtureUpdater:
+            async def run(self, action):
+                return updater.run_operation(state, action)
+
+        scheduler = updater.Scheduler(state, FixtureUpdater(), lambda: self.now)
+        scheduler.configure(True)
+        with (
+            patch.object(updater, "host_environment", return_value={}),
+            patch.object(updater, "find_protonplus", return_value=updater.FLATPAK_APP),
+            patch.object(updater, "invoke", side_effect=(
+                capabilities, checked, capabilities, BlockingIOError("Resource temporarily unavailable"),
+                capabilities, applied,
+            )) as invoke,
+        ):
+            scheduler.tick("idle")
+            await self.finish(scheduler)
+            scheduler.tick("idle")
+            await self.finish(scheduler)
+            self.assertEqual(invoke.call_count, 4)
+            self.now = updater.RETRY_INTERVAL - 1
+            scheduler.tick("idle")
+            await self.finish(scheduler)
+            self.assertEqual(invoke.call_count, 4)
+            self.now += 1
+            scheduler.tick("idle")
+            await self.finish(scheduler)
+            self.assertEqual(invoke.call_count, 6)
+            self.assertFalse(scheduler.apply_pending)
 
     async def test_reloaded_scheduler_keeps_setting_and_waits_for_old_worker(self):
         first = updater.Scheduler(self.state, FakeUpdater(), lambda: self.now)
@@ -280,9 +359,12 @@ class UpdaterTest(unittest.TestCase):
             patch.object(updater, "find_protonplus", return_value=updater.FLATPAK_APP),
             patch.object(updater, "invoke", side_effect=(capabilities, result)),
         ):
-            updater.run_operation(self.state, "apply")
+            saved = updater.run_operation(self.state, "apply")
         reloaded = updater.StateDirectory(self.state.path)
-        self.assertEqual(reloaded.claim_notification(), {"count": 1, "restart_pending": True, "receipt_warning": True})
+        self.assertEqual(reloaded.claim_notification(), {
+            "count": 1, "restart_pending": True, "receipt_warning": True,
+            "source_report": {key: saved[key] for key in ("at", "sequence", "native")},
+        })
         self.assertIsNone(self.state.claim_notification())
         self.assertEqual(reloaded.read_json("apply.json")["batch"]["updated_count"], 1)
 
@@ -370,6 +452,14 @@ class UpdaterTest(unittest.TestCase):
             ("/usr/bin/flatpak", "run", "com.vysp3r.ProtonPlus", "companion-updates", "apply", "--json"),
             capture_output=True, text=True, env=env, timeout=None,
         )
+
+    def test_update_response_requires_slot_identity(self):
+        result = {"schema_version": 1, "launcher_id": "steam-system", "results": [{"status": "updated"}],
+                  "updated_count": 1}
+        completed = subprocess.CompletedProcess([], 0, json.dumps(result), "")
+        with patch.object(updater.subprocess, "run", return_value=completed):
+            with self.assertRaisesRegex(RuntimeError, "did not return update results"):
+                updater.invoke("apply", {}, updater.FLATPAK_APP)
 
     def test_streamed_apply_keeps_progress_separate_from_results_and_logs(self):
         result = {"schema_version": 1, "launcher_id": "steam-system", "results": [], "updated_count": 1}

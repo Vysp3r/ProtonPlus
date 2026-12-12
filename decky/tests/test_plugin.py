@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import importlib
 import os
 import sys
@@ -153,6 +154,192 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.plugin.scheduler.task)
         self.now += protonplus_updater.MAX_AGE_MS
         self.assertEqual((await self.plugin.apply_updates_once())["apply_once_reason"], "session_unknown")
+
+    async def test_latest_apply_clears_updates_for_removed_slots(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        token = await self.plugin.open_observer()
+        await self.plugin.observe(token, 1, self.now, "idle")
+        self.assertTrue((await self.plugin.get_status())["can_apply_once"])
+
+        def save_apply(status, results, reason=None):
+            self.now += 1
+            self.state.write_json("apply.json", {
+                "at": self.now, "capabilities": capabilities, "error": None,
+                "batch": {"status": status, "reason": reason, "results": results, "restart_pending": False},
+            })
+
+        save_apply("ok", [])
+        with patch.object(self.plugin.scheduler, "request") as request:
+            status = await self.plugin.apply_updates_once()
+            request.assert_not_called()
+            self.assertFalse(status["can_apply_once"])
+            self.assertEqual(status["apply_once_reason"], "no_updates")
+            self.assertEqual(status["available_updates"], [])
+
+        deferred = {**slot, "status": "deferred"}
+        for apply_status, results, reason, pending in (
+            ("deferred", [deferred], None, deferred),
+            ("canceled", [{**slot, "status": "skipped", "reason": "canceled"}], None, slot),
+            ("failed", [], "discovery_failed", slot),
+        ):
+            with self.subTest(status=apply_status):
+                save_apply(apply_status, results, reason)
+                status = await self.plugin.get_status()
+                self.assertTrue(status["can_apply_once"])
+                self.assertEqual(status["available_updates"], [pending])
+
+        save_apply("ok", [])
+        self.now += 1
+        self.available_update()
+        status = await self.plugin.get_status()
+        self.assertTrue(status["can_apply_once"])
+        self.assertEqual(status["available_updates"], [slot])
+
+    async def test_report_order_survives_wall_clock_rollback_and_reload(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+
+        def batch(status, version, restart_pending=False):
+            return {"status": "ok", "results": [{**slot, "status": status, "available_version": version}],
+                    "updated_count": 0, "restart_pending": restart_pending}
+
+        self.state.write_json("apply.json", {
+            "at": self.now + 1_000, "capabilities": capabilities, "error": None,
+            "batch": batch("updated", "v1", restart_pending=True),
+        })
+        with (
+            patch.object(protonplus_updater, "wall_ms", side_effect=lambda: self.now),
+            patch.object(protonplus_updater, "host_environment", return_value={}),
+            patch.object(protonplus_updater, "find_protonplus", return_value=protonplus_updater.FLATPAK_APP),
+            patch.object(protonplus_updater, "invoke", side_effect=[
+                capabilities, batch("available", "v2"), capabilities, batch("updated", "v2", restart_pending=True),
+                capabilities, batch("available", "v3"),
+            ]),
+            patch.object(backend.asyncio, "to_thread", return_value=False),
+        ):
+            self.now -= 1_000
+            protonplus_updater.run_operation(self.state, "check")
+            status = await self.plugin.get_status()
+            self.assertIsNone(status["apply"])
+            self.assertFalse(status["restart_pending"])
+            protonplus_updater.run_operation(self.state, "apply")
+            status = await self.plugin.get_status()
+            self.assertEqual(status["apply"]["results"][0]["available_version"], "v2")
+            self.assertTrue(status["restart_pending"])
+            await self.plugin.restart_refresh
+            self.now -= 1_000
+            protonplus_updater.run_operation(self.state, "check")
+
+        reloaded = backend.Plugin()
+        reloaded.state = protonplus_updater.StateDirectory(self.state.path)
+        reloaded.scheduler = protonplus_updater.Scheduler(reloaded.state, NoUpdates())
+        token = await reloaded.open_observer()
+        await reloaded.observe(token, 1, self.now, "idle")
+        status = await reloaded.get_status()
+        self.assertIsNone(status["apply"])
+        self.assertFalse(status["restart_pending"])
+        self.assertTrue(status["can_apply_once"])
+        self.assertEqual(status["available_updates"][0]["available_version"], "v3")
+        self.assertEqual(status["last_check"], self.now)
+        self.assertEqual(status["last_apply"], self.now + 1_000)
+
+    async def test_apply_removes_a_candidate_that_became_incompatible(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        token = await self.plugin.open_observer()
+        await self.plugin.observe(token, 1, self.now, "idle")
+        self.assertTrue((await self.plugin.get_status())["can_apply_once"])
+
+        skipped = {**slot, "status": "skipped", "reason": "incompatible_variant"}
+        self.state.write_json("apply.json", {
+            "at": self.now + 1, "capabilities": capabilities, "error": None,
+            "batch": {"status": "ok", "results": [skipped], "restart_pending": False},
+        })
+        status = await self.plugin.get_status()
+        self.assertFalse(status["can_apply_once"])
+        self.assertEqual(status["available_updates"], [])
+        self.assertEqual(status["last_apply_report"]["results"], [skipped])
+
+    async def test_apply_can_retry_a_newly_discovered_deferred_update(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        second = {"tool_id": "steam-system/proton/second", "slot": "Second Latest", "status": "up_to_date",
+                  "installed_version": "v1", "available_version": "v1"}
+        check = self.state.read_json("check.json")
+        check["batch"]["results"].append(second)
+        self.state.write_json("check.json", check)
+        token = await self.plugin.open_observer()
+        await self.plugin.observe(token, 1, self.now, "playing")
+
+        deferred = {**second, "status": "deferred", "available_version": "v2", "reason": "game_running"}
+        self.state.write_json("apply.json", {
+            "at": self.now + 1, "capabilities": capabilities, "error": None,
+            "batch": {"status": "partial", "results": [{**slot, "status": "updated"}, deferred],
+                      "restart_pending": False},
+        })
+        self.assertFalse((await self.plugin.get_status())["can_apply_once"])
+        await self.plugin.observe(token, 2, self.now, "idle")
+        status = await self.plugin.get_status()
+        self.assertTrue(status["can_apply_once"])
+        self.assertEqual(status["available_updates"], [deferred])
+        with patch.object(self.plugin.scheduler, "request") as request:
+            await self.plugin.apply_updates_once()
+            request.assert_called_once()
+            self.assertEqual(request.call_args.args[0], "apply")
+
+    async def test_failed_retries_preserve_last_known_updates_after_reload(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        deferred = {"tool_id": "steam-system/proton/second", "slot": "Second Latest", "status": "busy"}
+        partial = {"status": "partial", "results": [{**slot, "status": "updated"}, deferred],
+                   "restart_pending": False}
+        failed = {"status": "failed", "reason": "discovery_failed", "results": [], "restart_pending": None}
+        cleared = {"status": "ok", "results": [], "restart_pending": False}
+        with (
+            patch.object(protonplus_updater, "wall_ms", return_value=self.now + 1),
+            patch.object(protonplus_updater, "host_environment", return_value={}),
+            patch.object(protonplus_updater, "find_protonplus", return_value=protonplus_updater.FLATPAK_APP),
+            patch.object(protonplus_updater, "invoke", side_effect=(capabilities, partial, capabilities, failed,
+                                                                   capabilities, failed, capabilities, cleared)),
+        ):
+            protonplus_updater.run_operation(self.state, "apply")
+            self.assertEqual((await self.plugin.get_status())["available_updates"], [deferred])
+
+            for action in ("apply", "check"):
+                protonplus_updater.run_operation(self.state, action)
+                reloaded = backend.Plugin()
+                reloaded.state = protonplus_updater.StateDirectory(self.state.path)
+                reloaded.scheduler = protonplus_updater.Scheduler(reloaded.state, NoUpdates())
+                token = await reloaded.open_observer()
+                await reloaded.observe(token, 1, self.now, "idle")
+                status = await reloaded.get_status()
+                self.assertEqual(status["available_updates"], [deferred])
+                self.assertTrue(status["can_apply_once"])
+                self.assertEqual(status["last_apply_report"], failed)
+
+            protonplus_updater.run_operation(self.state, "check")
+            self.assertEqual((await reloaded.get_status())["available_updates"], [])
+
+    async def test_apply_keeps_confirmed_capabilities_after_transient_launch_error(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        token = await self.plugin.open_observer()
+        await self.plugin.observe(token, 1, self.now, "idle")
+        with (
+            patch.object(protonplus_updater, "wall_ms", return_value=self.now + 1),
+            patch.object(protonplus_updater, "host_environment", return_value={}),
+            patch.object(protonplus_updater, "find_protonplus", return_value=protonplus_updater.FLATPAK_APP),
+            patch.object(protonplus_updater, "invoke", side_effect=(
+                capabilities, BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable"),
+            )),
+        ):
+            protonplus_updater.run_operation(self.state, "apply")
+        status = await self.plugin.get_status()
+        self.assertTrue(status["can_apply_once"])
+        self.assertTrue(status["can_enable"])
+        self.assertEqual(status["available_updates"], [slot])
+        self.assertIn("Resource temporarily unavailable", status["last_apply_error"])
 
     async def test_automatic_toggle_preserves_fresh_desktop_observation(self):
         self.state.set_automatic(False)
@@ -385,6 +572,73 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
             with patch.object(backend.asyncio, "to_thread", return_value=False):
                 self.assertTrue((await reloaded.get_status())["restart_pending"])
                 await reloaded.restart_refresh
+
+    async def test_unknown_apply_preserves_latest_known_restart_status(self):
+        slot, capabilities = self.available_update()
+        check = self.state.read_json("check.json")
+        check["batch"]["restart_pending"] = True
+        self.state.write_json("check.json", check)
+        failed = {"status": "failed", "reason": "discovery_failed", "results": [],
+                  "updated_count": 0, "restart_pending": None}
+        clear = {"status": "ok", "results": [{**slot, "status": "up_to_date"}],
+                 "updated_count": 0, "restart_pending": False}
+
+        with (
+            patch.object(protonplus_updater, "wall_ms", side_effect=lambda: self.now),
+            patch.object(protonplus_updater, "host_environment", return_value={}),
+            patch.object(protonplus_updater, "find_protonplus", return_value=protonplus_updater.FLATPAK_APP),
+            patch.object(protonplus_updater, "invoke", side_effect=(capabilities, failed, capabilities, clear,
+                                                                   capabilities, failed)),
+            patch.object(backend.asyncio, "to_thread", return_value=False) as refresh,
+        ):
+            self.now += 1
+            protonplus_updater.run_operation(self.state, "apply")
+            status = await self.plugin.get_status()
+            self.assertTrue(status["restart_pending"])
+            self.assertEqual(status["apply"], failed)
+            await self.plugin.restart_refresh
+            refresh.assert_awaited_once_with(backend.restart_is_clear, False)
+
+            self.now += 1
+            protonplus_updater.run_operation(self.state, "apply")
+            self.assertFalse((await self.plugin.get_status())["restart_pending"])
+
+            self.now += 1
+            protonplus_updater.run_operation(self.state, "apply")
+            reloaded = backend.Plugin()
+            reloaded.state = protonplus_updater.StateDirectory(self.state.path)
+            reloaded.scheduler = protonplus_updater.Scheduler(reloaded.state, NoUpdates())
+            status = await reloaded.get_status()
+            self.assertFalse(status["restart_pending"])
+            self.assertEqual(status["last_apply_report"], failed)
+            self.assertIsNone(reloaded.restart_refresh)
+
+    async def test_delayed_notice_uses_a_newer_restart_confirmation_for_its_package(self):
+        self.state.set_automatic(False)
+        slot, capabilities = self.available_update()
+        updated = {"status": "ok", "results": [{**slot, "status": "updated"}],
+                   "updated_count": 1, "restart_pending": True}
+        cleared = {"status": "ok", "results": [], "updated_count": 0, "restart_pending": False}
+
+        token = await self.plugin.open_observer()
+        await self.plugin.observe(token, 1, self.now, "idle")
+        flatpak, native = protonplus_updater.FLATPAK_APP, ("/usr/bin/protonplus",)
+        for application, expected in ((flatpak, False), (native, True)):
+            with (
+                self.subTest(check_application=application),
+                patch.object(protonplus_updater, "wall_ms", return_value=self.now + 1),
+                patch.object(protonplus_updater, "host_environment", return_value={}),
+                patch.object(protonplus_updater, "find_protonplus", side_effect=(flatpak, application)),
+                patch.object(protonplus_updater, "invoke", side_effect=(capabilities, updated, capabilities, cleared)),
+                patch.object(backend.asyncio, "to_thread", return_value=False),
+            ):
+                protonplus_updater.run_operation(self.state, "apply")
+                protonplus_updater.run_operation(self.state, "check")
+                notice = await self.plugin.claim_notice(token)
+                self.assertEqual(notice, {"count": 1, "restart_pending": expected, "receipt_warning": False})
+                if self.plugin.restart_refresh:
+                    await self.plugin.restart_refresh
+                self.assertIsNone(await self.plugin.claim_notice(token))
 
     async def test_shortcut_requests_only_arm_the_watcher_when_steam_must_restart(self):
         missing = {"status": "missing", "shortcut_app_id": None, "reason": None}
