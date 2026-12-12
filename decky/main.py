@@ -229,8 +229,13 @@ class Plugin:
             and self._capabilities_allow_apply(self._reports())
         )
         if self.scheduler and type(enabled) is bool and (not enabled or can_enable):
-            self._invalidate()
+            # Changing scheduling ownership revokes old apply authorizations.
+            # Keep the Steam observation and its original expiry for the new owner.
+            self._clear_observations()
+            self.epoch = uuid.uuid4().hex
             self.scheduler.configure(enabled)
+            if enabled and self._current_session_mode() is not None:
+                self._publish_observation()
         return await self.get_status()
 
     def _reports(self):

@@ -154,6 +154,37 @@ class ObserverLifecycleTest(unittest.IsolatedAsyncioTestCase):
         self.now += protonplus_updater.MAX_AGE_MS
         self.assertEqual((await self.plugin.apply_updates_once())["apply_once_reason"], "session_unknown")
 
+    async def test_automatic_toggle_preserves_fresh_desktop_observation(self):
+        self.state.set_automatic(False)
+        self.available_update()
+        token = await self.plugin.open_observer()
+        with patch.object(backend, "steam_session", return_value=("8", False)):
+            await self.plugin.observe(token, 1, self.now, "idle")
+        original_epoch = self.plugin.epoch
+        self.now += 2_000
+
+        enabled = await self.plugin.set_automatic(True)
+        self.assertTrue(enabled["automatic"])
+        self.assertIs(enabled["gaming_session"], False)
+        self.assertEqual(enabled["game_state"], "idle")
+        automatic_epoch = self.plugin.epoch
+        self.assertNotEqual(automatic_epoch, original_epoch)
+        self.assertEqual(self.recorded(), ["8", automatic_epoch, "100000", "idle"])
+
+        disabled = await self.plugin.set_automatic(False)
+        self.assertFalse(disabled["automatic"])
+        self.assertIs(disabled["gaming_session"], False)
+        self.assertEqual(disabled["game_state"], "idle")
+        self.assertNotEqual(self.plugin.epoch, automatic_epoch)
+        self.assertFalse((self.state.path / "observation-v1").exists())
+
+        self.now = 100_000 + protonplus_updater.MAX_AGE_MS
+        expired = await self.plugin.set_automatic(True)
+        self.assertTrue(expired["automatic"])
+        self.assertIsNone(expired["gaming_session"])
+        self.assertEqual(expired["game_state"], "unknown")
+        self.assertFalse((self.state.path / "observation-v1").exists())
+
     async def test_desktop_observer_keeps_ownership_until_big_picture_exits(self):
         token = await self.plugin.open_observer()
         with patch.object(backend, "steam_session", return_value=("8", False)):
