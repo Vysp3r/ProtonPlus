@@ -63,8 +63,11 @@ namespace ProtonPlus.Services {
         }
 
         internal void with_configuration_lock (SteamKeyRepairOperation operation) throws Error {
-            if (!begin_state_transaction (false))
+            if (!begin_state_transaction (false)) {
+                if (state_store.lock_busy)
+                    throw new IOError.WOULD_BLOCK (_ ("Steam restart state is being updated by another process."));
                 throw new IOError.BUSY (_ ("Steam restart state could not be locked or read."));
+            }
             try {
                 operation ();
             } finally {
@@ -106,6 +109,30 @@ namespace ProtonPlus.Services {
                     copy.add (record);
             }
             return copy;
+        }
+
+        internal bool companion_reports_pending (SteamRestartTarget target, Gee.Iterable<SteamRestartPendingRecord> records) {
+            SteamSessionIdentity? current = null;
+            var queried = false;
+            foreach (var record in records) {
+                if (record.receipt.target.id != target.id)
+                    continue;
+                // Steam-owned configuration stays with the normal reconciler.
+                if (record.receipt.configuration_intent != null)
+                    return true;
+                if (!queried) {
+                    current = identity_from_snapshot (target, session_service.inspect (target));
+                    queried = true;
+                }
+                if (current == null || !restart_generation_changed (record, current))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool restart_generation_changed (SteamRestartPendingRecord record, SteamSessionIdentity current) {
+            var previous = record.observed_session;
+            return previous == null ? record.stop_observed : !previous.equals (current);
         }
 
         /* Configuration callers use this narrow lookup to coalesce against
@@ -514,12 +541,8 @@ namespace ProtonPlus.Services {
             foreach (var record in get_pending_changes_for_target (target)) {
                 if (record.receipt.configuration_intent != null)
                     continue;
-                var recorded = record.observed_session;
-                /* A prior stable identity must change even after a confirmed
-                 * stop.  Stop evidence alone only permits clearance when the
-                 * receipt was recorded without a stable session identity. */
-                if ((recorded == null && record.stop_observed)
-                    || (recorded != null && !recorded.equals ((!) current)))
+                /* A prior stable identity must change even after a confirmed stop. */
+                if (restart_generation_changed (record, current))
                     cleared.add (record);
             }
             if (cleared.size == 0)
@@ -559,6 +582,18 @@ namespace ProtonPlus.Services {
             var records = new Gee.ArrayList<SteamRestartPendingRecord> ();
             records.add (record);
             return clear_verified_configurations (records);
+        }
+
+        internal bool mark_configuration_stop_observed (SteamRestartPendingRecord record) {
+            return !record.mark_stop_observed () || persist ();
+        }
+
+        internal bool configuration_session_changed (SteamRestartPendingRecord record, SteamSessionSnapshot snapshot) {
+            var target = record.receipt.target;
+            if (snapshot.target_id != target.id)
+                return false;
+            var observed = identity_from_snapshot (target, snapshot);
+            return observed != null && restart_generation_changed (record, observed);
         }
 
         /* Verification may cover several fields for one target.  Remove them

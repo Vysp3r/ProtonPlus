@@ -92,6 +92,15 @@
   </screenshots>
 
   <releases>
+    <release version="0.6.11" date="2026-12-10">
+      <url type="details">https://github.com/Vysp3r/ProtonPlus/releases/tag/v0.6.11</url>
+      <description>
+        <ul>
+          <li>✨ Added an optional Decky companion for automatic updates to managed Latest tools in SteamOS Gaming Mode</li>
+          <li>✨ Added versioned JSON commands for checking and applying the companion’s updates</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.10" date="2026-12-04">
       <url type="details">https://github.com/Vysp3r/ProtonPlus/releases/tag/v0.6.10</url>
       <description>
@@ -151,14 +160,6 @@
         <ul>
           <li>🐛 Fixed scheduled tool updates not working when ProtonPlus is installed as a Flatpak</li>
           <li>🌐 Updated Spanish and Indonesian localizations</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.6.5" date="2026-08-30">
-      <description>
-        <ul>
-          <li>🐛 Fixed release catalogs sometimes remaining stale until application data was refreshed manually</li>
-          <li>🌐 Updated Czech, German, French, Portuguese, Russian, Japanese, and Spanish localizations</li>
         </ul>
       </description>
     </release>

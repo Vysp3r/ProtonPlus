@@ -68,6 +68,7 @@ namespace ProtonPlus.Services {
     public class ToolUpdateRequest : Object {
         internal Cancellable? cancellable;
         internal ToolUpdateStarted? started;
+        internal GamingUpdatePolicy? schedule_policy;
 
         public ToolUpdateRequest (Cancellable? cancellable = null, owned ToolUpdateStarted? started = null) {
             this.cancellable = cancellable;
@@ -529,7 +530,7 @@ namespace ProtonPlus.Services {
         private InstallJob create_provider_update_job (
             Models.Tools.ProviderTool runner, string directory, Models.Variant? installed_variant
         ) {
-            var release = new Models.Release (runner.title, "", "", new Models.Assets.Asset ("", ""), "");
+            var release = initial_update_release (runner);
             var job = new InstallJob (release, runner, InstallJob.Mode.LATEST, directory);
             // Legacy default slots keep compatible-release fallback. Only a
             // named nondefault slot adds a selection absent from old receipts.
@@ -548,6 +549,8 @@ namespace ProtonPlus.Services {
             job.begin_operation ();
             job.state = InstallJob.State.BUSY_UPDATING;
             try {
+                if (job.companion_slot != null && !companion_slot_unchanged (job))
+                    return ReturnCode.SLOT_CHANGED;
                 var recovery = yield recover_archive_replacement (job);
                 if (recovery != ReturnCode.RUNNER_INSTALLED)
                     return recovery;
@@ -564,12 +567,27 @@ namespace ProtonPlus.Services {
                         return code;
                     if (!yield preserves_target_ownership (job, backup))
                         return ReturnCode.UNSUPPORTED_OPERATION;
+                    code = yield check_final_process_state (job, CompatibilityProcessOperationKind.UPDATE, true);
+                    if (code != ReturnCode.RUNNER_INSTALLED)
+                        return code;
+                    if (job.canceled || job.release_lookup_cancellable?.is_cancelled () == true)
+                        return ReturnCode.EXTRACTION_FAILED;
+                    if (job.companion_slot != null && !companion_slot_unchanged (job))
+                        return ReturnCode.SLOT_CHANGED;
                     code = yield standard_archive_workflow.restore_legacy_latest_backup (runner, job.install_location);
                     if (code != ReturnCode.RUNNER_INSTALLED) {
                         complete_download (job, code, DownloadOperation.PROVIDER_UPDATE);
                         return code;
                     }
                     runner.group.invalidate_installed_state ();
+                }
+                if (job.companion_slot != null) {
+                    if (!job.companion_snapshot.matches (job.install_location))
+                        return ReturnCode.SLOT_CHANGED;
+                    job.companion_slot.recovery = false;
+                    if (job.companion_release == null)
+                        return ReturnCode.NOTHING_TO_UPDATE;
+                    job.companion_slot = null;
                 }
                 var result = yield standard_archive_workflow.update_specific_runner (runner, this, job.install_location, job);
                 complete_download (job, result, DownloadOperation.PROVIDER_UPDATE);
@@ -734,8 +752,21 @@ namespace ProtonPlus.Services {
             foreach (var target in targets) {
                 if (cancellable?.is_cancelled () == true)
                     return new ToolUpdateBatch (outcomes, true);
-                if (!processed.add (operation_target (target.path)))
+                var physical = operation_target (target.path);
+                if (!processed.add (physical))
                     continue;
+                var launcher = target.tool.group.launcher;
+                var shared_target = launcher.shared_steam_targets.get (Path.get_dirname (physical));
+                var scheduled_steam = request?.schedule_policy != null &&
+                    (GamingUpdatePolicy.targets_native_steam (launcher) ||
+                     shared_target?.installation_kind == Models.SteamInstallationKind.NATIVE);
+                if (scheduled_steam) {
+                    var guard = yield request.schedule_policy.timer_boundary ();
+                    if (guard != ReturnCode.RUNNER_INSTALLED) {
+                        outcomes.add (new ToolUpdateOutcome (target.tool, target.path, guard));
+                        continue;
+                    }
+                }
                 var job = target.job;
                 if (job == null) {
                     outcomes.add (new ToolUpdateOutcome (target.tool, target.path, ReturnCode.SYMLINKED_TOOL_DIRECTORY));
@@ -752,6 +783,10 @@ namespace ProtonPlus.Services {
                 });
                 cancel_source.attach (MainContext.ref_thread_default ());
                 job.release_lookup_batch = lookup_batch;
+                if (scheduled_steam) {
+                    job.gaming_policy = request.schedule_policy;
+                    job.timer_update = true;
+                }
                 ReturnCode code;
                 var runner = target.tool as Models.Tools.ProviderTool;
                 if (runner == null)
@@ -784,6 +819,237 @@ namespace ProtonPlus.Services {
                     var job = create_provider_update_job (runner, path, inventory.get_latest_variant (entry, runner));
                     targets.add (new BatchTarget (tool, path, job, restore_backup));
                 }
+            }
+        }
+
+        internal async Gee.List<CompanionToolSlot> companion_updates (Models.Launcher launcher, bool apply,
+            GamingUpdatePolicy policy, Models.ReleaseCatalog.LatestLookupRequest request) {
+            // Keep cancellation in the request so Vala's GTask returns the
+            // outcomes already collected when the batch is canceled.
+            var cancellable = request.cancellable;
+            var slots = new Gee.ArrayList<CompanionToolSlot> ();
+            if (!GamingUpdatePolicy.targets_native_steam (launcher))
+                return slots;
+
+            foreach (var group in launcher.groups) {
+                yield group.refresh_installed_state_async ();
+                plan_companion_slots (group, slots);
+            }
+
+            var gate = apply ? yield policy.companion_boundary (true) : ReturnCode.RUNNER_INSTALLED;
+            foreach (var slot in slots) {
+                if (slot.code != ReturnCode.RUNNER_INSTALLED)
+                    continue;
+                if (cancellable?.is_cancelled () == true) {
+                    slot.code = ReturnCode.RELEASE_LOOKUP_CANCELLED;
+                    continue;
+                }
+                var job = create_provider_update_job (slot.tool, slot.path, null);
+                job.set_selected_variant (null, null, slot.expected_variant);
+                var lookup = yield slot.tool.release_catalog.fetch_latest_for_update (request);
+                if (!lookup.succeeded) {
+                    slot.code = lookup.code;
+                } else if (lookup.has_release) {
+                    slot.release = lookup.require_release ();
+                    var has_variant = slot.release.variants.any_match ((variant) => variant.id == slot.expected_variant);
+                    slot.code = has_variant && !slot.release.is_preview
+                        ? standard_archive_workflow.check_provider_update (job, slot.release, slot.snapshot.location)
+                        : ReturnCode.INCOMPATIBLE_VARIANT;
+                    // An installed variant is a persisted choice. Never fall
+                    // back to another variant for the companion.
+                    if (slot.code == ReturnCode.UPDATE_AVAILABLE && job.selected_variant_identity () != slot.expected_variant)
+                        slot.code = ReturnCode.INCOMPATIBLE_VARIANT;
+                } else {
+                    slot.code = ReturnCode.NOTHING_TO_UPDATE;
+                }
+
+                var apply_release = slot.code == ReturnCode.UPDATE_AVAILABLE;
+                if (!apply || (!apply_release && !slot.recovery))
+                    continue;
+                var checked = slot.code;
+                slot.code = gate != ReturnCode.RUNNER_INSTALLED ? gate :
+                    yield apply_companion_slot (slot, job, policy, request, apply_release);
+                if (slot.code == ReturnCode.NOTHING_TO_UPDATE && !apply_release)
+                    slot.code = checked;
+            }
+            return slots;
+        }
+
+        private static Models.Release initial_update_release (Models.Tool tool) {
+            return new Models.Release (tool.title, "", "", new Models.Assets.Asset ("", ""), "");
+        }
+
+        private void plan_companion_slots (Models.Group group, Gee.List<CompanionToolSlot> slots) {
+            var inventory = group.installed_tool_inventory;
+            var paths = new Gee.HashSet<string> ();
+            foreach (var tool in group.tools) {
+                var runner = tool as Models.Tools.ProviderTool;
+                if (runner == null || runner.definition.preview_only || runner.release_catalog == null)
+                    continue;
+                bool legacy_backup;
+                foreach (var entry in get_provider_update_entries (runner, out legacy_backup)) {
+                    var path = legacy_backup ? latest_directory_for_backup (entry) : entry.path;
+                    if (inventory.get_provider_tool_for_entry (entry) == runner)
+                        add_companion_slot (slots, paths, runner, entry, path, legacy_backup);
+                }
+            }
+
+            // Transaction artifacts are excluded from ordinary inventory.
+            // Recover a missing primary only from an owned, journaled backup.
+            foreach (var root in inventory.get_collection_paths ()) {
+                try {
+                    var children = Dir.open (root);
+                    string? name;
+                    while ((name = children.read_name ()) != null) {
+                        if (!name.has_prefix (StandardArchiveWorkflow.REPLACEMENT_PREFIX))
+                            continue;
+                        var receipt = Path.build_filename (root, name);
+                        string journal;
+                        try {
+                            journal = Utils.Filesystem.read_regular_text (receipt);
+                        } catch (Error e) {
+                            continue;
+                        }
+                        var path = StandardArchiveWorkflow.journal_destination (receipt, journal);
+                        if (path == null && journal == "prepared")
+                            path = legacy_journal_destination (group, root, receipt);
+                        if (path == null || paths.contains (path))
+                            continue;
+                        var backup = StandardArchiveWorkflow.replacement_backup (path);
+                        if (CompanionSlotSnapshot.read (backup) == null)
+                            continue;
+                        var entry = Models.InstalledToolInventory.inspect_entry (backup, Path.get_basename (path));
+                        var runner = inventory.get_provider_tool_for_entry (entry);
+                        if (runner != null && !runner.definition.preview_only && runner.release_catalog != null &&
+                            inventory.is_latest_installation (entry, runner))
+                            add_companion_slot (slots, paths, runner, entry, path, false);
+                    }
+                } catch (FileError e) {
+                    warning ("%s", e.message);
+                }
+            }
+        }
+
+        private static string? legacy_journal_destination (Models.Group group, string root, string receipt) {
+            foreach (var tool in group.tools) {
+                var runner = tool as Models.Tools.ProviderTool;
+                if (runner == null)
+                    continue;
+                var titles = new Gee.ArrayList<string> ();
+                titles.add (runner.title);
+                titles.add_all_array (runner.definition.legacy_titles);
+                foreach (var title in titles)
+                    foreach (var variant in runner.variants) {
+                        var path = Path.build_filename (root, runner.get_directory_name (title + " Latest", variant));
+                        if (StandardArchiveWorkflow.replacement_receipt (path) == receipt)
+                            return path;
+                    }
+            }
+            return null;
+        }
+
+        private void add_companion_slot (Gee.List<CompanionToolSlot> slots, Gee.Set<string> paths,
+            Models.Tools.ProviderTool runner, Models.InstalledToolEntry entry, string path, bool legacy_backup) {
+            if (!paths.add (path))
+                return;
+            var slot = new CompanionToolSlot (runner, entry, path, legacy_backup);
+            slots.add (slot);
+            var inventory = runner.group.installed_tool_inventory;
+            var receipt = StandardArchiveWorkflow.replacement_receipt (path);
+            slot.journal_present = FileUtils.test (receipt, FileTest.EXISTS | FileTest.IS_SYMLINK);
+            slot.recovery = legacy_backup || slot.journal_present;
+            var inspection_path = entry.path;
+            if (slot.journal_present) {
+                try {
+                    slot.journal = Utils.Filesystem.read_regular_text (receipt);
+                } catch (Error e) {
+                    slot.code = ReturnCode.FILESYSTEM_ERROR;
+                    return;
+                }
+                var fields = slot.journal.split ("\n", 2);
+                var state = fields[0];
+                if ((state != "prepared" && state != "committed") ||
+                    (slot.journal.contains ("\n") && StandardArchiveWorkflow.journal_destination (receipt, slot.journal) != path)) {
+                    slot.code = ReturnCode.INVALID_DATA;
+                    return;
+                }
+                var backup = StandardArchiveWorkflow.replacement_backup (path);
+                if (FileUtils.test (backup, FileTest.EXISTS | FileTest.IS_SYMLINK)) {
+                    var backup_entry = Models.InstalledToolInventory.inspect_entry (backup, Path.get_basename (path));
+                    if (CompanionSlotSnapshot.read (backup) == null || inventory.get_provider_tool_for_entry (backup_entry) != runner ||
+                        !inventory.is_latest_installation (backup_entry, runner)) {
+                        slot.code = ReturnCode.UNSUPPORTED_OPERATION;
+                        return;
+                    }
+                    if (state == "prepared") {
+                        inspection_path = backup;
+                        slot.entry = backup_entry;
+                    }
+                    var peer_path = state == "prepared" ? path : backup;
+                    if (FileUtils.test (peer_path, FileTest.EXISTS | FileTest.IS_SYMLINK)) {
+                        slot.recovery_peer = CompanionSlotSnapshot.read (peer_path);
+                        var peer = Models.InstalledToolInventory.inspect_entry (peer_path, Path.get_basename (path));
+                        if (slot.recovery_peer == null || inventory.get_provider_tool_for_entry (peer) != runner ||
+                            !inventory.is_latest_installation (peer, runner) ||
+                            inventory.get_latest_variant (peer, runner)?.id != inventory.get_latest_variant (slot.entry, runner)?.id) {
+                            slot.code = ReturnCode.UNSUPPORTED_OPERATION;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            slot.snapshot = CompanionSlotSnapshot.read (inspection_path);
+            slot.expected_variant = inventory.get_latest_variant (slot.entry, runner)?.id;
+            if (slot.expected_variant == null && slot.entry.variant_id != "")
+                slot.expected_variant = slot.entry.variant_id;
+            slot.variant_id = slot.expected_variant ?? "";
+            // Read the entry again after capturing mutable filesystem state.
+            var current = Models.InstalledToolInventory.inspect_entry (inspection_path, slot.entry.directory_name);
+            if (slot.snapshot == null || inventory.get_provider_tool_for_entry (current) != runner ||
+                !inventory.is_latest_installation (current, runner, legacy_backup) ||
+                current.tag != slot.entry.tag || current.release_id != slot.entry.release_id ||
+                current.variant_id != slot.entry.variant_id || !slot.snapshot.matches (inspection_path))
+                slot.code = ReturnCode.SLOT_CHANGED;
+            else
+                slot.code = slot.expected_variant == null ? ReturnCode.INCOMPATIBLE_VARIANT : ReturnCode.RUNNER_INSTALLED;
+        }
+
+        private async ReturnCode apply_companion_slot (CompanionToolSlot slot, InstallJob job,
+            GamingUpdatePolicy policy, Models.ReleaseCatalog.LatestLookupRequest request, bool apply_release) {
+            var cancellable = request.cancellable;
+            if (cancellable?.is_cancelled () == true)
+                return ReturnCode.RELEASE_LOOKUP_CANCELLED;
+            var guard = yield policy.companion_boundary ();
+            if (guard != ReturnCode.RUNNER_INSTALLED)
+                return guard;
+
+            job.gaming_policy = policy;
+            job.companion_slot = slot;
+            job.companion_snapshot = slot.snapshot;
+            job.companion_release = apply_release ? slot.release : null;
+            job.companion_variant = slot.variant_id;
+            job.companion_asset_id = CompanionSlotSnapshot.asset_identity (job);
+            job.release_lookup_cancellable = cancellable;
+            var cancel_source = new CancellableSource (cancellable);
+            cancel_source.set_callback (() => {
+                job.canceled = true;
+                return Source.REMOVE;
+            });
+            cancel_source.attach (MainContext.ref_thread_default ());
+            try {
+                if (cancellable?.is_cancelled () == true)
+                    return ReturnCode.RELEASE_LOOKUP_CANCELLED;
+                var code = yield run_provider_update (slot.tool, job, slot.legacy_backup);
+                slot.receipt_warning = job.steam_restart_warning;
+                slot.error = job.error_message;
+                slot.recovery = FileUtils.test (StandardArchiveWorkflow.replacement_receipt (slot.path),
+                    FileTest.EXISTS | FileTest.IS_SYMLINK) || (slot.legacy_backup &&
+                    FileUtils.test (slot.entry.path, FileTest.IS_DIR) && !FileUtils.test (slot.path, FileTest.IS_DIR));
+                return (job.canceled || cancellable?.is_cancelled () == true) && code != ReturnCode.RUNNER_UPDATED
+                    ? ReturnCode.RELEASE_LOOKUP_CANCELLED : code;
+            } finally {
+                cancel_source.destroy ();
             }
         }
 
@@ -897,6 +1163,17 @@ namespace ProtonPlus.Services {
             return runner.group.installed_tool_inventory.is_latest_installation (entry, runner, true);
         }
 
+        private static bool companion_slot_unchanged (InstallJob job) {
+            var slot = job.companion_slot;
+            var snapshot = slot.snapshot;
+            if (!slot.matches_journal () || !snapshot.matches (snapshot.location))
+                return false;
+            if (slot.recovery_peer != null)
+                return slot.recovery_peer.matches (slot.recovery_peer.location);
+            return snapshot.location == slot.path ||
+                !FileUtils.test (slot.path, FileTest.EXISTS | FileTest.IS_SYMLINK);
+        }
+
         private async ReturnCode recover_archive_replacement (InstallJob job) {
             var path = job.install_location;
             var receipt = StandardArchiveWorkflow.replacement_receipt (path);
@@ -915,8 +1192,10 @@ namespace ProtonPlus.Services {
             var guard = yield check_final_process_state (job, CompatibilityProcessOperationKind.REPLACEMENT, true);
             if (guard != ReturnCode.RUNNER_INSTALLED)
                 return guard;
-            if (job.canceled)
+            if (job.canceled || job.release_lookup_cancellable?.is_cancelled () == true)
                 return ReturnCode.EXTRACTION_FAILED;
+            if (job.companion_slot != null && !companion_slot_unchanged (job))
+                return ReturnCode.SLOT_CHANGED;
             var result = yield standard_archive_workflow.recover_replacement (job);
             job.tool.group.invalidate_installed_state ();
             return result;
@@ -1084,9 +1363,19 @@ namespace ProtonPlus.Services {
             );
             var inspection = yield compatibility_process_guard.inspect (context);
             var code = process_inspection_return_code (inspection, context);
-            if (code != ReturnCode.RUNNER_INSTALLED)
+            if (code != ReturnCode.RUNNER_INSTALLED) {
                 report_process_inspection_result (inspection);
-            return code;
+                return code;
+            }
+            return yield check_gaming_boundary (job);
+        }
+
+        internal async ReturnCode check_gaming_boundary (InstallJob job) {
+            if (job.gaming_policy == null)
+                return ReturnCode.RUNNER_INSTALLED;
+            if (job.timer_update)
+                return yield job.gaming_policy.timer_boundary ();
+            return yield job.gaming_policy.companion_boundary ();
         }
 
         private ReturnCode process_inspection_return_code (

@@ -215,7 +215,7 @@ namespace ProtonPlus.Models {
         }
 
         internal static async List<SteamProfile> get_profiles (Launchers.Steam launcher,
-            out SteamGameLibraryIssue? issue) {
+            bool most_recent_only, out SteamGameLibraryIssue? issue) {
             var profiles = new List<SteamProfile> ();
 
             var users = yield SteamGameLibraryIssue.read_section (
@@ -225,9 +225,24 @@ namespace ProtonPlus.Models {
             if (users == null)
                 return profiles;
 
+            string? most_recent = null;
+            if (most_recent_only) {
+                foreach (var user in users.children) {
+                    if (user.get_child ("MostRecent")?.value != "1")
+                        continue;
+                    if (most_recent != null)
+                        return profiles;
+                    most_recent = user.key;
+                }
+                if (most_recent == null)
+                    return profiles;
+            }
+
             var userdata_hashtable = yield get_userdata_hashtable (launcher, out issue);
 
             foreach (var user in users.children) {
+                if (most_recent_only && user.key != most_recent)
+                    continue;
                 var persona_name = user.get_child ("PersonaName");
                 if (persona_name == null || persona_name.value == null)
                     continue;

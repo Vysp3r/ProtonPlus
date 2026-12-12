@@ -83,6 +83,17 @@ jobs:
       - uses: ./.github/actions/package-source
         id: source
 
+  decky:
+    name: Decky companion
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'full'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/package-decky
+
   native:
     name: ${{ matrix.distro.name }} (${{ matrix.arch }})
     needs: source

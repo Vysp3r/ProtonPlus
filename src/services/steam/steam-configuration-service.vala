@@ -12,6 +12,18 @@ namespace ProtonPlus.Services {
         public bool accepted { get { return result == SteamConfigurationMutationResult.UNCHANGED || result == SteamConfigurationMutationResult.CHANGED || result == SteamConfigurationMutationResult.STAGED; } }
     }
 
+    internal class SteamCompanionShortcutResult : Object {
+        public string status;
+        public string? reason;
+        public uint appid;
+
+        public SteamCompanionShortcutResult (string status, string? reason = null, uint appid = 0) {
+            this.status = status;
+            this.reason = reason;
+            this.appid = appid;
+        }
+    }
+
     /* The orchestrator depends on this small interface rather than concrete
      * VDF code, which keeps shutdown/relaunch tests host-free. */
     public interface SteamConfigurationReconciler : Object {
@@ -321,6 +333,73 @@ namespace ProtonPlus.Services {
             return profile.shortcuts != null && ((!) profile.shortcuts).get_installed_status ();
         }
 
+        internal SteamCompanionShortcutResult companion_shortcut (SteamProfile profile, string action) {
+            var target = profile.launcher.get_steam_restart_target ();
+            if (target == null || target.installation_kind != SteamInstallationKind.NATIVE)
+                return new SteamCompanionShortcutResult ("unavailable", "launcher_unavailable");
+            var path = resolve_shortcuts_path (target, profile);
+            if (path == null)
+                return new SteamCompanionShortcutResult ("unavailable", "configuration_unavailable");
+            SteamCompanionShortcutResult? result = null;
+            try {
+                manager.with_configuration_lock (() => {
+                    result = companion_shortcut_locked (profile, target, path, action);
+                });
+            } catch (IOError.WOULD_BLOCK error) {
+                return new SteamCompanionShortcutResult ("unavailable", "configuration_busy");
+            } catch (Error error) {
+                return new SteamCompanionShortcutResult ("unavailable", "configuration_unavailable");
+            }
+            return (!) result;
+        }
+
+        private SteamCompanionShortcutResult companion_shortcut_locked (SteamProfile profile, SteamRestartTarget target,
+            string path, string action) {
+            try {
+                string? revision;
+                uint appid;
+                var shortcuts = load_shortcuts_revision (File.new_for_path (path), out revision);
+                if (!shortcuts.inspect_companion_shortcut (out appid))
+                    return new SteamCompanionShortcutResult ("unavailable", "shortcut_conflict");
+                var key = "%s#ProtonPlus".printf (path);
+                var pending = manager.get_pending_configuration_record (target, key);
+                if (pending != null) {
+                    var intent = pending.receipt.configuration_intent;
+                    if (intent == null || intent.operation != SteamConfigurationOperation.SHORTCUT_PRESENCE ||
+                        !intent.desired_present || intent.path != path || intent.field_id != "ProtonPlus")
+                        return new SteamCompanionShortcutResult ("unavailable", "shortcut_conflict");
+                    if (action != "watch")
+                        return new SteamCompanionShortcutResult ("restart_required");
+                    var snapshot = sessions.inspect (target);
+                    if (snapshot.state == SteamSessionState.STOPPED &&
+                        snapshot.state_confidence == SteamEvidenceLevel.CONFIRMED) {
+                        var outcome = apply_intent (target, intent, key, pending, true);
+                        if (outcome.result == SteamConfigurationMutationResult.STAGED)
+                            return new SteamCompanionShortcutResult ("restart_required");
+                        if (outcome.result == SteamConfigurationMutationResult.CONFLICT)
+                            return new SteamCompanionShortcutResult ("unavailable", "shortcut_conflict");
+                        if (!outcome.accepted || !manager.mark_configuration_stop_observed (pending))
+                            return new SteamCompanionShortcutResult ("unavailable", "configuration_write_failed");
+                    } else if (appid != 0 && manager.configuration_session_changed (pending, snapshot)) {
+                        if (!manager.clear_verified_configuration (pending))
+                            return new SteamCompanionShortcutResult ("unavailable", "configuration_write_failed");
+                        return new SteamCompanionShortcutResult ("ready", null, appid);
+                    }
+                    return new SteamCompanionShortcutResult ("restart_required");
+                }
+                if (appid != 0)
+                    return new SteamCompanionShortcutResult ("ready", null, appid);
+                if (action != "create")
+                    return new SteamCompanionShortcutResult ("missing");
+                var mutation = change_protonplus_shortcut (profile, true);
+                if (!mutation.accepted)
+                    return new SteamCompanionShortcutResult ("unavailable", "configuration_write_failed");
+                return companion_shortcut_locked (profile, target, path, "status");
+            } catch (Error error) {
+                return new SteamCompanionShortcutResult ("unavailable", "configuration_unavailable");
+            }
+        }
+
         private string? resolve_shortcuts_path (SteamRestartTarget target, SteamProfile profile) {
             return target.resolve_configuration_path (
                 Path.build_filename (profile.userdata_path, "config", "shortcuts.vdf"), SteamConfigurationFile.SHORTCUTS);
@@ -603,7 +682,7 @@ namespace ProtonPlus.Services {
             }
         }
         private SteamConfigurationMutation apply_intent (SteamRestartTarget target, SteamConfigurationIntent intent,
-            string key, SteamRestartPendingRecord? pending) {
+            string key, SteamRestartPendingRecord? pending, bool companion_shortcut = false) {
             for (var attempt = 0; attempt < 4; attempt++) {
                 try {
                     if (manager.get_pending_configuration_record (target, key) != pending)
@@ -615,6 +694,9 @@ namespace ProtonPlus.Services {
                     string? current;
                     if (intent.file == SteamConfigurationFile.SHORTCUTS) {
                         shortcuts = load_shortcuts_revision (file, out revision);
+                        uint appid;
+                        if (companion_shortcut && !shortcuts.inspect_companion_shortcut (out appid))
+                            return intent_conflict (intent);
                         current = shortcut_value (intent, shortcuts, revision != null);
                     } else {
                         content = load_text_revision (file, out revision);
@@ -637,6 +719,8 @@ namespace ProtonPlus.Services {
                 } catch (IOError.WRONG_ETAG error) {
                     continue;
                 } catch (Error error) {
+                    if (companion_shortcut && error is IOError.BUSY)
+                        return new SteamConfigurationMutation (SteamConfigurationMutationResult.STAGED);
                     return configuration_failure (intent, SteamConfigurationMutationResult.FAILED, error.message);
                 }
             }

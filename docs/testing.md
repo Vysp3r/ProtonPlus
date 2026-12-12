@@ -133,6 +133,7 @@ meson test -C build --print-errorlogs "ProtonPlus unit tests"
 | Shared Steam key repair | `/steam-key-repair`. |
 | Launch options | `/launch-options`, `/launch-command`, `/launch-command-parser`, `/launch-command-composer`, `/launch-command-writer`, `/launch-option-capabilities`; see [`launch-options.md`](launch-options.md) for feature-probe fixtures and compatibility contracts. |
 | CLI | `/cli`, using `RecordingCliOutputSink` for output assertions. |
+| Decky shortcut | `/cli/companion-shortcut` covers the active profile, queued creation, lock overlap, and shortcut identity conflicts. |
 | Saved variant preferences | `/variant-settings` |
 | Optional component detection | `/system/components`, `/system/flatpak-dependency` |
 | Repository scripts | `tests/scripts-test.vala`, `tests/check-script-test.vala`, normally run by Meson. |
@@ -221,6 +222,11 @@ test game that displays a confirmation or records its saved argument.
   action menu with the keyboard and a physical controller when available.
 
 ## Generated and packaging checks
+
+The [Decky companion](../decky/README.md) builds and tests independently of
+Meson. From `decky/`, run `npm ci`, `npm test` and `npm run package`.
+Use the resulting ZIP and the candidate ProtonPlus Flatpak for
+[Steam Deck release checks](integrations/decky.md#steam-deck-release-checks).
 
 Run these only when the change requires them:
 

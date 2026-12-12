@@ -24,6 +24,7 @@
 - Browse and launch games from Lutris, Faugus Launcher, Heroic Games Launcher, and Bottles. Edit game settings in Lutris and select runners in Faugus. [Games tab guide](docs/usage.md#manage-games-in-other-launchers)
 - Manage OptiScaler and lsfg-vk profiles for eligible Steam and Lutris games. [Game add-ons guide](docs/usage.md#manage-optiscaler-and-lsfg-vk)
 - Navigate with a gamepad.
+- Schedule updates to managed **Latest** tools on a Steam Deck in Gaming Mode. [Decky companion](docs/integrations/decky.md)
 - Search for runners, check for updates, and manage tools from the [command line](docs/usage.md#command-line-interface).
 
 ## Installation

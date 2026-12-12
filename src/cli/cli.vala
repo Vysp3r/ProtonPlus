@@ -9,6 +9,10 @@ namespace ProtonPlus.CLI {
     private const string CMD_OUTDATED = "outdated";
     private const string CMD_SYNC = "sync";
     private const string CMD_CLEANUP = "cleanup";
+    private const string CMD_COMPANION_UPDATES = "companion-updates";
+    private const string COMPANION_USAGE = "companion-updates {capabilities | check | apply} --json";
+    private const string CMD_COMPANION_SHORTCUT = "companion-shortcut";
+    private const string COMPANION_SHORTCUT_USAGE = "companion-shortcut {status | create | watch} --json";
 
     private const string CMD_STEAM_KEY_REPAIR = "steam-key-repair";
     private const string STEAM_KEY_REPAIR_USAGE = "steam-key-repair <steam_launcher_id> {preview | apply <preview_token> <key> <owner_directory> [<appid>=<directory> ...] | resume}";
@@ -288,6 +292,10 @@ namespace ProtonPlus.CLI {
         private ulong download_finished_handler_id = 0;
         private ulong steam_restart_recording_failed_handler_id = 0;
         private Output output;
+        private Services.GamingUpdatePolicy? companion_policy;
+        private Services.SteamRestartStateStore? companion_state_store;
+        private Cancellable? companion_cancellable;
+        private Services.SteamConfigurationService? fixture_shortcut_configuration;
         public CliOutputSink output_sink { get; private set; }
 
         public Handler (Gee.LinkedList<Models.Launcher>? fixture_launchers = null,
@@ -295,6 +303,17 @@ namespace ProtonPlus.CLI {
             this.fixture_launchers = fixture_launchers;
             this.output_sink = output_sink ?? new TerminalCliOutputSink ();
             output = new Output (this.output_sink);
+        }
+
+        public void configure_companion_fixture (Services.GamingUpdatePolicy policy,
+            Services.SteamRestartStateStore state_store, Cancellable? cancellable = null) {
+            companion_policy = policy;
+            companion_state_store = state_store;
+            companion_cancellable = cancellable;
+        }
+
+        public void configure_companion_shortcut_fixture (Services.SteamConfigurationService configuration) {
+            fixture_shortcut_configuration = configuration;
         }
 
         public static int run_process (string[] args) {
@@ -307,8 +326,13 @@ namespace ProtonPlus.CLI {
             if (immediate_result != null)
                 return (!) immediate_result;
 
+            var companion = args[1] == CMD_COMPANION_UPDATES;
+            var shortcut = args[1] == CMD_COMPANION_SHORTCUT;
+            var companion_apply = companion && args[2] == "apply" && companion_platform_supported ();
             var changes_tools = changes_installed_tools (args);
-            Globals.load (changes_tools);
+            if ((!companion && !shortcut) ||
+                ((shortcut || args[2] != "capabilities") && companion_platform_supported ()))
+                Globals.load (changes_tools || companion_apply);
             Services.SteamLifecycle? steam_lifecycle = null;
             if (changes_tools) {
                 Services.InstallationService.instance.configure_compatibility_process_guard (
@@ -319,13 +343,32 @@ namespace ProtonPlus.CLI {
                 steam_lifecycle = new Services.SteamLifecycle ();
             }
 
+            Unix.SignalSource? interrupt = null;
+            Unix.SignalSource? terminate = null;
+            if (companion && args[2] != "capabilities") {
+                handler.companion_cancellable = new Cancellable ();
+                interrupt = new Unix.SignalSource ((int) Posix.Signal.INT);
+                terminate = new Unix.SignalSource ((int) Posix.Signal.TERM);
+                foreach (var source in new Unix.SignalSource[] { interrupt, terminate }) {
+                    source.set_callback (() => {
+                        handler.companion_cancellable.cancel ();
+                        return Source.CONTINUE;
+                    });
+                    source.attach (null);
+                }
+            }
             var loop = new MainLoop ();
             int result = 0;
+            var finished = false;
             handler.run_command.begin (args, (obj, res) => {
                 result = handler.run_command.end (res);
+                finished = true;
                 loop.quit ();
             });
-            loop.run ();
+            if (!finished)
+                loop.run ();
+            interrupt?.destroy ();
+            terminate?.destroy ();
             steam_lifecycle?.stop ();
             return result;
         }
@@ -372,6 +415,16 @@ namespace ProtonPlus.CLI {
             }
 
             switch (command) {
+            case CMD_COMPANION_UPDATES:
+                if (args.length != 4 || args[3] != OPT_JSON ||
+                    (args[2] != "capabilities" && args[2] != "check" && args[2] != "apply"))
+                    return usage_error (usage);
+                break;
+            case CMD_COMPANION_SHORTCUT:
+                if (args.length != 4 || args[3] != OPT_JSON ||
+                    (args[2] != "status" && args[2] != "create" && args[2] != "watch"))
+                    return usage_error (usage);
+                break;
             case CMD_LIST:
             case CMD_SEARCH:
             case CMD_OUTDATED:
@@ -400,6 +453,10 @@ namespace ProtonPlus.CLI {
 
         private static string? query_command_usage (string command) {
             switch (command) {
+            case CMD_COMPANION_UPDATES:
+                return COMPANION_USAGE;
+            case CMD_COMPANION_SHORTCUT:
+                return COMPANION_SHORTCUT_USAGE;
             case CMD_LIST:
                 return LIST_USAGE;
             case CMD_SEARCH:
@@ -419,6 +476,10 @@ namespace ProtonPlus.CLI {
 
         private async int run_command (string[] args) {
             var command = args[1];
+            if (command == CMD_COMPANION_UPDATES)
+                return yield handle_companion_updates (args[2]);
+            if (command == CMD_COMPANION_SHORTCUT)
+                return yield handle_companion_shortcut (args[2]);
             if (command == CMD_CLEANUP)
                 return yield handle_cleanup ();
             if (command == CMD_STEAM_KEY_REPAIR)
@@ -936,9 +997,256 @@ namespace ProtonPlus.CLI {
             var root = new Json.Object ();
             root.set_int_member ("schema_version", 1);
             root.set_array_member (member, entries);
+            print_json (root);
+        }
+
+        private void print_json (Json.Object root) {
             var node = new Json.Node (Json.NodeType.OBJECT);
             node.set_object (root);
             output_sink.write_stdout (Json.to_string (node, false) + "\n");
+        }
+
+        private static bool companion_platform_supported () {
+            return Posix.geteuid () != 0 && FileUtils.test ("/.flatpak-info", FileTest.IS_REGULAR) &&
+                Utils.System.get_flatpak_host_os_id () == "steamos";
+        }
+
+        private async Services.SteamCompanionShortcutResult companion_shortcut (string action) {
+            if (fixture_launchers == null && !companion_platform_supported ())
+                return new Services.SteamCompanionShortcutResult ("unavailable", "unsupported_platform");
+            Models.Launchers.Steam? steam = null;
+            foreach (var candidate in fixture_launchers ?? (yield Models.Launcher.detect_installed ())) {
+                if (candidate is Models.Launchers.Steam && candidate.instance_id == "steam-system" &&
+                    Services.GamingUpdatePolicy.targets_native_steam (candidate)) {
+                    steam = (Models.Launchers.Steam) candidate;
+                    break;
+                }
+            }
+            if (steam == null)
+                return new Services.SteamCompanionShortcutResult ("unavailable", "launcher_unavailable");
+            Models.SteamGameLibraryIssue? issue;
+            var profiles = yield Models.SteamProfile.get_profiles (steam, true, out issue);
+            if (profiles.length () != 1)
+                return new Services.SteamCompanionShortcutResult ("unavailable", "profile_unavailable");
+            var profile = profiles.nth_data (0);
+            var configuration = fixture_shortcut_configuration;
+            if (configuration == null) {
+                if (fixture_launchers != null)
+                    return new Services.SteamCompanionShortcutResult ("unavailable", "configuration_unavailable");
+                if (action == "create" && (yield new Services.GamingUpdatePolicy ().session ()).mode
+                    != Services.GamingUpdateSessionMode.GAMING)
+                    return new Services.SteamCompanionShortcutResult ("unavailable", "gaming_mode_required");
+                var sessions = new Services.SteamSessionService.for_companion ();
+                var restarts = new Services.SteamRestartManager (sessions, new Services.SteamRestartStateStore ());
+                configuration = new Services.SteamConfigurationService (sessions, restarts);
+            }
+            var result = configuration.companion_shortcut (profile, action);
+            if (action == "watch") {
+                var deadline = get_monotonic_time () + 10 * 60 * TimeSpan.SECOND;
+                while ((result.status == "restart_required" || result.reason == "configuration_busy") &&
+                    get_monotonic_time () < deadline) {
+                    Timeout.add (300, companion_shortcut.callback);
+                    yield;
+                    result = configuration.companion_shortcut (profile, action);
+                }
+                if (result.status == "restart_required")
+                    result.reason = "restart_timeout";
+            }
+            return result;
+        }
+
+        private async int handle_companion_shortcut (string action) {
+            var result = yield companion_shortcut (action);
+            var root = new Json.Object ();
+            root.set_int_member ("schema_version", 1);
+            root.set_string_member ("launcher_id", "steam-system");
+            root.set_string_member ("action", action);
+            root.set_string_member ("status", result.status);
+            set_optional_string (root, "reason", result.reason ?? "");
+            if (result.appid == 0)
+                root.set_null_member ("shortcut_app_id");
+            else
+                root.set_int_member ("shortcut_app_id", result.appid);
+            print_json (root);
+            return result.status == "unavailable" ? 1 : 0;
+        }
+
+        private async int handle_companion_updates (string action) {
+            var root = new Json.Object ();
+            root.set_int_member ("schema_version", 1);
+            root.set_string_member ("launcher_id", "steam-system");
+            root.set_string_member ("app_version", Config.APP_VERSION);
+            root.set_string_member ("action", action);
+            var supported = fixture_launchers != null || companion_platform_supported ();
+            root.set_boolean_member ("supported", supported);
+            if (action == "capabilities") {
+                root.set_boolean_member ("automatic_apply", supported);
+                root.set_boolean_member ("manual_apply", supported);
+                print_json (root);
+                return 0;
+            }
+
+            var result = new Json.Array ();
+            root.set_array_member ("results", result);
+            root.set_int_member ("updated_count", 0);
+            root.set_null_member ("restart_pending");
+            root.set_null_member ("restart_warning");
+            root.set_null_member ("reason");
+            Models.Launcher? launcher = null;
+            if (supported) {
+                var candidates = fixture_launchers ?? (yield Models.Launcher.detect_installed ());
+                foreach (var candidate in candidates) {
+                    if (Services.GamingUpdatePolicy.targets_native_steam (candidate) &&
+                        (fixture_launchers != null || candidate.instance_id == "steam-system")) {
+                        launcher = candidate;
+                        break;
+                    }
+                }
+            }
+            if (!supported || launcher == null) {
+                root.set_string_member ("status", "failed");
+                root.set_string_member ("reason", supported ? "launcher_unavailable" : "unsupported_platform");
+                output.error ("%s\n", supported ? _ ("Native Steam was not found.") :
+                    _ ("The companion requires Flatpak ProtonPlus on SteamOS."));
+                print_json (root);
+                return 1;
+            }
+            if (fixture_launchers == null) {
+                var scope = new Gee.LinkedList<Models.Launcher> ();
+                scope.add (launcher);
+                if (!yield Models.Launcher.initialize_launcher_groups (scope, new Models.Providers.ProviderRegistry ())) {
+                    root.set_string_member ("status", "failed");
+                    root.set_string_member ("reason", "discovery_failed");
+                    output.error ("%s\n", _ ("Could not discover the native Steam tool groups."));
+                    print_json (root);
+                    return 1;
+                }
+            }
+
+            var apply = action == "apply";
+            var installation = Services.InstallationService.instance;
+            var state_store = companion_state_store ?? new Services.SteamRestartStateStore ();
+            var cancellable = companion_cancellable ?? new Cancellable ();
+            var policy = companion_policy ?? new Services.GamingUpdatePolicy ();
+            var configure_recorder = apply && fixture_launchers == null;
+            var restart_manager = new Services.SteamRestartManager (
+                new Services.SteamSessionService.for_companion (), state_store);
+            if (configure_recorder) {
+                installation.configure_compatibility_process_guard (
+                    new Services.CompatibilityProcessGuard.for_package (Globals.IS_FLATPAK));
+                installation.configure_steam_change_recorder (restart_manager);
+            }
+            Gee.List<Services.CompanionToolSlot> slots;
+            try {
+                var request = new Models.ReleaseCatalog.LatestLookupRequest (cancellable,
+                    new Models.ReleaseCatalog.LatestLookupBatch ());
+                slots = yield installation.companion_updates (launcher, apply, policy, request);
+            } finally {
+                if (configure_recorder)
+                    installation.reset_lifecycle_configuration ();
+            }
+
+            var updated = 0;
+            var succeeded = 0;
+            var failed = 0;
+            var deferred = 0;
+            var receipt_warning = false;
+            foreach (var slot in slots) {
+                var status = companion_slot_status (slot.code);
+                if (status == "updated")
+                    updated++;
+                if (status == "failed")
+                    failed++;
+                else if (status == "deferred" || status == "busy")
+                    deferred++;
+                else if (status != "skipped")
+                    succeeded++;
+                var item = new Json.Object ();
+                item.set_string_member ("status", status);
+                set_optional_string (item, "reason", companion_slot_reason (slot.code));
+                item.set_string_member ("tool_id", slot.tool.id);
+                item.set_string_member ("slot", Path.get_basename (slot.path));
+                set_optional_string (item, "installed_version", slot.entry.tag);
+                var release = slot.release;
+                set_optional_string (item, "available_version", release == null ? "" :
+                    release.source_tag != "" ? release.source_tag : release.title);
+                set_optional_string (item, "release_id", release?.upstream_release_id ?? "");
+                set_optional_string (item, "variant_id", slot.variant_id);
+                item.set_boolean_member ("recovery_pending", slot.recovery);
+                set_optional_string (item, "restart_receipt_warning", slot.receipt_warning ?? "");
+                result.add_object_element (item);
+                if (companion_slot_reason (slot.code) != "")
+                    output.error ("%s: %s\n", Path.get_basename (slot.path), slot.error ?? get_return_code_message (slot.code));
+                if (slot.receipt_warning != null) {
+                    receipt_warning = true;
+                    output.error ("%s\n", slot.receipt_warning);
+                }
+            }
+
+            var saved = state_store.load ();
+            var target = launcher.get_steam_restart_target ();
+            var pending = restart_manager.companion_reports_pending (target, saved.records);
+            if (pending || (!receipt_warning && saved.error == null))
+                root.set_boolean_member ("restart_pending", pending);
+            if (saved.error != null) {
+                root.set_string_member ("restart_warning", "restart_state_unreadable");
+                output.error ("%s\n", saved.error);
+            }
+
+            var canceled = cancellable.is_cancelled ();
+            var batch_status = "ok";
+            if (canceled)
+                batch_status = "canceled";
+            else if (failed + deferred > 0)
+                batch_status = succeeded > 0 ? "partial" : failed > 0 ? "failed" : "deferred";
+            root.set_string_member ("status", batch_status);
+            root.set_int_member ("updated_count", updated);
+            print_json (root);
+            return canceled ? 130 : failed > 0 ? 1 : 0;
+        }
+
+        private static string companion_slot_status (ReturnCode code) {
+            switch (code) {
+            case ReturnCode.RUNNER_UPDATED: return "updated";
+            case ReturnCode.NOTHING_TO_UPDATE: return "up_to_date";
+            case ReturnCode.UPDATE_AVAILABLE: return "available";
+            case ReturnCode.GAMING_ACTIVE:
+            case ReturnCode.GAMING_STATE_UNKNOWN:
+            case ReturnCode.RUNNERS_IN_USE:
+            case ReturnCode.PROCESS_INSPECTION_FAILED: return "deferred";
+            case ReturnCode.OPERATION_IN_PROGRESS: return "busy";
+            case ReturnCode.INCOMPATIBLE_VARIANT:
+            case ReturnCode.SLOT_CHANGED:
+            case ReturnCode.SYMLINKED_TOOL_DIRECTORY:
+            case ReturnCode.UNSUPPORTED_OPERATION:
+            case ReturnCode.RELEASE_LOOKUP_CANCELLED: return "skipped";
+            default: return "failed";
+            }
+        }
+
+        private static string companion_slot_reason (ReturnCode code) {
+            switch (code) {
+            case ReturnCode.RUNNER_UPDATED:
+            case ReturnCode.NOTHING_TO_UPDATE:
+            case ReturnCode.UPDATE_AVAILABLE: return "";
+            case ReturnCode.GAMING_ACTIVE: return "game_running";
+            case ReturnCode.GAMING_STATE_UNKNOWN: return "game_state_unknown";
+            case ReturnCode.RUNNERS_IN_USE: return "compatibility_process_active";
+            case ReturnCode.PROCESS_INSPECTION_FAILED: return "process_state_unknown";
+            case ReturnCode.OPERATION_IN_PROGRESS: return "operation_in_progress";
+            case ReturnCode.INCOMPATIBLE_VARIANT: return "incompatible_variant";
+            case ReturnCode.SLOT_CHANGED: return "slot_changed";
+            case ReturnCode.SYMLINKED_TOOL_DIRECTORY: return "symlinked_slot";
+            case ReturnCode.UNSUPPORTED_OPERATION: return "ownership_unverified";
+            case ReturnCode.RELEASE_LOOKUP_CANCELLED: return "canceled";
+            case ReturnCode.RELEASE_LOOKUP_TIMED_OUT: return "release_lookup_timeout";
+            case ReturnCode.API_LIMIT_REACHED: return "rate_limited";
+            case ReturnCode.FILESYSTEM_ERROR: return "filesystem_error";
+            case ReturnCode.DOWNLOAD_FAILED: return "download_failed";
+            case ReturnCode.EXTRACTION_FAILED: return "extraction_failed";
+            case ReturnCode.INVALID_DATA: return "invalid_data";
+            default: return "update_failed";
+            }
         }
 
         private async int handle_install (string[] args) {
@@ -1265,7 +1573,7 @@ namespace ProtonPlus.CLI {
 
         private async int update_all () {
             output.info (_ ("Updating all runners...\n"));
-            return yield update_runner_batch (launchers);
+            return yield update_runner_batch (launchers, true);
         }
 
         private async int update_launcher (Models.Launcher launcher) {
@@ -1307,10 +1615,12 @@ namespace ProtonPlus.CLI {
             return latest_runners;
         }
 
-        private async int update_runner_batch (Gee.LinkedList<Models.Launcher> scope) {
+        private async int update_runner_batch (Gee.LinkedList<Models.Launcher> scope, bool respect_schedule = false) {
             var request = new Services.ToolUpdateRequest (null, (runner) => {
                 output.status (_ ("Updating %s...").printf (runner.title));
             });
+            if (respect_schedule)
+                request.schedule_policy = companion_policy ?? new Services.GamingUpdatePolicy ();
             var batch = yield Services.InstallationService.instance.update_batch (scope, request);
             if (batch.outcomes.is_empty && !batch.canceled) {
                 output.success (_ ("Already up to date\n"));
@@ -1324,7 +1634,7 @@ namespace ProtonPlus.CLI {
                     output.success (_ ("Successfully updated %s\n"), outcome.tool.title);
                 else if (outcome.code == ReturnCode.NOTHING_TO_UPDATE)
                     output.success (_ ("Already up to date: %s\n"), outcome.tool.title);
-                else if (outcome.code == ReturnCode.INCOMPATIBLE_VARIANT)
+                else if (outcome.code == ReturnCode.INCOMPATIBLE_VARIANT || outcome.code == ReturnCode.DECKY_SCHEDULE_OWNER)
                     output.info ("%s — %s\n", outcome.tool.title, get_return_code_message (outcome.code));
                 else {
                     output.error (_ ("Error: Failed to update %s: %s\n"), outcome.tool.title,
@@ -1498,6 +1808,8 @@ namespace ProtonPlus.CLI {
             table.add ({ INSTALL_USAGE, _ ("Install runner") });
             table.add ({ UNINSTALL_USAGE, _ ("Uninstall runner") });
             table.add ({ UPDATE_USAGE, _ ("Update runner") });
+            table.add ({ COMPANION_USAGE, _ ("Check or apply Decky companion updates") });
+            table.add ({ COMPANION_SHORTCUT_USAGE, _ ("Show or create the ProtonPlus Steam shortcut") });
             table.add ({ STEAM_KEY_REPAIR_USAGE, _ ("Preview or resolve shared Steam compatibility keys") });
             table.print (output);
         }

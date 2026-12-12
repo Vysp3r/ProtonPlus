@@ -1,7 +1,9 @@
 sources += files(
     'archive-workflow-support.vala',
     'compatibility-process-guard.vala',
+    'companion-tool-update.vala',
     'download-failure.vala',
+    'gaming-update-policy.vala',
     'install-job.vala',
     'installation-service.vala',
     'installation-workflow.vala',

@@ -250,7 +250,22 @@ namespace ProtonPlus.Services {
     }
 
     private class HostSteamSessionBackend : Object, SteamSessionBackend {
+        private bool companion_host_probe;
+
+        public HostSteamSessionBackend (bool companion_host_probe = false) {
+            this.companion_host_probe = companion_host_probe;
+        }
+
         public string? get_boot_id () {
+            if (companion_host_probe && Globals.IS_FLATPAK) {
+                try {
+                    return Utils.System.query_process ({ "flatpak-spawn", "--host", "/usr/bin/cat",
+                        "/proc/sys/kernel/random/boot_id" }, "Unable to read the host boot ID.", 2500).strip ();
+                } catch (Error e) {
+                    return null;
+                }
+            }
+
             string content;
             try {
                 FileUtils.get_contents ("/proc/sys/kernel/random/boot_id", out content);
@@ -270,6 +285,8 @@ namespace ProtonPlus.Services {
         }
 
         public NativeProcessQuery query_native_processes () {
+            if (companion_host_probe && Globals.IS_FLATPAK)
+                return query_companion_native_anchors ();
             var processes = new Gee.ArrayList<SteamProcessRecord> ();
             try {
                 var directory = File.new_for_path ("/proc").enumerate_children ("standard::name", FileQueryInfoFlags.NONE, null);
@@ -298,6 +315,46 @@ namespace ProtonPlus.Services {
                 return new NativeProcessQuery (true, processes);
             } catch (Error e) {
                 return new NativeProcessQuery (false, processes, "Unable to inspect /proc: %s".printf (e.message));
+            }
+        }
+
+        // A Flatpak PID namespace cannot establish that host Steam stopped.
+        // For recording tool changes, observe only same-user Steam anchors.
+        // The independently scoped compatibility process guard handles games.
+        private NativeProcessQuery query_companion_native_anchors () {
+            var processes = new Gee.ArrayList<SteamProcessRecord> ();
+            const string QUERY = """
+pids=$(/usr/bin/pgrep -x -u "$(/usr/bin/id -u)" steam) || exit 70
+for pid in $pids; do
+    root=/proc/$pid
+    before=$(/usr/bin/cat "$root/stat") || exit 70
+    exe=$(/usr/bin/readlink "$root/exe" | /usr/bin/base64 -w0) || exit 70
+    cmd=$(/usr/bin/base64 -w0 "$root/cmdline") || exit 70
+    after=$(/usr/bin/cat "$root/stat") || exit 70
+    [ -n "$exe" ] && [ -n "$cmd" ] || exit 70
+    set -- ${before##*) }
+    start=${20}
+    set -- ${after##*) }
+    [ "$start" = "${20}" ] || exit 70
+    printf '%s\t%s\t%s\t%s\n' "$pid" "$start" "$exe" "$cmd"
+done
+""";
+            try {
+                var output = Utils.System.query_process ({ "flatpak-spawn", "--host", "/bin/sh", "-c", QUERY },
+                    "Unable to observe native Steam from the Flatpak.", 2500);
+                foreach (var line in output.strip ().split ("\n")) {
+                    var fields = line.split ("\t");
+                    int pid = 0;
+                    int64 started = 0;
+                    if (fields.length != 4 || !int.try_parse (fields[0], out pid) || pid <= 0 ||
+                        !int64.try_parse (fields[1], out started) || started <= 0)
+                        throw new IOError.INVALID_DATA ("Malformed native Steam process observation.");
+                    var exe = Utils.bytes_to_string (Base64.decode (fields[2]));
+                    processes.add (new SteamProcessRecord.from_proc (pid, exe, Base64.decode (fields[3]), started));
+                }
+                return new NativeProcessQuery (true, processes);
+            } catch (Error e) {
+                return new NativeProcessQuery (false, processes, e.message);
             }
         }
 
@@ -408,6 +465,10 @@ namespace ProtonPlus.Services {
 
         public SteamSessionService (SteamSessionBackend? backend = null) {
             this.backend = backend ?? new HostSteamSessionBackend ();
+        }
+
+        internal SteamSessionService.for_companion () {
+            this (new HostSteamSessionBackend (true));
         }
 
         internal SteamSessionService create_unmonitored_session () {
