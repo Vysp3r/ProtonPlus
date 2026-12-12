@@ -19,7 +19,7 @@ class PresentationFixtureTool : Models.Tool {
 
 class PresentationProviderTool : Models.Tools.ProviderTool {
     public PresentationProviderTool (Models.Group group, Models.Providers.ProviderDefinition definition,
-        Providers.Sources.ReleaseSource? source = null) {
+        Providers.Sources.ReleaseSource? source = null, Models.Release? update_release = null) {
         base.with_catalog (definition,
             source ?? Providers.Sources.ReleaseSourceRegistry.create (definition.source_type),
             group, definition.get_install_layout (group.launcher.tool_target_family_id));
@@ -35,7 +35,7 @@ class PresentationProviderTool : Models.Tools.ProviderTool {
             "https://example.test/fixture.tar.gz"));
         available.variants.add (new Models.Variant ("alternate", "Alternate", "", false,
             "https://example.test/alternate.tar.gz"));
-        var catalog = new Models.ReleaseCatalog.with_static_release (missing);
+        var catalog = new Models.ReleaseCatalog.with_static_release (update_release ?? missing);
         catalog.releases.add (missing);
         catalog.releases.add (available);
         initialize_release_catalog (catalog);
@@ -976,7 +976,12 @@ void check_tools_views_and_latest (string root, bool fixture_only = false, bool 
     var wine = new Models.Group ("Wine", "Windows compatibility layer.", "", launcher, "wine");
     var dxvk = new Models.Group ("DXVK", dxvk_description, "", launcher, "dxvk");
     var registry = new Models.Providers.ProviderRegistry ();
-    var tool = new PresentationProviderTool (proton, registry.get_by_id ("proton-ge"), new OfflineReleaseSource ());
+    var asset = new Models.Assets.Asset ("runner.zip", "https://example.test/runner.zip");
+    var update_release = new Models.Release ("4.0", "", "", asset, "", 0, "4.0", "4.0");
+    update_release.variants.add (new Models.Variant ("default", "Standard", "", true, asset.download_url));
+    var tool = new PresentationProviderTool (
+        proton, registry.get_by_id ("proton-ge"), new OfflineReleaseSource (), update_release
+    );
     var newest = tool.release_catalog.releases[0];
     newest.variants.add (new Models.Variant ("default", "Standard", "", true,
         "https://example.test/newest.tar.gz"));
@@ -1102,7 +1107,7 @@ void check_tools_views_and_latest (string root, bool fixture_only = false, bool 
     var rows = new Gee.ArrayList<Widgets.Tools.ReleaseRow> ();
     collect_rows (proton_box, rows);
     assert (rows.size == 1 && rows[0].get_mapped ());
-    assert (rows[0].title.contains ("Latest (1.0)") && rows[0].subtitle.contains ("Update available: 3.0"));
+    assert (rows[0].title.contains ("Latest (1.0)") && rows[0].subtitle.contains ("Update available: 4.0"));
     assert (find_button (rows[0], "Update").get_mapped ());
 
     var dxvk_slot = Path.build_filename (root, "Fixture DXVK 2.0");
@@ -1149,10 +1154,42 @@ void check_tools_views_and_latest (string root, bool fixture_only = false, bool 
     proton.invalidate_installed_state ();
     settle ();
     assert (!proton.installed_tool_inventory.is_stale);
-    rows[0].refresh_usage_pill ();
     assert (rows[0].title == "Latest (3.0)" && rows[0].subtitle == "Installed");
     assert (!update.visible);
     assert (find_button (rows[1], "Install").get_mapped ());
+
+    var previous_cache = Globals.CACHE_PATH;
+    Globals.CACHE_PATH = Path.build_filename (root, "bulk-update-cache");
+    var archive = Services.ArchiveWorkflowSupport.get_cache_archive_path (
+        Globals.CACHE_PATH, tool.provider_id, update_release, asset.download_url, ".zip"
+    );
+    assert (DirUtils.create_with_parents (Path.get_dirname (archive), 0700) == 0);
+    var fixture = Path.build_filename (Environment.get_variable ("PROTONPLUS_TEST_FIXTURES") ?? "fixtures",
+        "archives", "runner.zip.base64");
+    try {
+        FileUtils.set_data (archive, Base64.decode (Utils.Filesystem.get_file_content (fixture).strip ()));
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+    var recorder = new OfflineToolsReceiptRecorder ();
+    var service = Services.InstallationService.instance;
+    service.configure_steam_change_recorder (recorder);
+    service.configure_compatibility_process_guard (
+        new Services.CompatibilityProcessGuard (new OfflineToolsProcessQuery ())
+    );
+    update_all.clicked ();
+    for (var attempt = 0; !update_all.sensitive && attempt < 100; attempt++)
+        settle (50);
+    assert (update_all.sensitive);
+    settle ();
+    assert (recorder.receipt?.kind == Models.SteamChangeKind.COMPATIBILITY_TOOL_UPDATED_OR_REPLACED);
+    assert (Utils.Metadata.load (slot).tag == "4.0");
+    assert (rows[0].title == "Latest (4.0)" && rows[0].subtitle == "Installed");
+    assert (!update.visible);
+    assert (tool.release_catalog.releases[0] == newest);
+    Services.InstallationService.reset_lifecycle_configuration_for_tests ();
+    remove_fixture_directory (Globals.CACHE_PATH);
+    Globals.CACHE_PATH = previous_cache;
 
     remove_fixture_directory (slot);
     remove_fixture_directory (dxvk_slot);
@@ -1173,7 +1210,7 @@ void check_tools_views_and_latest (string root, bool fixture_only = false, bool 
     settle ();
     rows.clear ();
     collect_rows (proton_box.get_expanded_row (), rows);
-    assert (rows[0].title == "Latest (3.0)");
+    assert (rows[0].title == "Latest (4.0)");
     assert (rows[0].subtitle.contains ("Eligible for ProtonPlus updates."));
     close_fixture_window (window);
 }
