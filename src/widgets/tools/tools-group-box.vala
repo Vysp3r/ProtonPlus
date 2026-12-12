@@ -366,7 +366,7 @@ namespace ProtonPlus.Widgets.Tools {
             update_status_page ();
             update_visibility ();
             collapse_if_hidden ();
-            releases_section?.refresh_installed_rows ();
+            releases_section?.refresh_installed_state ();
             rows_changed ();
         }
 

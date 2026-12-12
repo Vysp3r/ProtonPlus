@@ -782,7 +782,7 @@ namespace ProtonPlus.Widgets.Tools {
         string? find_available_latest_version (Models.InstalledToolEntry installed) {
             if (update_checked)
                 return checked_update_version;
-            var candidate = installed_entry == null ? job.release : job.tool.release_catalog?.latest_stable_release ();
+            var candidate = installed_entry == null ? job.release : job.tool.release_catalog?.latest_release_for_installation ();
             if (candidate == null || (installed.tag == "" && installed.release_id == ""))
                 return null;
             var version = release_version (candidate);
@@ -1399,6 +1399,11 @@ namespace ProtonPlus.Widgets.Tools {
             action_request_in_progress = in_progress;
             if (!row_disposed)
                 refresh_presentation ();
+        }
+
+        internal void refresh_installed_state () {
+            job.refresh_state ();
+            refresh_usage_pill ();
         }
 
         public void refresh_usage_pill () {

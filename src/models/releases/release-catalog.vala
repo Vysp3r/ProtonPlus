@@ -55,6 +55,7 @@ namespace ProtonPlus.Models {
         private ProtonPlus.Providers.Sources.ReleaseSource? release_source;
         private ReleaseCatalogCache? cache;
         private Release? static_release;
+        private Release? installed_update_release;
         private string? _last_version = null;
 
         public Gee.LinkedList<Release> releases { get; private set; default = new Gee.LinkedList<Release> (); }
@@ -68,6 +69,15 @@ namespace ProtonPlus.Models {
 
         public Release? latest_stable_release () {
             return first_stable_release (releases);
+        }
+
+        internal Release? latest_release_for_installation () {
+            return installed_update_release ?? latest_stable_release ();
+        }
+
+        // A successful update can discover a release absent from the browse snapshot.
+        internal void record_installed_update (Release release) {
+            installed_update_release = release;
         }
 
         private static Release? first_stable_release (Gee.Iterable<Release> candidates) {
@@ -202,6 +212,7 @@ namespace ProtonPlus.Models {
 
                 if (!force_refresh && last_updated != "" && !releases.is_empty && cached_ready != null)
                     cached_ready ();
+                var previous_update = installed_update_release;
                 deadline = new BrowseDeadline ();
                 var page_result = yield fetch_initial_browse_pages (deadline.cancellable);
                 if (deadline.cancellable.is_cancelled ())
@@ -216,6 +227,8 @@ namespace ProtonPlus.Models {
                     definition?.preview_only != true)
                     return ReleaseCatalogResult.success (releases);
 
+                if (installed_update_release == previous_update)
+                    installed_update_release = null;
                 apply_snapshot (new ReleaseCatalogSnapshot (
                     release_page.releases, release_page.next_page, release_page.has_more,
                     new DateTime.now_local ().format_iso8601 ()

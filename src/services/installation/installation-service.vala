@@ -681,6 +681,8 @@ namespace ProtonPlus.Services {
         }
 
         public void record_completed_update (InstallJob job) {
+            if (job.mode == InstallJob.Mode.LATEST && job.tool is Models.Tools.ProviderTool)
+                job.tool.release_catalog?.record_installed_update (job.release);
             record_successful_change (job, job.steam_tinker_launch_context != null
                 ? Models.SteamChangeKind.STEAMTINKERLAUNCH_CHANGED
                 : Models.SteamChangeKind.COMPATIBILITY_TOOL_UPDATED_OR_REPLACED);
