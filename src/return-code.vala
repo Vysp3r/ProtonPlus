@@ -36,11 +36,14 @@ namespace ProtonPlus {
         GAMING_ACTIVE,
         GAMING_STATE_UNKNOWN,
         DECKY_SCHEDULE_OWNER,
-        SLOT_CHANGED
+        SLOT_CHANGED,
+        STORAGE_UNAVAILABLE
     }
 
     public string get_return_code_message (ReturnCode code) {
         switch (code) {
+        case ReturnCode.STORAGE_UNAVAILABLE:
+            return _("Storage unavailable");
         case ReturnCode.GAMING_ACTIVE:
             return _("A game is running in Gaming Mode.");
         case ReturnCode.GAMING_STATE_UNKNOWN:

@@ -67,7 +67,7 @@ namespace ProtonPlus.Models.Launchers {
         }
 
         internal bool owns_tool_storage_entry (Group group, string root, string owner) {
-            var shared = shared_tool_roots.contains (root);
+            var shared = shares_tool_root (root);
             var legacy = false;
             if (owner == "" && shared) {
                 foreach (var path in legacy_tool_storage_roots (group))

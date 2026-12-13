@@ -13,7 +13,7 @@ namespace ProtonPlus.Widgets.Preferences {
         ulong download_speed_limit_changed_handler = 0;
         bool syncing_download_speed_limit = false;
 
-        public PreferencesDialog (Gee.LinkedList<Models.Launcher> launchers) {
+        public PreferencesDialog (Gee.LinkedList<Models.Launcher> launchers, Services.ToolStorage? storage = null) {
             set_search_enabled (true);
 
             // General Page
@@ -72,6 +72,7 @@ namespace ProtonPlus.Widgets.Preferences {
                 icon_name = "applications-system-symbolic"
             };
             add_controller_page (tools_page);
+            add_controller_page (new StoragePage (launchers, storage));
 
             var updates_group = new Adw.PreferencesGroup () {
                 title = _("Automatic Updates"),

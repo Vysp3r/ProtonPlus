@@ -1,5 +1,6 @@
 sources += files(
     'preferences-dialog.vala',
+    'storage-page.vala',
     'preferences-theme-row.vala',
     'preferences-refresh-application-data-row.vala',
     'preferences-delete-cache-row.vala',

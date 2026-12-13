@@ -13,4 +13,6 @@ sources += files(
     'steam-tinker-launch-yad-compatibility.vala',
     'tinker-game-migration.vala',
     'tinker-game-workflow.vala',
+    'tool-storage-files.vala',
+    'tool-storage.vala',
 )

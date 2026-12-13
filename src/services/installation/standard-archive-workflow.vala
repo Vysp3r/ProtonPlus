@@ -76,6 +76,9 @@ namespace ProtonPlus.Services {
                 job.error_message = _ ("Moving failed");
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             }
+            var storage_code = yield prepare_storage_payload (job, archive, staged_install_path, !replace_existing);
+            if (storage_code != ReturnCode.RUNNER_INSTALLED)
+                return yield archive_support.complete_attempt (storage_code, archive);
             var preparation = yield prepare_staged_installation (job, staged_install_path);
             if (preparation != ReturnCode.RUNNER_INSTALLED)
                 return yield archive_support.complete_attempt (preparation, archive, true);
@@ -90,7 +93,7 @@ namespace ProtonPlus.Services {
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             if (job.canceled)
                 return yield archive_support.complete_attempt (ReturnCode.EXTRACTION_FAILED, archive);
-            if (job.mode == InstallJob.Mode.LATEST && !managed_manifest) {
+            if ((job.mode == InstallJob.Mode.LATEST || job.recovery_steam_key != "") && !managed_manifest) {
                 var manifest_code = rewrite_compatibility_tool_vdf (job, staged_install_path);
                 if (manifest_code != ReturnCode.RUNNER_INSTALLED)
                     return yield archive_support.complete_attempt (manifest_code, archive);
@@ -156,6 +159,37 @@ namespace ProtonPlus.Services {
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             }
             return yield archive_support.complete_attempt (ReturnCode.RUNNER_INSTALLED, archive);
+        }
+
+        private async ReturnCode prepare_storage_payload (InstallJob job, ArchiveOperation archive,
+            string staged, bool fresh) {
+            var storage = job.tool.group.storage;
+            if (storage == null || !fresh)
+                return ReturnCode.RUNNER_INSTALLED;
+            var cancellable = job.get_cancellable ();
+            SourceFunc resume = prepare_storage_payload.callback;
+            new Thread<void> ("tool-storage-payload", () => {
+                try {
+                    var collection = storage.collection_for_path (job.tool.group, job.install_location);
+                    if (collection != null && storage.is_managed (collection)) {
+                        job.verified_archive_digest = ToolStorageFiles.digest (archive.archive_path, cancellable);
+                        storage.deduplicate (collection, staged, job.verified_archive_digest, cancellable);
+                    }
+                } catch (Error e) {
+                    // A removable or concurrently removed source leaves the
+                    // validated and privately extracted archive copy in place.
+                    debug ("Tool storage optimization skipped: %s", e.message);
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
+            if (job.recovery_archive_digest != "" && job.verified_archive_digest != job.recovery_archive_digest) {
+                job.error_message = _("The available archive differs from the recorded build.");
+                return ReturnCode.INVALID_DATA;
+            }
+            return ReturnCode.RUNNER_INSTALLED;
         }
 
         public override async ReturnCode update (InstallJob job, InstallationOperationCoordinator coordinator) {
@@ -646,6 +680,8 @@ namespace ProtonPlus.Services {
                 Posix.Stat info;
                 if (Posix.lstat (path, out info) != 0 || !Posix.S_ISREG (info.st_mode))
                     return manifest_failure (job, path, "expected a regular compatibilitytool.vdf");
+            } else if (job.recovery_steam_key != "" && !FileUtils.test (path, FileTest.IS_REGULAR)) {
+                return manifest_failure (job, path, "the recorded Steam key requires a regular manifest");
             } else if (!FileUtils.test (path, FileTest.IS_REGULAR)) {
                 return ReturnCode.RUNNER_INSTALLED;
             }
@@ -690,6 +726,8 @@ namespace ProtonPlus.Services {
                         internal_title = installed_tool.internal_title;
                 }
             }
+            if (job.recovery_steam_key != "")
+                internal_title = job.recovery_steam_key;
             content = document.replace_key (tool, internal_title);
             document = Utils.VDF.VdfParser.parse_document (content);
             if (document == null)

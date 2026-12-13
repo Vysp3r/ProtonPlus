@@ -8,6 +8,12 @@ class EmptyAwacySource : Object, Models.Games.AwacyGameSource {
     }
 }
 
+class ClearStorageProcessQuery : Object, Services.CompatibilityProcessQueryBackend {
+    public async Services.CompatibilityProcessInspectionResult inspect_processes () {
+        return Services.CompatibilityProcessInspectionResult.clear ();
+    }
+}
+
 const string FIRST_PROFILE = "76561197960265729";
 const string SECOND_PROFILE = "76561197960265730";
 
@@ -55,6 +61,19 @@ Gtk.Widget? find_widget (Gtk.Widget root, WidgetPredicate matches) {
             return found;
     }
     return null;
+}
+
+void snapshot_storage (Adw.Window window, Gtk.Widget widget) {
+    var directory = Environment.get_variable ("PROTONPLUS_UI_SNAPSHOTS");
+    if (directory == null)
+        return;
+    var paintable = new Gtk.WidgetPaintable (widget);
+    var capture = new Gtk.Snapshot ();
+    paintable.snapshot (capture, widget.get_width (), widget.get_height ());
+    var node = capture.free_to_node ();
+    assert (node != null);
+    var texture = window.get_renderer ().render_texture (node, null);
+    assert (texture.save_to_png (Path.build_filename (directory, "tool-storage-move.png")));
 }
 
 bool has_row (Gtk.Widget root, string title) {
@@ -105,6 +124,27 @@ int check_preferences (string root) throws Error {
     assert (native_steam.profile.steam_id == SECOND_PROFILE);
     assert (flatpak_steam.profile.steam_id == SECOND_PROFILE);
 
+    var storage = new Services.ToolStorage (Path.build_filename (root, "app-data"),
+        (collection, executable) => {});
+    var sdcard = Path.build_filename (root, "SD card");
+    assert (DirUtils.create (sdcard, 0700) == 0);
+    storage.set_preferred_folder (sdcard);
+    var group = new Models.Group ("Proton", "", "/compatibilitytools.d", native_steam, "proton");
+    group.tools = new Gee.LinkedList<Models.Tool> ();
+    var definition = new Models.Providers.ProviderRegistry ().get_by_id ("proton-ge");
+    var tool = Models.Providers.ProviderCatalog.create_tool ((!) definition, group);
+    assert (tool != null);
+    group.tools.add ((!) tool);
+    native_steam.groups = { group };
+    var collections = Services.ToolStorage.bind (launchers, storage);
+    var collection = collections[0];
+    var tool_root = Path.build_filename (collection.root, "GE-Proton9-12");
+    assert (DirUtils.create_with_parents (tool_root, 0700) == 0);
+    var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = "GE-Proton9-12" };
+    assert (legacy.save (tool_root));
+    Services.InstallationService.instance.configure_compatibility_process_guard (
+        new Services.CompatibilityProcessGuard (new ClearStorageProcessQuery ()));
+
     var window = new Adw.Window () {
         default_width = 420,
         default_height = 680,
@@ -112,7 +152,7 @@ int check_preferences (string root) throws Error {
     };
     window.present ();
     settle ();
-    var dialog = new Widgets.Preferences.PreferencesDialog (launchers);
+    var dialog = new Widgets.Preferences.PreferencesDialog (launchers, storage);
     dialog.present (window);
     settle ();
 
@@ -134,6 +174,36 @@ int check_preferences (string root) throws Error {
     settle ();
     assert (has_row (dialog, "When ProtonPlus Starts"));
     assert (has_row (dialog, "Migrate Default Prefix"));
+
+    dialog.visible_page_name = "storage";
+    settle ();
+    var storage_row = find_widget (dialog, (widget) => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "Compatibility tool storage folder") as Adw.ActionRow;
+    assert (storage_row != null && storage_row.get_mapped () && storage_row.subtitle == sdcard);
+    assert (has_row (dialog, "Use default storage"));
+    var move = find_widget (dialog, (widget) => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "Move installed tools…") as Adw.ActionRow;
+    assert (move != null && move.get_mapped ());
+    move.activated ();
+    settle ();
+    var review = window.visible_dialog as Adw.AlertDialog;
+    assert (review != null && review.heading == "Move installed tools");
+    assert (review.body.contains (sdcard) && review.body.contains ("Available space"));
+    var collection_choice = find_widget (review, (widget) => widget is Gtk.CheckButton &&
+        ((Gtk.CheckButton) widget).label == "Steam (System)") as Gtk.CheckButton;
+    assert (collection_choice != null && collection_choice.get_sensitive ());
+    assert (!review.get_response_enabled ("apply"));
+    collection_choice.active = true;
+    assert (review.get_response_enabled ("apply"));
+    settle ();
+    snapshot_storage (window, review);
+    click_button (review, "Apply selected");
+    for (int attempt = 0; attempt < 30 &&
+        (!FileUtils.test (collection.root, FileTest.IS_SYMLINK) || window.visible_dialog != dialog); attempt++)
+        settle ();
+    assert (window.visible_dialog == dialog);
+    assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK));
+    assert (FileUtils.test (tool_root, FileTest.IS_DIR));
 
     dialog.visible_page_name = "steam";
     settle ();
@@ -208,6 +278,27 @@ int check_preferences (string root) throws Error {
     assert (cleared && !FileUtils.test (cached_file, FileTest.EXISTS));
 
     dialog.close ();
+    settle ();
+    storage.set_preferred_folder (null);
+    var tools_page = new Widgets.Tools.Box ();
+    window.content = tools_page;
+    tools_page.set_selected_launcher (native_steam);
+    tools_page.current_filter = Widgets.Tools.Filter.INSTALLED;
+    Gtk.Button? dismiss = null;
+    for (var attempt = 0; attempt < 20 && dismiss == null; attempt++) {
+        settle ();
+        dismiss = find_widget (tools_page, (widget) => widget.get_mapped () && widget is Gtk.Button &&
+            ((Gtk.Button) widget).label == "Dismiss") as Gtk.Button;
+    }
+    assert (dismiss != null);
+    dismiss.clicked ();
+    for (var attempt = 0; attempt < 20 && dismiss.get_mapped (); attempt++)
+        settle ();
+    assert (storage.banner_dismissed () && !dismiss.get_mapped ());
+    tools_page.current_filter = Widgets.Tools.Filter.ALL;
+    tools_page.current_filter = Widgets.Tools.Filter.INSTALLED;
+    settle ();
+    assert (!dismiss.get_mapped ());
     window.destroy ();
     var cleanup = new MainLoop ();
     Utils.Filesystem.delete_directory.begin (root, (obj, result) => {

@@ -379,12 +379,15 @@ namespace ProtonPlus.Models {
 
         private class ScanRequest : Object {
             public string[] roots;
+            public Services.ToolStorage? storage;
+            public Services.ToolCollection[] storage_collections = {};
             public string[] legacy_roots = {};
             public Gee.HashSet<string> shared_roots = new Gee.HashSet<string> ();
             public string? lutris_target;
         }
 
         private class ScanResult : Object {
+            public string? storage_error;
             public Gee.ArrayList<InstalledToolEntry> entries = new Gee.ArrayList<InstalledToolEntry> ();
             public Gee.HashSet<string> linked = new Gee.HashSet<string> ();
             public Gee.HashSet<string> collections = new Gee.HashSet<string> ();
@@ -396,6 +399,8 @@ namespace ProtonPlus.Models {
             foreach (var root in group.launcher.get_managed_tool_directories (group))
                 directories.add (root);
             request.roots = directories.to_array ();
+            request.storage = group.storage;
+            request.storage_collections = group.storage_collections;
             var lutris = group.launcher as Launchers.Lutris;
             if (lutris != null) {
                 request.lutris_target = lutris.tool_target_id;
@@ -409,7 +414,16 @@ namespace ProtonPlus.Models {
         public void refresh (bool migrate_legacy_metadata = true) {
             invalidation_generation++;
             scans_started++;
+            Services.ToolStorageLease? lease = null;
+            if (migrate_legacy_metadata && group.storage != null) {
+                try {
+                    lease = group.storage.lock (false);
+                } catch (Error e) {
+                    migrate_legacy_metadata = false;
+                }
+            }
             publish (discover_entries (scan_request ()), migrate_legacy_metadata);
+            lease?.release ();
         }
 
         public async void refresh_async () {
@@ -448,6 +462,7 @@ namespace ProtonPlus.Models {
             entries = result.entries;
             linked_tool_paths = result.linked;
             collection_paths = result.collections;
+            group.storage_error = result.storage_error;
             is_stale = false;
             resolve_entries (migrate_legacy_metadata);
             refresh_generation++;
@@ -468,7 +483,26 @@ namespace ProtonPlus.Models {
             var legacy = new Gee.HashSet<string> ();
             foreach (var root in request.legacy_roots)
                 legacy.add (Launcher.physical_tool_path (root));
+            var shared = new Gee.HashSet<string> ();
+            foreach (var root in request.shared_roots)
+                shared.add (Launcher.physical_tool_path (root));
+            var inaccessible = new Gee.HashSet<string> ();
+            if (request.storage != null) {
+                foreach (var collection in request.storage_collections) {
+                    try {
+                        var error = request.storage.collection_error (collection);
+                        if (error == null)
+                            continue;
+                        result.storage_error = error;
+                    } catch (Error e) {
+                        result.storage_error = e.message;
+                    }
+                    inaccessible.add (collection.root);
+                }
+            }
             foreach (var directory_root in request.roots) {
+                if (!inaccessible.is_empty && inaccessible.contains (Services.InstallationService.operation_target (directory_root)))
+                    continue;
                 if (Utils.Filesystem.is_tool_transaction_artifact (directory_root))
                     continue;
                 Posix.Stat root_stat;
@@ -484,7 +518,7 @@ namespace ProtonPlus.Models {
                     result.collections.add (directory_root);
                     if (Posix.S_ISDIR (root_stat.st_mode))
                         add_entry (directory_root, Launcher.physical_tool_path (Path.get_dirname (directory_root)),
-                            request, legacy, result);
+                            request, legacy, shared, result);
 
                     var enumerator = directory.enumerate_children (
                         "standard::name,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null
@@ -495,10 +529,12 @@ namespace ProtonPlus.Models {
                             continue;
                         var path = Path.build_filename (directory_root, file_info.get_name ());
                         if (file_info.get_file_type () == FileType.DIRECTORY)
-                            add_entry (path, physical, request, legacy, result);
+                            add_entry (path, physical, request, legacy, shared, result);
                         else if (file_info.get_file_type () == FileType.SYMBOLIC_LINK)
                             result.linked.add (path);
                     }
+                } catch (IOError.NOT_FOUND e) {
+                    result.collections.remove (directory_root);
                 } catch (Error e) {
                     warning (e.message);
                 }
@@ -507,12 +543,12 @@ namespace ProtonPlus.Models {
         }
 
         private static void add_entry (string path, string parent, ScanRequest request,
-            Gee.Set<string> legacy, ScanResult result) {
+            Gee.Set<string> legacy, Gee.Set<string> shared, ScanResult result) {
             var entry = inspect_entry (path);
             if (!entry.has_compatibilitytool_vdf && !FileUtils.test (path, FileTest.IS_DIR))
                 return;
             if (request.lutris_target == null || Launchers.Lutris.matches_tool_storage_entry (
-                (!) request.lutris_target, entry.launcher_id, request.shared_roots.contains (parent), legacy.contains (parent)))
+                (!) request.lutris_target, entry.launcher_id, shared.contains (parent), legacy.contains (parent)))
                 result.entries.add (entry);
         }
 

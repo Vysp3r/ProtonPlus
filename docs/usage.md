@@ -25,6 +25,23 @@ The header shows download and update progress. You can cancel downloads there.
 ProtonPlus sends a desktop notification when an operation finishes while the
 application is inactive.
 
+### Choose storage for compatibility tools
+
+Use **Preferences → Storage** to select a folder for new tool collections.
+The default is `$XDG_DATA_HOME/ProtonPlus/tools`. To relocate an existing
+collection, choose **Move installed tools…** and review the source,
+destination, and available space. Select the collections to move. A mixed
+collection requires separate consent because the move includes its unmanaged
+files.
+
+![Move installed tools dialog with the source, destination, and available space](screenshots/tool-storage-move.png)
+
+When a drive is disconnected, **Installed** reports **Storage unavailable**.
+Reconnect the drive to use the existing collection again. If the drive is
+unavailable, **Use default storage** can recover ProtonPlus-owned links after
+confirmation and offer the recorded builds for reinstall. A launcher running
+in Flatpak may require access to the new folder.
+
 ## Manage Steam games
 
 Open **Games** and choose a Steam profile. Select a game's name to open its
