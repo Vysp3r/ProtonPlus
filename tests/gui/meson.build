@@ -46,6 +46,8 @@ foreach gui_test : [
         'name': 'Preferences presentation',
         'environment': ['GSK_RENDERER=cairo', 'LC_ALL=C',
             'PROTONPLUS_TEST_DATA=' + (meson.project_source_root() / 'data')],
+        # The storage review fixture exercises a 900-pixel desktop window.
+        'xvfb_args': ['-s', '-screen 0 1280x1024x24'],
     },
 ]
     gui_test_exe = executable(
