@@ -30,9 +30,10 @@ application is inactive.
 Use **Preferences → Storage** to select a folder for new tool collections.
 The default is `$XDG_DATA_HOME/ProtonPlus/tools`. To relocate an existing
 collection, choose **Move installed tools…** and review the source,
-destination, and available space. Select the collections to move. A mixed
-collection requires separate consent because the move includes its unmanaged
-files.
+destination, and available space. Expand **Details** on a collection to see
+its paths. The move button shows how many collections are selected. If a
+selected collection contains unmanaged files, confirm that they should move
+with the rest of the collection.
 
 ![Move installed tools dialog with the source, destination, and available space](screenshots/tool-storage-move.png)
 

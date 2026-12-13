@@ -56,8 +56,11 @@ namespace ProtonPlus.Services {
         public bool mixed;
         public bool eligible;
         public bool pending_reinstall;
+        internal int recorded_build_count;
         public string? conflict;
         internal Gee.Map<string, KeyFile> builds = new Gee.HashMap<string, KeyFile> ();
+
+        internal int build_count { get { return builds.size; } }
 
         public ToolStorageReview (ToolCollection collection, string destination) {
             this.collection = collection;
@@ -450,6 +453,7 @@ namespace ProtonPlus.Services {
                     !ToolStorageFiles.owned_directory (destination, value (map, "Move", "token"))) {
                     item.unavailable = true;
                     item.source = destination;
+                    item.recorded_build_count = missing_records (collection).size;
                 }
                 item.conflict = _("Finish reviewing the interrupted storage move.");
                 return item;
@@ -461,6 +465,7 @@ namespace ProtonPlus.Services {
                 }
                 if (!available (map)) {
                     item.unavailable = true;
+                    item.recorded_build_count = missing_records (collection).size;
                     if (ToolStorageFiles.present (item.source))
                         item.conflict = _("An unexpected directory occupies the recorded collection location.");
                     return item;
@@ -470,8 +475,10 @@ namespace ProtonPlus.Services {
                     item.conflict = _("The launcher’s collection path is a user-created link.");
                 return item;
             }
-            if (value (map, "Collection", "recovered") == "true")
-                item.pending_reinstall = !missing_records (collection, true).is_empty;
+            if (value (map, "Collection", "recovered") == "true") {
+                item.recorded_build_count = missing_records (collection).size;
+                item.pending_reinstall = item.recorded_build_count > 0;
+            }
             if (item.source == item.destination || !FileUtils.test (item.source, FileTest.IS_DIR))
                 return item;
             if (!map.has_group ("Collection") &&
@@ -922,7 +929,7 @@ namespace ProtonPlus.Services {
             return leaf != "" && leaf != "." && leaf != ".." && Path.get_basename (leaf) == leaf;
         }
 
-        private Gee.List<KeyFile> missing_records (ToolCollection collection, bool first_only = false) throws Error {
+        private Gee.List<KeyFile> missing_records (ToolCollection collection) throws Error {
             var list = new Gee.ArrayList<KeyFile> ();
             var folder = records_path (collection.id);
             if (!FileUtils.test (folder, FileTest.IS_DIR))
@@ -932,11 +939,8 @@ namespace ProtonPlus.Services {
             while ((entry = entries.read_name ()) != null) {
                 var record = read (Path.build_filename (folder, entry));
                 var name = value (record, "Build", "name");
-                if (valid_leaf (name) && !ToolStorageFiles.present (Path.build_filename (collection.root, name))) {
+                if (valid_leaf (name) && !ToolStorageFiles.present (Path.build_filename (collection.root, name)))
                     list.add (record);
-                    if (first_only)
-                        break;
-                }
             }
             return list;
         }

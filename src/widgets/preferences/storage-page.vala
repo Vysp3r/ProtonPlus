@@ -105,7 +105,7 @@ namespace ProtonPlus.Widgets.Preferences {
             this.storage = storage;
             this.collections = collections;
             add_response ("cancel", _("Cancel"));
-            add_response ("apply", _("Apply selected"));
+            add_response ("apply", _("Move collections"));
             set_response_enabled ("apply", false);
             set_response_appearance ("apply", Adw.ResponseAppearance.SUGGESTED);
             close_response = "cancel";
@@ -168,52 +168,117 @@ namespace ProtonPlus.Widgets.Preferences {
                 body += "\n\n" + _("No installed collections are eligible to move.");
                 return;
             }
-            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 10);
-            foreach (var item in review) {
-                var title = item.collection.title ();
-                if (item.unavailable)
-                    title = _("Recover %s in default storage").printf (title);
-                if (item.pending_reinstall && !item.eligible)
-                    title = _("Reinstall recorded tools for %s").printf (title);
-                var check = new Gtk.CheckButton.with_label (title);
-                check.sensitive = item.conflict == null && (item.unavailable ?
-                    folder == storage.default_folder : item.eligible || item.pending_reinstall);
-                var details = _("Source: %s\nDestination: %s").printf (item.source, item.destination);
-                if (item.unavailable)
-                    details += "\n" + _("Storage unavailable");
-                if (item.unavailable && folder != storage.default_folder)
-                    details += "\n" + _("Choose Use default storage to recover this collection.");
-                if (item.mixed)
-                    details += "\n" + _("Contains tools or files outside ProtonPlus inventory.");
-                if (item.conflict != null)
-                    details += "\n" + item.conflict;
-                var label = new Gtk.Label (details) { wrap = true, xalign = 0, selectable = true, margin_start = 22 };
-                content.append (check);
-                content.append (label);
-                choices.set (item, check);
-                check.toggled.connect (update_response);
-            }
-            mixed_consent = new Gtk.CheckButton.with_label (_("Move the entire collection, including unmanaged files"));
-            mixed_consent.visible = review.any_match ((item) => item.eligible && item.mixed && item.conflict == null);
-            mixed_consent.toggled.connect (update_response);
-            content.append (mixed_consent);
-            extra_child = new Gtk.ScrolledWindow () {
-                child = content, min_content_height = 140, max_content_height = 330,
+            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+            var footer = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
+            var list = new Gtk.ScrolledWindow () {
+                child = content, min_content_height = 100, max_content_height = 280,
                 propagate_natural_height = true, hscrollbar_policy = Gtk.PolicyType.NEVER
+            };
+            footer.append (list);
+            mixed_consent = new Gtk.CheckButton () {
+                child = wrapped_label (_("Include unmanaged files in the selected collections")),
+                visible = false
+            };
+            mixed_consent.toggled.connect (update_response);
+            footer.append (mixed_consent);
+            foreach (var item in review) {
+                if (content.get_first_child () != null)
+                    content.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+                content.append (collection_row (item, folder));
+            }
+            extra_child = footer;
+        }
+
+        private static Gtk.Label wrapped_label (string text) {
+            return new Gtk.Label (text) {
+                wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, xalign = 0
             };
         }
 
+        private Gtk.Widget collection_row (Services.ToolStorageReview item, string folder) {
+            var row = new Gtk.Box (Gtk.Orientation.VERTICAL, 4) { margin_top = 8, margin_bottom = 8 };
+            var check = new Gtk.CheckButton () {
+                child = wrapped_label (item.collection.title ()),
+                sensitive = item.conflict == null && (item.unavailable ?
+                    folder == storage.default_folder : item.eligible || item.pending_reinstall)
+            };
+            row.append (check);
+            var summary = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { margin_start = 24 };
+            row.append (summary);
+
+            var recorded_only = item.unavailable || (item.pending_reinstall && !item.eligible);
+            var count = recorded_only ? item.recorded_build_count : item.build_count;
+            var count_label = wrapped_label (recorded_only
+                ? ngettext ("%d recorded build", "%d recorded builds", count).printf (count)
+                : ngettext ("%d build", "%d builds", count).printf (count));
+            count_label.add_css_class ("dim-label");
+            summary.append (count_label);
+            if (item.unavailable) {
+                summary.append (wrapped_label (_("Storage unavailable")));
+                if (folder != storage.default_folder)
+                    summary.append (wrapped_label (_("Choose Use default storage to recover this collection.")));
+            } else if (item.pending_reinstall && !item.eligible) {
+                summary.append (wrapped_label (_("Recorded builds are ready for reinstall.")));
+            }
+            if (item.mixed)
+                summary.append (wrapped_label (_("Contains unmanaged tools or files.")));
+            if (item.conflict != null)
+                summary.append (wrapped_label (item.conflict));
+
+            var details = new Gtk.Expander (_("Details")) {
+                child = path_details (item.source, item.destination)
+            };
+            summary.append (details);
+            choices.set (item, check);
+            check.toggled.connect (() => {
+                if (item.mixed)
+                    mixed_consent.active = false;
+                update_response ();
+            });
+            return row;
+        }
+
+        private static Gtk.Widget path_details (string source, string destination) {
+            var paths = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) { margin_top = 6 };
+            foreach (var value in new string[] {
+                _("Source: %s").printf (source),
+                _("Destination: %s").printf (destination)
+            }) {
+                var label = wrapped_label (value);
+                label.selectable = true;
+                paths.append (label);
+            }
+            return paths;
+        }
+
         private void update_response () {
-            var selected = false;
-            var consent = true;
+            int selected = 0, recover = 0, reinstall = 0;
+            bool needs_consent = false;
             foreach (var entry in choices.entries) {
                 if (!entry.value.active)
                     continue;
-                selected = true;
-                if (entry.key.mixed && !mixed_consent.active)
-                    consent = false;
+                selected++;
+                if (entry.key.unavailable)
+                    recover++;
+                else if (entry.key.pending_reinstall && !entry.key.eligible)
+                    reinstall++;
+                else
+                    needs_consent |= entry.key.mixed;
             }
-            set_response_enabled ("apply", selected && consent);
+            mixed_consent.visible = needs_consent;
+            string label;
+            if (selected == 0)
+                label = _("Move collections");
+            else if (recover == selected)
+                label = ngettext ("Recover %d collection", "Recover %d collections", selected).printf (selected);
+            else if (reinstall == selected)
+                label = ngettext ("Review %d collection", "Review %d collections", selected).printf (selected);
+            else if (recover + reinstall == 0)
+                label = ngettext ("Move %d collection", "Move %d collections", selected).printf (selected);
+            else
+                label = ngettext ("Apply to %d collection", "Apply to %d collections", selected).printf (selected);
+            set_response_label ("apply", label);
+            set_response_enabled ("apply", selected > 0 && (!needs_consent || mixed_consent.active));
         }
 
         private async void apply (Gtk.Widget parent) {

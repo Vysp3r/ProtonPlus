@@ -88,6 +88,41 @@ void click_button (Gtk.Widget root, string label) {
     button.clicked ();
 }
 
+Gtk.CheckButton? storage_checkbox (Gtk.Widget root, string title) {
+    return find_widget (root, (widget) => {
+        var checkbox = widget as Gtk.CheckButton;
+        var label = checkbox?.child as Gtk.Label;
+        return label?.label == title;
+    }) as Gtk.CheckButton;
+}
+
+void write_storage_build (Models.Tools.ProviderTool tool, string path, string tag) {
+    var build = Path.build_filename (path, tag);
+    assert (DirUtils.create_with_parents (build, 0700) == 0);
+    var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = tag };
+    assert (legacy.save (build));
+}
+
+void add_storage_launchers (Gee.LinkedList<Models.Launcher> launchers, Models.Providers.ProviderDefinition definition,
+    string root) {
+    for (int i = 1; i <= 12; i++) {
+        var name = "zz-launcher-%02d".printf (i);
+        var path = Path.build_filename (root, name, "compatibilitytools.d");
+        assert (DirUtils.create_with_parents (path, 0700) == 0);
+        string title = i == 1 ? "Heroic Games Launcher" : i == 2 ? "Lutris" : "Launcher %02d".printf (i);
+        var kind = i == 1 ? Models.Launcher.InstallationTypes.FLATPAK : Models.Launcher.InstallationTypes.SYSTEM;
+        var launcher = new Models.Launcher (title, kind, "", { Path.get_dirname (path) }, name);
+        var group = new Models.Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
+        group.tools = new Gee.LinkedList<Models.Tool> ();
+        var tool = Models.Providers.ProviderCatalog.create_tool (definition, group);
+        assert (tool != null);
+        group.tools.add ((!) tool);
+        launcher.groups = { group };
+        launchers.add (launcher);
+        write_storage_build ((!) tool, path, "GE-Proton9-12");
+    }
+}
+
 int main (string[] args) {
     Environment.set_variable ("GSETTINGS_BACKEND", "memory", true);
     if (!Gtk.init_check ())
@@ -136,12 +171,14 @@ int check_preferences (string root) throws Error {
     assert (tool != null);
     group.tools.add ((!) tool);
     native_steam.groups = { group };
+    add_storage_launchers (launchers, (!) definition, root);
     var collections = Services.ToolStorage.bind (launchers, storage);
+    assert (collections.size == 13);
     var collection = collections[0];
     var tool_root = Path.build_filename (collection.root, "GE-Proton9-12");
-    assert (DirUtils.create_with_parents (tool_root, 0700) == 0);
-    var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = "GE-Proton9-12" };
-    assert (legacy.save (tool_root));
+    foreach (var tag in new string[] { "GE-Proton9-12", "GE-Proton9-13", "GE-Proton9-14" })
+        write_storage_build ((!) tool, collection.root, tag);
+    assert (DirUtils.create (Path.build_filename (collection.root, "Custom build"), 0700) == 0);
     Services.InstallationService.instance.configure_compatibility_process_guard (
         new Services.CompatibilityProcessGuard (new ClearStorageProcessQuery ()));
 
@@ -189,21 +226,51 @@ int check_preferences (string root) throws Error {
     var review = window.visible_dialog as Adw.AlertDialog;
     assert (review != null && review.heading == "Move installed tools");
     assert (review.body.contains (sdcard) && review.body.contains ("Available space"));
-    var collection_choice = find_widget (review, (widget) => widget is Gtk.CheckButton &&
-        ((Gtk.CheckButton) widget).label == "Steam (System)") as Gtk.CheckButton;
-    assert (collection_choice != null && collection_choice.get_sensitive ());
-    assert (!review.get_response_enabled ("apply"));
+    var scroller = find_widget (review.extra_child, (widget) => widget is Gtk.ScrolledWindow) as Gtk.ScrolledWindow;
+    assert (scroller != null);
+    var scroll = scroller.vadjustment;
+    assert (scroll.upper > scroll.page_size);
+    var collection_choice = storage_checkbox (review, "Steam (System)");
+    var second_choice = storage_checkbox (review, "Heroic Games Launcher (Flatpak)");
+    var last_choice = storage_checkbox (review, "Launcher 12 (System)");
+    var consent = storage_checkbox (review, "Include unmanaged files in the selected collections");
+    var details = find_widget (review, (widget) => widget is Gtk.Expander &&
+        ((Gtk.Expander) widget).label == "Details") as Gtk.Expander;
+    assert (details != null && !details.expanded && !details.child.get_mapped ());
+    details.expanded = true;
+    settle ();
+    assert (details.child.get_mapped ());
+    details.expanded = false;
+    assert (collection_choice != null && second_choice != null && last_choice != null && consent != null);
+    assert (!consent.get_mapped () && !review.get_response_enabled ("apply"));
     collection_choice.active = true;
+    assert (consent.visible && !consent.is_ancestor (scroller));
+    assert (review.get_response_label ("apply") == "Move 1 collection");
+    assert (!review.get_response_enabled ("apply"));
+    second_choice.active = true;
+    consent.active = true;
+    assert (review.get_response_label ("apply") == "Move 2 collections");
     assert (review.get_response_enabled ("apply"));
+    assert (find_widget (review, (widget) => widget is Gtk.Label && ((Gtk.Label) widget).label == "3 builds") != null);
     settle ();
     snapshot_storage (window, review);
-    click_button (review, "Apply selected");
+
+    second_choice.active = false;
+    scroll.value = scroll.upper - scroll.page_size;
+    settle ();
+    assert (scroll.value > 0 && consent.get_mapped ());
+    last_choice.active = true;
+    assert (review.get_response_label ("apply") == "Move 2 collections");
+    assert (review.get_response_enabled ("apply"));
+    click_button (review, "Move 2 collections");
     for (int attempt = 0; attempt < 30 &&
         (!FileUtils.test (collection.root, FileTest.IS_SYMLINK) || window.visible_dialog != dialog); attempt++)
         settle ();
     assert (window.visible_dialog == dialog);
     assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK));
     assert (FileUtils.test (tool_root, FileTest.IS_DIR));
+    assert (FileUtils.test (collections[12].root, FileTest.IS_SYMLINK));
+    assert (!FileUtils.test (collections[1].root, FileTest.IS_SYMLINK));
 
     dialog.visible_page_name = "steam";
     settle ();
