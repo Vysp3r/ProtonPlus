@@ -92,24 +92,72 @@ namespace ProtonPlus.Widgets.Preferences {
         }
     }
 
-    internal class StorageMoveDialog : Adw.AlertDialog {
+    internal class StorageMoveDialog : Adw.Dialog {
         private Services.ToolStorage storage;
         private Gee.List<Services.ToolCollection> collections;
         private Gee.Map<Services.ToolStorageReview, Gtk.CheckButton> choices =
             new Gee.HashMap<Services.ToolStorageReview, Gtk.CheckButton> ();
+        private Gtk.Label storage_summary;
+        private Gtk.Box collection_rows;
         private Gtk.CheckButton mixed_consent;
+        private Gtk.Button apply_button;
         private bool working;
 
         public StorageMoveDialog (Services.ToolStorage storage, Gee.List<Services.ToolCollection> collections) {
-            Object (heading: _("Move installed tools"), body: _("Checking storage…"));
+            Object (title: _("Move installed tools"), content_width: 680, content_height: 590,
+                width_request: 300, height_request: 360);
             this.storage = storage;
             this.collections = collections;
-            add_response ("cancel", _("Cancel"));
-            add_response ("apply", _("Move collections"));
-            set_response_enabled ("apply", false);
-            set_response_appearance ("apply", Adw.ResponseAppearance.SUGGESTED);
-            close_response = "cancel";
-            can_close = false;
+
+            storage_summary = wrapped_label (_("Checking storage…"));
+            storage_summary.margin_start = 24;
+            storage_summary.margin_end = 24;
+            storage_summary.margin_top = 14;
+            storage_summary.margin_bottom = 14;
+            collection_rows = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
+                margin_start = 24, margin_end = 24, margin_top = 4, margin_bottom = 12
+            };
+            var scroller = new Gtk.ScrolledWindow () {
+                child = collection_rows, vexpand = true, hscrollbar_policy = Gtk.PolicyType.NEVER
+            };
+            var body = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+            body.append (storage_summary);
+            body.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+            body.append (scroller);
+
+            var footer = new Gtk.Box (Gtk.Orientation.VERTICAL, 10) {
+                margin_start = 24, margin_end = 24, margin_top = 12, margin_bottom = 12
+            };
+            mixed_consent = new Gtk.CheckButton () {
+                child = wrapped_label (_("Include unmanaged files in the selected collections")),
+                visible = false
+            };
+            mixed_consent.toggled.connect (update_response);
+            footer.append (mixed_consent);
+
+            var cancel_button = new Gtk.Button.with_label (_("Cancel"));
+            cancel_button.clicked.connect (() => close ());
+            apply_button = new Gtk.Button.with_label (_("Move collections")) {
+                sensitive = false, css_classes = { "suggested-action" }
+            };
+            var actions = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8) { halign = Gtk.Align.END };
+            actions.append (cancel_button);
+            actions.append (apply_button);
+            footer.append (actions);
+
+            var toolbar = new Adw.ToolbarView () { content = body, bottom_bar_style = Adw.ToolbarStyle.RAISED };
+            toolbar.add_top_bar (new Adw.HeaderBar () { show_end_title_buttons = false });
+            toolbar.add_bottom_bar (footer);
+            child = toolbar;
+            set_focus (cancel_button);
+            set_default_widget (apply_button);
+
+            var narrow = new Adw.Breakpoint (new Adw.BreakpointCondition.length (
+                Adw.BreakpointConditionLengthType.MAX_WIDTH, 400, Adw.LengthUnit.PX
+            ));
+            narrow.add_setter (actions, "orientation", Gtk.Orientation.VERTICAL);
+            narrow.add_setter (actions, "halign", Gtk.Align.FILL);
+            add_breakpoint ((owned) narrow);
         }
 
         public static void show_error (Gtk.Widget parent, string message) {
@@ -128,6 +176,12 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         public async void present_review (Gtk.Widget parent) {
+            var opener = WeakRef (parent);
+            apply_button.clicked.connect (() => {
+                var widget = opener.get () as Gtk.Widget;
+                if (widget?.get_root () != null && close ())
+                    apply.begin (widget);
+            });
             present_at (this, parent);
             try {
                 string folder = "";
@@ -151,42 +205,29 @@ namespace ProtonPlus.Widgets.Preferences {
                 if (!get_mapped ())
                     return;
                 populate (review, folder, space);
-                can_close = true;
-                string response = yield choose (parent, null);
-                if (response == "apply" && parent.get_root () != null)
-                    yield apply (parent);
             } catch (Error e) {
+                if (!get_mapped ())
+                    return;
                 force_close ();
-                if (parent.get_mapped ())
+                if (parent.get_root () != null)
                     show_error (parent, e.message);
             }
         }
 
         private void populate (Gee.List<Services.ToolStorageReview> review, string folder, string space) {
-            body = _("Destination folder: %s\nAvailable space: %s").printf (folder, space);
+            storage_summary.label = _("Destination folder: %s\nAvailable space: %s").printf (folder, space);
             if (review.is_empty) {
-                body += "\n\n" + _("No installed collections are eligible to move.");
+                collection_rows.append (new Adw.StatusPage () {
+                    title = _("No installed collections are eligible to move."),
+                    vexpand = true
+                });
                 return;
             }
-            var content = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-            var footer = new Gtk.Box (Gtk.Orientation.VERTICAL, 12);
-            var list = new Gtk.ScrolledWindow () {
-                child = content, min_content_height = 100, max_content_height = 280,
-                propagate_natural_height = true, hscrollbar_policy = Gtk.PolicyType.NEVER
-            };
-            footer.append (list);
-            mixed_consent = new Gtk.CheckButton () {
-                child = wrapped_label (_("Include unmanaged files in the selected collections")),
-                visible = false
-            };
-            mixed_consent.toggled.connect (update_response);
-            footer.append (mixed_consent);
             foreach (var item in review) {
-                if (content.get_first_child () != null)
-                    content.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
-                content.append (collection_row (item, folder));
+                if (collection_rows.get_first_child () != null)
+                    collection_rows.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+                collection_rows.append (collection_row (item, folder));
             }
-            extra_child = footer;
         }
 
         private static Gtk.Label wrapped_label (string text) {
@@ -197,12 +238,14 @@ namespace ProtonPlus.Widgets.Preferences {
 
         private Gtk.Widget collection_row (Services.ToolStorageReview item, string folder) {
             var row = new Gtk.Box (Gtk.Orientation.VERTICAL, 4) { margin_top = 8, margin_bottom = 8 };
+            var heading = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+            row.append (heading);
             var check = new Gtk.CheckButton () {
-                child = wrapped_label (item.collection.title ()),
+                child = wrapped_label (item.collection.title ()), hexpand = true,
                 sensitive = item.conflict == null && (item.unavailable ?
                     folder == storage.default_folder : item.eligible || item.pending_reinstall)
             };
-            row.append (check);
+            heading.append (check);
             var summary = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { margin_start = 24 };
             row.append (summary);
 
@@ -212,7 +255,8 @@ namespace ProtonPlus.Widgets.Preferences {
                 ? ngettext ("%d recorded build", "%d recorded builds", count).printf (count)
                 : ngettext ("%d build", "%d builds", count).printf (count));
             count_label.add_css_class ("dim-label");
-            summary.append (count_label);
+            count_label.xalign = 1;
+            heading.append (count_label);
             if (item.unavailable) {
                 summary.append (wrapped_label (_("Storage unavailable")));
                 if (folder != storage.default_folder)
@@ -277,8 +321,8 @@ namespace ProtonPlus.Widgets.Preferences {
                 label = ngettext ("Move %d collection", "Move %d collections", selected).printf (selected);
             else
                 label = ngettext ("Apply to %d collection", "Apply to %d collections", selected).printf (selected);
-            set_response_label ("apply", label);
-            set_response_enabled ("apply", selected > 0 && (!needs_consent || mixed_consent.active));
+            apply_button.label = label;
+            apply_button.sensitive = selected > 0 && (!needs_consent || mixed_consent.active);
         }
 
         private async void apply (Gtk.Widget parent) {

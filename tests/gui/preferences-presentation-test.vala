@@ -109,8 +109,10 @@ void add_storage_launchers (Gee.LinkedList<Models.Launcher> launchers, Models.Pr
         var name = "zz-launcher-%02d".printf (i);
         var path = Path.build_filename (root, name, "compatibilitytools.d");
         assert (DirUtils.create_with_parents (path, 0700) == 0);
-        string title = i == 1 ? "Heroic Games Launcher" : i == 2 ? "Lutris" : "Launcher %02d".printf (i);
-        var kind = i == 1 ? Models.Launcher.InstallationTypes.FLATPAK : Models.Launcher.InstallationTypes.SYSTEM;
+        string[] names = { "Heroic Games Launcher", "Lutris", "Bottles", "Heroic Games Launcher", "Lutris" };
+        string title = i <= names.length ? names[i - 1] : "Launcher %02d".printf (i);
+        var kind = i == 1 || i == 3 || i == 5
+            ? Models.Launcher.InstallationTypes.FLATPAK : Models.Launcher.InstallationTypes.SYSTEM;
         var launcher = new Models.Launcher (title, kind, "", { Path.get_dirname (path) }, name);
         var group = new Models.Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
         group.tools = new Gee.LinkedList<Models.Tool> ();
@@ -183,8 +185,8 @@ int check_preferences (string root) throws Error {
         new Services.CompatibilityProcessGuard (new ClearStorageProcessQuery ()));
 
     var window = new Adw.Window () {
-        default_width = 420,
-        default_height = 680,
+        default_width = 900,
+        default_height = 740,
         content = new Gtk.Box (Gtk.Orientation.VERTICAL, 0)
     };
     window.present ();
@@ -223,10 +225,16 @@ int check_preferences (string root) throws Error {
     assert (move != null && move.get_mapped ());
     move.activated ();
     settle ();
-    var review = window.visible_dialog as Adw.AlertDialog;
-    assert (review != null && review.heading == "Move installed tools");
-    assert (review.body.contains (sdcard) && review.body.contains ("Available space"));
-    var scroller = find_widget (review.extra_child, (widget) => widget is Gtk.ScrolledWindow) as Gtk.ScrolledWindow;
+    var review = window.visible_dialog;
+    assert (review != null && review.title == "Move installed tools");
+    assert (review.child.get_width () >= 640);
+    assert (find_widget (review, (widget) => {
+        var label = widget as Gtk.Label;
+        return label != null && label.label.contains (sdcard) && label.label.contains ("Available space");
+    }) != null);
+    var apply = review.get_default_widget () as Gtk.Button;
+    assert (apply != null);
+    var scroller = find_widget (review, (widget) => widget is Gtk.ScrolledWindow) as Gtk.ScrolledWindow;
     assert (scroller != null);
     var scroll = scroller.vadjustment;
     assert (scroll.upper > scroll.page_size);
@@ -242,26 +250,35 @@ int check_preferences (string root) throws Error {
     assert (details.child.get_mapped ());
     details.expanded = false;
     assert (collection_choice != null && second_choice != null && last_choice != null && consent != null);
-    assert (!consent.get_mapped () && !review.get_response_enabled ("apply"));
+    assert (!consent.get_mapped () && !apply.sensitive);
     collection_choice.active = true;
     assert (consent.visible && !consent.is_ancestor (scroller));
-    assert (review.get_response_label ("apply") == "Move 1 collection");
-    assert (!review.get_response_enabled ("apply"));
+    assert (apply.label == "Move 1 collection");
+    assert (!apply.sensitive);
     second_choice.active = true;
     consent.active = true;
-    assert (review.get_response_label ("apply") == "Move 2 collections");
-    assert (review.get_response_enabled ("apply"));
+    assert (apply.label == "Move 2 collections");
+    assert (apply.sensitive);
     assert (find_widget (review, (widget) => widget is Gtk.Label && ((Gtk.Label) widget).label == "3 builds") != null);
     settle ();
     snapshot_storage (window, review);
+
+    window.set_default_size (380, 620);
+    for (int attempt = 0; attempt < 20 && review.child.get_width () > 380; attempt++)
+        settle ();
+    assert (review.child.get_width () <= 380);
+    var actions = apply.get_parent () as Gtk.Box;
+    assert (actions != null && actions.orientation == Gtk.Orientation.VERTICAL);
+    assert (apply.get_mapped () && consent.get_mapped ());
+    assert (!apply.is_ancestor (scroller) && !consent.is_ancestor (scroller));
 
     second_choice.active = false;
     scroll.value = scroll.upper - scroll.page_size;
     settle ();
     assert (scroll.value > 0 && consent.get_mapped ());
     last_choice.active = true;
-    assert (review.get_response_label ("apply") == "Move 2 collections");
-    assert (review.get_response_enabled ("apply"));
+    assert (apply.label == "Move 2 collections");
+    assert (apply.sensitive);
     click_button (review, "Move 2 collections");
     for (int attempt = 0; attempt < 30 &&
         (!FileUtils.test (collection.root, FileTest.IS_SYMLINK) || window.visible_dialog != dialog); attempt++)
@@ -272,6 +289,7 @@ int check_preferences (string root) throws Error {
     assert (FileUtils.test (collections[12].root, FileTest.IS_SYMLINK));
     assert (!FileUtils.test (collections[1].root, FileTest.IS_SYMLINK));
 
+    window.set_default_size (420, 680);
     dialog.visible_page_name = "steam";
     settle ();
     var native_group = find_widget (dialog, (widget) => widget is Adw.PreferencesGroup &&
