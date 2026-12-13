@@ -250,8 +250,11 @@ namespace ProtonPlus.Services {
             SourceFunc resume = reserve_storage_operation.callback;
             new Thread<void> ("tool-storage-lock", () => {
                 try {
-                    lease = storage.lock (false);
                     var collection = storage.collection_for_path (job.tool.group, path);
+                    bool exclusive = false;
+                    foreach (var candidate in job.tool.group.storage_collections)
+                        exclusive |= SharedToolPayload.supports (candidate);
+                    lease = storage.lock (exclusive);
                     var error = collection == null ? null : storage.collection_error (collection);
                     if (error != null)
                         throw new IOError.NOT_MOUNTED (error);

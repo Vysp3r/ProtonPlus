@@ -148,19 +148,83 @@ namespace ProtonPlus.Services {
         // Copy and compare through a single sorted traversal. Checksums cover
         // contents and names, while lstat keeps links as literal payloads.
         internal static string fingerprint (string source, string? destination = null,
-            string? published_path = null, string? launcher_path = null) throws Error {
+            string? published_path = null, string? launcher_path = null, Gee.Set<string>? omit = null,
+            bool launcher_metadata_only = false) throws Error {
             Posix.Stat info;
             if (Posix.lstat (source, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
                 throw failure (source);
             reject_mounts (source);
             var checksum = new Checksum (ChecksumType.SHA256);
-            visit (source, destination, info.st_dev, checksum, true, source, published_path, launcher_path);
+            visit (source, destination, info.st_dev, checksum, true, source, published_path, launcher_path,
+                omit, launcher_metadata_only);
             return checksum.get_string ();
+        }
+
+        // Payload comparison deliberately omits launcher-owned files at the
+        // root. Write bits are ignored because the shared copy is sealed.
+        internal static string payload_fingerprint (string source, bool seal, out uint64 bytes,
+            Cancellable? cancellable = null) throws Error {
+            var physical = Posix.realpath (source);
+            Posix.Stat info = {};
+            if (physical == null || Posix.lstat (source, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
+                throw failure (source);
+            reject_mounts (physical);
+            var checksum = new Checksum (ChecksumType.SHA256);
+            bytes = 0;
+            visit_payload (source, source, info.st_dev, checksum, seal, ref bytes, cancellable);
+            return checksum.get_string ();
+        }
+
+        private static void visit_payload (string root, string path, Posix.dev_t device, Checksum checksum, bool seal,
+            ref uint64 bytes, Cancellable? cancellable) throws Error {
+            cancellable?.set_error_if_cancelled ();
+            Posix.Stat info;
+            if (Posix.lstat (path, out info) != 0)
+                throw failure (path);
+            if (info.st_dev != device)
+                throw new IOError.BUSY (_("A filesystem is mounted inside %s.").printf (path));
+
+            var signature = new Variant ("(su)", path == root ? "" : Path.get_basename (path),
+                path == root ? 0u : (uint) (info.st_mode & 0177555)).print (false);
+            checksum.update (signature.data, signature.length);
+            if (Posix.S_ISDIR (info.st_mode)) {
+                foreach (var name in SharedToolPayload.payload_names (path, path == root)) {
+                    var child = Path.build_filename (path, name);
+                    if (SharedToolPayload.generated_python_cache (child)) {
+                        if (seal)
+                            delete_tree (child);
+                    } else {
+                        visit_payload (root, child, device, checksum, seal, ref bytes, cancellable);
+                    }
+                }
+                checksum.update ({ 0 }, 1);
+            } else if (Posix.S_ISREG (info.st_mode)) {
+                var hash = digest (path, cancellable);
+                checksum.update (hash.data, hash.length);
+                bytes += (uint64) info.st_size;
+            } else if (Posix.S_ISLNK (info.st_mode)) {
+                var target = FileUtils.read_link (path);
+                var canonical = Filename.canonicalize (target, Path.get_dirname (path));
+                if (Path.is_absolute (target) || !canonical.has_prefix (root + "/") ||
+                    SharedToolPayload.is_private (canonical.substring (root.length + 1).split ("/", 2)[0]))
+                    throw new IOError.NOT_SUPPORTED (_("The link at %s points outside the shared payload.").printf (path));
+                var link = new Variant.string (target).print (true);
+                checksum.update (link.data, link.length);
+                return;
+            } else {
+                throw new IOError.NOT_SUPPORTED (_("Unsupported file type at %s.").printf (path));
+            }
+
+            if (seal) {
+                if (Posix.chmod (path, info.st_mode & 0555) != 0)
+                    throw failure (path);
+                sync (path);
+            }
         }
 
         private static void visit (string source, string? destination, Posix.dev_t device,
             Checksum checksum, bool root, string source_root, string? published_path,
-            string? launcher_path) throws Error {
+            string? launcher_path, Gee.Set<string>? omit = null, bool launcher_metadata_only = false) throws Error {
             Posix.Stat info;
             if (Posix.lstat (source, out info) != 0)
                 throw failure (source);
@@ -183,6 +247,9 @@ namespace ProtonPlus.Services {
                     if (root && (Utils.Filesystem.is_tool_transaction_artifact (name) ||
                         name.has_prefix (StandardArchiveWorkflow.REPLACEMENT_PREFIX) || name == SteamKeyRepair.JOURNAL))
                         throw new IOError.BUSY (_("Finish the interrupted tool operation at %s before moving it.").printf (source));
+                    if (root && ((omit != null && omit.contains (name)) ||
+                        (launcher_metadata_only && !SharedToolPayload.is_private (name))))
+                        continue;
                     names.add (name);
                 }
                 names.sort ((a, b) => strcmp (a, b));

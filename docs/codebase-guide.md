@@ -224,21 +224,28 @@ instructions between the snapshot and the filesystem mutation.
 
 `ToolStorage` keeps the folder preference, launcher-link ownership, move
 journals, and reinstall records under local ProtonPlus data storage. The
-default payload folder is `$XDG_DATA_HOME/ProtonPlus/tools`. Collection
-directories use the category and physical launcher target ID. The launcher
-continues to discover tools through its expected path.
+default payload folder is `$XDG_DATA_HOME/ProtonPlus/tools`. Launcher
+collections use the category and physical target ID. Shared payloads live
+alongside those collections under the category, keyed by build and payload
+hash. The launcher discovers tools through its expected path.
 
 GUI and CLI mutations share a process lock with collection moves. A move copies
 and checks the directory tree, probes launcher access, then exchanges the
 launcher path with a prepared symlink. Discovery reconciles an interrupted
 move using its journal. Reinstall records retain the original directory,
 release, variant, and Steam compatibility-tool key if a drive goes missing.
+The move review compares eligible GE-Proton payloads and estimates space
+savings for the checked collections. The staged launcher entries keep their
+own manifests, receipts, and settings files. They link to the verified
+read-only payload. A Flatpak read-only grant requires confirmation in the
+move dialog. The shared payload is eligible for cleanup after its last
+entry and any transaction backup disappear.
 
-For fresh installs, the standard archive transaction can reflink payload
-files from a managed copy of the same verified archive. Each clone is compared
-with the extracted payload before promotion. The extracted file remains in
-staging when a clone is unavailable or differs. The archive transaction owns
-metadata and manifest preparation for each target.
+Fresh installs into managed Steam and Lutris collections can share eligible
+GE-Proton payloads through the standard archive transaction. Other builds can
+reflink matching files from a managed copy of the same verified archive.
+Each clone is compared with the extracted file before promotion. The archive
+transaction owns metadata and manifest preparation for each target.
 
 ### Download recovery
 

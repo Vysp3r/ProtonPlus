@@ -110,6 +110,12 @@ namespace ProtonPlus.Services {
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             }
 
+            if (!replace_existing && job.state != InstallJob.State.BUSY_UPDATING) {
+                var shared_code = yield share_staged_payload (job, archive, staged_install_path);
+                if (shared_code != ReturnCode.RUNNER_INSTALLED)
+                    return yield archive_support.complete_attempt (shared_code, archive);
+            }
+
             var destination_code = yield InstallationService.instance.validate_install_destination (job);
             if (destination_code != ReturnCode.RUNNER_INSTALLED)
                 return yield archive_support.complete_attempt (destination_code, archive);
@@ -188,6 +194,40 @@ namespace ProtonPlus.Services {
             if (job.recovery_archive_digest != "" && job.verified_archive_digest != job.recovery_archive_digest) {
                 job.error_message = _("The available archive differs from the recorded build.");
                 return ReturnCode.INVALID_DATA;
+            }
+            return ReturnCode.RUNNER_INSTALLED;
+        }
+
+        private async ReturnCode share_staged_payload (InstallJob job, ArchiveOperation archive, string staged) {
+            var storage = job.tool.group.storage;
+            if (storage == null || job.verified_archive_digest == "")
+                return ReturnCode.RUNNER_INSTALLED;
+            var cancellable = job.get_cancellable ();
+            Error? failure = null;
+            SourceFunc resume = share_staged_payload.callback;
+            new Thread<void> ("tool-storage-share", () => {
+                try {
+                    var collection = storage.collection_for_path (job.tool.group, job.install_location);
+                    if (collection != null && SharedToolPayload.supports (collection) && storage.is_managed (collection)) {
+                        var payload = SharedToolPayload.inspect (staged, job.tool.provider_id, job.release.source_tag,
+                            cancellable);
+                        if (payload != null) {
+                            archive.payload_storage = storage;
+                            archive.payload_collection = collection;
+                            storage.share_fresh_payload (collection, staged, payload, job.verified_archive_digest, cancellable);
+                        }
+                    }
+                } catch (Error e) {
+                    failure = e;
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (job.canceled || failure is IOError.CANCELLED)
+                return ReturnCode.EXTRACTION_FAILED;
+            if (failure != null) {
+                job.error_message = failure.message;
+                return ReturnCode.FILESYSTEM_ERROR;
             }
             return ReturnCode.RUNNER_INSTALLED;
         }

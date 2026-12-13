@@ -113,6 +113,7 @@ namespace ProtonPlus.Widgets.Preferences {
         private Gtk.Label storage_summary;
         private Gtk.Box collection_rows;
         private Gtk.CheckButton mixed_consent;
+        private Gtk.Label sharing_summary;
         private Gtk.Button apply_button;
         private bool working;
 
@@ -147,6 +148,9 @@ namespace ProtonPlus.Widgets.Preferences {
             };
             mixed_consent.toggled.connect (update_response);
             footer.append (mixed_consent);
+            sharing_summary = wrapped_label ("");
+            sharing_summary.visible = false;
+            footer.append (sharing_summary);
 
             var cancel_button = new Gtk.Button.with_label (_("Cancel"));
             cancel_button.clicked.connect (() => close ());
@@ -214,7 +218,7 @@ namespace ProtonPlus.Widgets.Preferences {
                 if (failure != null)
                     throw (owned) failure;
                 yield storage.recover_interrupted (collections);
-                var review = yield storage.review (collections, folder);
+                var review = yield storage.review (collections, folder, true);
                 if (!get_mapped ())
                     return;
                 populate (review, folder, space);
@@ -323,6 +327,16 @@ namespace ProtonPlus.Widgets.Preferences {
                     needs_consent |= entry.key.mixed;
             }
             mixed_consent.visible = needs_consent;
+            int shared_entries;
+            uint64 saved_bytes;
+            var sharing = shared_selection (out shared_entries, out saved_bytes);
+            sharing_summary.visible = !sharing.is_empty;
+            if (sharing_summary.visible) {
+                var entries = ngettext ("%d launcher entry", "%d launcher entries", shared_entries).printf (shared_entries);
+                var payloads = ngettext ("%d shared copy", "%d shared copies", sharing.size).printf (sharing.size);
+                sharing_summary.label = _("%s → %s\nEstimated space saved: %s").printf (
+                    entries, payloads, GLib.format_size (saved_bytes));
+            }
             string label;
             if (selected == 0)
                 label = _("Move collections");
@@ -338,6 +352,36 @@ namespace ProtonPlus.Widgets.Preferences {
             apply_button.sensitive = selected > 0 && (!needs_consent || mixed_consent.active);
         }
 
+        private Gee.Set<string> shared_selection (out int entries, out uint64 bytes) {
+            var counts = new Gee.HashMap<string, int> ();
+            var sizes = new Gee.HashMap<string, uint64?> ();
+            var existing = new Gee.HashSet<string> ();
+            foreach (var choice in choices.entries) {
+                if (!choice.value.active || !choice.key.eligible)
+                    continue;
+                existing.add_all (choice.key.existing_payloads);
+                var category = Path.get_dirname (choice.key.destination);
+                foreach (var payload in choice.key.payloads.values) {
+                    var target = payload.path_in (category);
+                    counts.set (target, counts.get (target) + 1);
+                    sizes.set (target, payload.bytes);
+                }
+            }
+
+            entries = 0;
+            bytes = 0;
+            var selected = new Gee.HashSet<string> ();
+            foreach (var candidate in counts.entries) {
+                var copies_saved = candidate.value - (existing.contains (candidate.key) ? 0 : 1);
+                if (copies_saved == 0)
+                    continue;
+                selected.add (candidate.key);
+                entries += candidate.value;
+                bytes += ((!) sizes.get (candidate.key)) * copies_saved;
+            }
+            return selected;
+        }
+
         private async void apply (Gtk.Widget parent) {
             if (working)
                 return;
@@ -350,6 +394,9 @@ namespace ProtonPlus.Widgets.Preferences {
             present_at (progress, parent);
             var recovered = new Gee.ArrayList<Services.ToolCollection> ();
             var failures = new Gee.ArrayList<string> ();
+            int shared_entries;
+            uint64 saved_bytes;
+            var share = shared_selection (out shared_entries, out saved_bytes);
             foreach (var entry in choices.entries) {
                 if (!entry.value.active)
                     continue;
@@ -359,9 +406,8 @@ namespace ProtonPlus.Widgets.Preferences {
                     continue;
                 }
                 try {
-                    yield storage.relocate (item, mixed_consent.active, item.unavailable,
-                        Services.InstallationService.instance);
-                    if (item.unavailable)
+                    var moved = yield move_with_access (parent, item, share);
+                    if (moved && item.unavailable)
                         recovered.add (item.collection);
                 } catch (Error e) {
                     failures.add (_("%s — %s").printf (item.collection.title (), e.message));
@@ -377,6 +423,34 @@ namespace ProtonPlus.Widgets.Preferences {
                     return;
                 yield offer_reinstall (parent, collection);
             }
+        }
+
+        private async bool move_with_access (Gtk.Widget parent, Services.ToolStorageReview item,
+            Gee.Set<string> share) throws Error {
+            var attempted = new Gee.HashSet<string> ();
+            while (parent.get_mapped ()) {
+                try {
+                    yield storage.relocate (item, mixed_consent.active, item.unavailable,
+                        Services.InstallationService.instance, share);
+                    return true;
+                } catch (Error e) {
+                    var grant = item.flatpak_grant;
+                    if (grant == null || !attempted.add (grant.app_id))
+                        throw e;
+                    var permission = new Adw.AlertDialog (_("Allow the launcher to read tool storage?"),
+                        _("%s needs access to this folder to run the moved tools. This grants the Flatpak read-only access for your user.\n\n%s")
+                            .printf (grant.launcher, grant.folder));
+                    permission.add_response ("cancel", _("Cancel"));
+                    permission.add_response ("grant", _("Grant Access and Retry"));
+                    permission.set_response_appearance ("grant", Adw.ResponseAppearance.SUGGESTED);
+                    permission.close_response = "cancel";
+                    present_at (permission, parent);
+                    if ((yield permission.choose (parent, null)) != "grant" || !parent.get_mapped ())
+                        return false;
+                    yield grant.apply ();
+                }
+            }
+            return false;
         }
 
         private async void offer_reinstall (Gtk.Widget parent, Services.ToolCollection collection) {

@@ -100,15 +100,26 @@ Gtk.CheckButton? storage_checkbox (Gtk.Widget root, string title) {
     }) as Gtk.CheckButton;
 }
 
-void write_storage_build (Models.Tools.ProviderTool tool, string path, string tag) {
+void write_storage_build (Models.Tools.ProviderTool tool, string path, string tag, bool shareable = false) throws Error {
     var build = Path.build_filename (path, tag);
     assert (DirUtils.create_with_parents (build, 0700) == 0);
     var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = tag };
     assert (legacy.save (build));
+    if (shareable) {
+        var prefix = Path.build_filename (build, "files", "share", "default_pfx");
+        assert (DirUtils.create_with_parents (prefix, 0755) == 0);
+        FileUtils.set_contents (Path.build_filename (prefix, "system.reg"), "System registry fixture");
+        FileUtils.set_contents (Path.build_filename (prefix, "user.reg"), "User registry fixture");
+        FileUtils.set_contents (Path.build_filename (build, "version"), "123 " + tag + "\n");
+        FileUtils.set_contents (Path.build_filename (build, "toolmanifest.vdf"), "\"manifest\" { \"require_tool_appid\" \"4183110\" }");
+        var proton = Path.build_filename (build, "proton");
+        FileUtils.set_contents (proton, "#!/bin/sh\nexit 0\n");
+        assert (Posix.chmod (proton, 0755) == 0);
+    }
 }
 
 void add_storage_launchers (Gee.LinkedList<Models.Launcher> launchers, Models.Providers.ProviderDefinition definition,
-    string root) {
+    string root) throws Error {
     for (int i = 1; i <= 12; i++) {
         var name = "zz-launcher-%02d".printf (i);
         var path = Path.build_filename (root, name, "compatibilitytools.d");
@@ -117,7 +128,8 @@ void add_storage_launchers (Gee.LinkedList<Models.Launcher> launchers, Models.Pr
         string title = i <= names.length ? names[i - 1] : "Launcher %02d".printf (i);
         var kind = i == 1 || i == 3 || i == 5
             ? Models.Launcher.InstallationTypes.FLATPAK : Models.Launcher.InstallationTypes.SYSTEM;
-        var launcher = new Models.Launcher (title, kind, "", { Path.get_dirname (path) }, name);
+        var family = i == 2 ? Models.Launchers.Lutris.FAMILY_ID : name;
+        var launcher = new Models.Launcher (title, kind, "", { Path.get_dirname (path) }, name, null, null, family);
         var group = new Models.Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
         group.tools = new Gee.LinkedList<Models.Tool> ();
         var tool = Models.Providers.ProviderCatalog.create_tool (definition, group);
@@ -125,7 +137,7 @@ void add_storage_launchers (Gee.LinkedList<Models.Launcher> launchers, Models.Pr
         group.tools.add ((!) tool);
         launcher.groups = { group };
         launchers.add (launcher);
-        write_storage_build ((!) tool, path, "GE-Proton9-12");
+        write_storage_build ((!) tool, path, "GE-Proton9-12", i == 2);
     }
 }
 
@@ -183,7 +195,7 @@ int check_preferences (string root) throws Error {
     var collection = collections[0];
     var tool_root = Path.build_filename (collection.root, "GE-Proton9-12");
     foreach (var tag in new string[] { "GE-Proton9-12", "GE-Proton9-13", "GE-Proton9-14" })
-        write_storage_build ((!) tool, collection.root, tag);
+        write_storage_build ((!) tool, collection.root, tag, tag == "GE-Proton9-12");
     assert (DirUtils.create (Path.build_filename (collection.root, "Custom build"), 0700) == 0);
     Services.InstallationService.instance.configure_compatibility_process_guard (
         new Services.CompatibilityProcessGuard (new ClearStorageProcessQuery ()));
@@ -264,6 +276,12 @@ int check_preferences (string root) throws Error {
     assert (consent.visible && !consent.is_ancestor (scroller));
     assert (apply.label == "Move 1 collection");
     assert (!apply.sensitive);
+    var lutris_choice = storage_checkbox (review, "Lutris (System)");
+    assert (lutris_choice != null);
+    lutris_choice.active = true;
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.has_prefix ("2 launcher entries → 1 shared copy\nEstimated space saved: ")) != null);
+    lutris_choice.active = false;
     second_choice.active = true;
     consent.active = true;
     assert (apply.label == "Move 2 collections");

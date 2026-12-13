@@ -353,6 +353,8 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/tool-storage/interrupted-rollback-and-commit", () => run_storage_test (StorageCase.INTERRUPTED));
         Test.add_func ("/tool-storage/missing-drive-and-owned-recovery", () => run_storage_test (StorageCase.RECOVERY));
         Test.add_func ("/tool-storage/archive-install-and-independent-fallback", () => run_storage_test (StorageCase.ARCHIVE));
+        Test.add_func ("/tool-storage/shared-migration-and-lifetime", () => run_storage_test (StorageCase.SHARED_MOVE));
+        Test.add_func ("/tool-storage/shared-archive-transaction", () => run_storage_test (StorageCase.SHARED_ARCHIVE));
         Test.add_func ("/tool-storage/reflink-and-copy-fallback", test_clone_payload);
         Test.add_func ("/tool-storage/cross-process-exclusion", test_storage_cross_process);
         Test.add_func ("/tool-storage/subprocess/lock", storage_lock_subprocess);
@@ -451,7 +453,7 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/installer-transaction/final-removal-check-preserves-original", test_final_removal_check_preserves_original);
     }
 
-    private enum StorageCase { LEGACY, INTERRUPTED, RECOVERY, ARCHIVE }
+    private enum StorageCase { LEGACY, INTERRUPTED, RECOVERY, ARCHIVE, SHARED_MOVE, SHARED_ARCHIVE }
 
     private async void exercise_storage (StorageCase test, string root) throws Error {
         switch (test) {
@@ -466,6 +468,12 @@ namespace AppTests.InstallerTransactionTest {
             break;
         case StorageCase.ARCHIVE:
             yield test_storage_archive (root);
+            break;
+        case StorageCase.SHARED_MOVE:
+            yield test_shared_migration (root);
+            break;
+        case StorageCase.SHARED_ARCHIVE:
+            yield test_shared_archive (root);
             break;
         }
     }
@@ -488,9 +496,10 @@ namespace AppTests.InstallerTransactionTest {
         assert (delete_directory (root));
     }
 
-    private Models.Tools.ProviderTool storage_runner (string parent, string id) throws Error {
+    private Models.Tools.ProviderTool storage_runner (string parent, string id, string? target_family = null) throws Error {
         ToolStorageFiles.mkdir (parent);
-        var launcher = new Launcher (id, Launcher.InstallationTypes.SYSTEM, "", { parent }, id);
+        var launcher = new Launcher (id, Launcher.InstallationTypes.SYSTEM, "", { parent }, id,
+            null, null, target_family);
         var group = new Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
         var definition = new ProviderRegistry ().get_by_id ("proton-ge");
         var provider = ProviderCatalog.create_tool ((!) definition, group);
@@ -517,6 +526,170 @@ namespace AppTests.InstallerTransactionTest {
     private const string STORAGE_MANIFEST = """ "compatibilitytools" { "compat_tools" {
         "preserved-key" { "install_path" "." "display_name" "Fixture" }
     } } """;
+    private const string SHARED_TAG = "GE-Proton11-18";
+
+    private Gee.Map<string, string> shared_fixture (string runtime = "4183110") {
+        var files = new Gee.TreeMap<string, string> ();
+        files.set ("version", "123 " + SHARED_TAG + "\n");
+        files.set ("proton", "#!/bin/sh\nexit 0\n");
+        files.set ("files/share/default_pfx/user.reg", "registry fixture");
+        files.set ("files/share/default_pfx/system.reg", "registry fixture");
+        files.set ("files/bin/wine", "wine fixture");
+        files.set ("toolmanifest.vdf", "\"manifest\" { \"require_tool_appid\" \"" + runtime + "\" }");
+        files.set ("compatibilitytool.vdf", STORAGE_MANIFEST);
+        return files;
+    }
+
+    private void write_shared_fixture (Models.Tools.ProviderTool tool, string entry) throws Error {
+        foreach (var file in shared_fixture ().entries) {
+            var path = Path.build_filename (entry, file.key);
+            ToolStorageFiles.mkdir (Path.get_dirname (path));
+            FileUtils.set_contents (path, file.value);
+        }
+        assert (Posix.chmod (Path.build_filename (entry, "proton"), 0751) == 0);
+        assert (Posix.symlink ("wine", Path.build_filename (entry, "files", "bin", "wine64")) == 0);
+        var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = SHARED_TAG };
+        assert (legacy.save (entry));
+    }
+
+    private string shared_fixture_target (string entry) {
+        var proton = ToolStorageFiles.link_target (Path.build_filename (entry, "proton"));
+        return proton == "" ? "" : Path.get_dirname (proton);
+    }
+
+    private async void test_shared_migration (string root) throws Error {
+        var storage = storage_fixture (root);
+        var steam = storage_runner (Path.build_filename (root, "a"), "fixture-steam", Launchers.Steam.FAMILY_ID);
+        var lutris = storage_runner (Path.build_filename (root, "b"), "fixture-lutris", Launchers.Lutris.FAMILY_ID);
+        var modified = storage_runner (Path.build_filename (root, "c"), "fixture-modified", Launchers.Lutris.FAMILY_ID);
+        var collections = bind_storage (storage, { steam, lutris, modified });
+        var steam_path = Path.build_filename (collections[0].root, SHARED_TAG);
+        var lutris_path = Path.build_filename (collections[1].root, SHARED_TAG);
+        var modified_path = Path.build_filename (collections[2].root, SHARED_TAG);
+        write_shared_fixture (steam, steam_path);
+        write_shared_fixture (lutris, lutris_path);
+        write_shared_fixture (modified, modified_path);
+        foreach (var entry in new string[] { steam_path, lutris_path, modified_path }) {
+            var module = Path.build_filename (entry, "protonfixes");
+            ToolStorageFiles.mkdir (module);
+            FileUtils.set_contents (Path.build_filename (module, "fixture.py"), "value = 1\n");
+        }
+        var cache = Path.build_filename (steam_path, "protonfixes", "__pycache__");
+        ToolStorageFiles.mkdir (cache);
+        uint8[] bytecode_header = { 1, 2, '\r', '\n', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        FileUtils.set_data (Path.build_filename (cache, "fixture.cpython-313.pyc"), bytecode_header);
+        FileUtils.set_contents (Path.build_filename (modified_path, "files", "bin", "wine"), "local edit");
+
+        var drive = Path.build_filename (root, "first-drive");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var review = yield storage.review (collections, drive, true);
+        assert (review.size == 3);
+        var pool = review[0].shared_destination (SHARED_TAG);
+        assert (pool != null);
+        assert (review[1].shared_destination (SHARED_TAG) == pool);
+        assert (review[2].shared_destination (SHARED_TAG) != pool);
+        var selected = new Gee.HashSet<string> ();
+        selected.add (pool);
+
+        storage.checkpoint = (switched) => {
+            assert (!switched);
+            throw new IOError.CANCELLED ("fixture interruption");
+        };
+        try {
+            yield storage.relocate (review[0], false, false, InstallationService.instance, selected);
+            assert_not_reached ();
+        } catch (IOError.CANCELLED e) {
+        }
+        assert (FileUtils.test (pool, FileTest.IS_DIR));
+        assert (!FileUtils.test (Path.build_filename (steam_path, "proton"), FileTest.IS_SYMLINK));
+        storage.checkpoint = null;
+        yield storage.recover_interrupted (collections);
+        assert (!FileUtils.test (pool, FileTest.EXISTS));
+
+        foreach (var item in review)
+            yield storage.relocate (item, false, false, InstallationService.instance, selected);
+        assert (shared_fixture_target (steam_path) == pool);
+        assert (shared_fixture_target (lutris_path) == pool);
+        assert (shared_fixture_target (modified_path) == "");
+        string text;
+        FileUtils.get_contents (Path.build_filename (modified_path, "files", "bin", "wine"), out text);
+        assert (text == "local edit");
+        FileUtils.get_contents (Path.build_filename (steam_path, "compatibilitytool.vdf"), out text);
+        assert (text == STORAGE_MANIFEST);
+        assert (Utils.VDF.CompatibilityToolLoader.try_from_paths (steam_path, steam_path)?.internal_title == "preserved-key");
+        assert (ToolStorageFiles.identity (Path.build_filename (steam_path, "toolmanifest.vdf")) !=
+            ToolStorageFiles.identity (Path.build_filename (lutris_path, "toolmanifest.vdf")));
+        assert (ToolStorageFiles.link_target (Path.build_filename (pool, "files", "bin", "wine64")) == "wine");
+        assert (!FileUtils.test (Path.build_filename (pool, "protonfixes", "__pycache__"), FileTest.EXISTS));
+        Posix.Stat info;
+        assert (Posix.stat (Path.build_filename (steam_path, "proton"), out info) == 0 && (info.st_mode & 0777) == 0551);
+
+        var next = Path.build_filename (root, "second-drive");
+        ToolStorageFiles.mkdir (next);
+        storage.set_preferred_folder (next);
+        review = yield storage.review (collections, next, true);
+        assert (review.size == 3 && review[0].conflict == null);
+        yield storage.relocate (review[0], false, false, InstallationService.instance);
+        var next_pool = shared_fixture_target (steam_path);
+        assert (next_pool != pool && next_pool.has_prefix (next + "/") && FileUtils.test (next_pool, FileTest.IS_DIR));
+        assert (shared_fixture_target (lutris_path) == pool && FileUtils.test (pool, FileTest.IS_DIR));
+        var first_job = new FixtureJob (lutris, lutris_path, "unused.zip");
+        assert ((yield first_job.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (pool, FileTest.EXISTS) && FileUtils.test (next_pool, FileTest.IS_DIR));
+        var last_job = new FixtureJob (steam, steam_path, "unused.zip");
+        assert ((yield last_job.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (next_pool, FileTest.EXISTS));
+    }
+
+    private string shared_archive (string root, string name, string runtime = "4183110") throws Error {
+        var path = Path.build_filename (root, name);
+        var archive = new Archive.Write ();
+        assert (archive.set_format_zip () == Archive.Result.OK);
+        assert (archive.open_filename (path) == Archive.Result.OK);
+        foreach (var file in shared_fixture (runtime).entries) {
+            var entry = new Archive.Entry (archive);
+            entry.set_pathname (Path.build_filename (SHARED_TAG, file.key));
+            entry.set_filetype (Archive.FileType.IFREG);
+            entry.set_perm ((Archive.FileMode) (file.key == "proton" ? 0755 : 0644));
+            entry.set_size (file.value.data.length);
+            assert (archive.write_header (entry) == Archive.Result.OK);
+            assert (archive.write_data (file.value.data) == file.value.data.length);
+            assert (archive.finish_entry () == Archive.Result.OK);
+        }
+        assert (archive.close () == Archive.Result.OK);
+        return path;
+    }
+
+    private async void test_shared_archive (string root) throws Error {
+        var storage = storage_fixture (root);
+        var steam = storage_runner (Path.build_filename (root, "a"), "fixture-steam", Launchers.Steam.FAMILY_ID);
+        var lutris = storage_runner (Path.build_filename (root, "b"), "fixture-lutris", Launchers.Lutris.FAMILY_ID);
+        var collections = bind_storage (storage, { steam, lutris });
+        var steam_path = Path.build_filename (collections[0].root, SHARED_TAG);
+        var lutris_path = Path.build_filename (collections[1].root, SHARED_TAG);
+        var archive = shared_archive (root, "shared.zip");
+        var first = new FixtureJob (steam, steam_path, archive, false, false, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        var second = new FixtureJob (lutris, lutris_path, archive, false, false, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        assert ((yield first.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert ((yield second.install ()) == ReturnCode.RUNNER_INSTALLED);
+        var pool = shared_fixture_target (steam_path);
+        assert (pool != "" && shared_fixture_target (lutris_path) == pool);
+
+        var independent_path = Path.build_filename (collections[1].root, "Other asset");
+        var other_archive = shared_archive (root, "other.zip", "1391110");
+        var alternate = new FixtureJob (lutris, independent_path, other_archive, false, false, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        assert ((yield alternate.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert (shared_fixture_target (independent_path) == "");
+        assert ((yield first.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (FileUtils.test (Path.build_filename (lutris_path, "proton"), FileTest.IS_EXECUTABLE));
+        assert ((yield second.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (pool, FileTest.EXISTS));
+        var failed = new FixtureJob (steam, steam_path, archive, false, true, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        assert ((yield failed.install ()) == ReturnCode.FILESYSTEM_ERROR);
+        assert (!FileUtils.test (pool, FileTest.EXISTS));
+        assert (!FileUtils.test (steam_path, FileTest.EXISTS));
+    }
 
     private async void test_legacy_storage_move (string root) throws Error {
         var storage = storage_fixture (root);

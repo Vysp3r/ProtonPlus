@@ -100,6 +100,7 @@ src/services/installation/gaming-update-policy.vala
 src/services/installation/install-job.vala
 src/services/installation/installation-service.vala
 src/services/installation/installation-workflow.vala
+src/services/installation/shared-tool-payload.vala
 src/services/installation/standard-archive-workflow.vala
 src/services/installation/steam-tinker-launch-context.vala
 src/services/installation/steam-tinker-launch-workflow.vala
