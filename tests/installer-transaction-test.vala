@@ -352,6 +352,8 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/tool-storage/legacy-mixed-relocation", () => run_storage_test (StorageCase.LEGACY));
         Test.add_func ("/tool-storage/interrupted-rollback-and-commit", () => run_storage_test (StorageCase.INTERRUPTED));
         Test.add_func ("/tool-storage/missing-drive-and-owned-recovery", () => run_storage_test (StorageCase.RECOVERY));
+        Test.add_func ("/tool-storage/reinstall-nightly-with-empty-catalog", () => run_storage_test (StorageCase.PREVIEW_RECOVERY));
+        Test.add_func ("/tool-storage/flatpak-access-before-copy", () => run_storage_test (StorageCase.FLATPAK_PREFLIGHT));
         Test.add_func ("/tool-storage/archive-install-and-independent-fallback", () => run_storage_test (StorageCase.ARCHIVE));
         Test.add_func ("/tool-storage/shared-migration-and-lifetime", () => run_storage_test (StorageCase.SHARED_MOVE));
         Test.add_func ("/tool-storage/shared-archive-transaction", () => run_storage_test (StorageCase.SHARED_ARCHIVE));
@@ -453,7 +455,9 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/installer-transaction/final-removal-check-preserves-original", test_final_removal_check_preserves_original);
     }
 
-    private enum StorageCase { LEGACY, INTERRUPTED, RECOVERY, ARCHIVE, SHARED_MOVE, SHARED_ARCHIVE }
+    private enum StorageCase {
+        LEGACY, INTERRUPTED, RECOVERY, PREVIEW_RECOVERY, FLATPAK_PREFLIGHT, ARCHIVE, SHARED_MOVE, SHARED_ARCHIVE
+    }
 
     private async void exercise_storage (StorageCase test, string root) throws Error {
         switch (test) {
@@ -465,6 +469,12 @@ namespace AppTests.InstallerTransactionTest {
             break;
         case StorageCase.RECOVERY:
             yield test_storage_recovery (root);
+            break;
+        case StorageCase.PREVIEW_RECOVERY:
+            yield test_storage_preview_recovery (root);
+            break;
+        case StorageCase.FLATPAK_PREFLIGHT:
+            yield test_storage_flatpak_preflight (root);
             break;
         case StorageCase.ARCHIVE:
             yield test_storage_archive (root);
@@ -496,10 +506,10 @@ namespace AppTests.InstallerTransactionTest {
         assert (delete_directory (root));
     }
 
-    private Models.Tools.ProviderTool storage_runner (string parent, string id, string? target_family = null) throws Error {
+    private Models.Tools.ProviderTool storage_runner (string parent, string id, string? target_family = null,
+        Launcher.InstallationTypes installation = Launcher.InstallationTypes.SYSTEM) throws Error {
         ToolStorageFiles.mkdir (parent);
-        var launcher = new Launcher (id, Launcher.InstallationTypes.SYSTEM, "", { parent }, id,
-            null, null, target_family);
+        var launcher = new Launcher (id, installation, "", { parent }, id, null, null, target_family);
         var group = new Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
         var definition = new ProviderRegistry ().get_by_id ("proton-ge");
         var provider = ProviderCatalog.create_tool ((!) definition, group);
@@ -591,10 +601,36 @@ namespace AppTests.InstallerTransactionTest {
         assert (review[2].shared_destination (SHARED_TAG) != pool);
         var selected = new Gee.HashSet<string> ();
         selected.add (pool);
+        var pair = new Gee.ArrayList<ToolStorageReview> ();
+        pair.add (review[0]);
+        pair.add (review[1]);
+        var separate_bytes = ToolStorage.estimate_staging_bytes (pair, new Gee.HashSet<string> ());
+        var shared_bytes = ToolStorage.estimate_staging_bytes (pair, selected);
+        assert (separate_bytes != null && shared_bytes != null && (!) separate_bytes > (!) shared_bytes);
 
-        storage.checkpoint = (switched) => {
-            assert (!switched);
-            throw new IOError.CANCELLED ("fixture interruption");
+        var local_file = Path.build_filename (collections[0].root, "local-settings");
+        FileUtils.set_contents (local_file, "before copy");
+        storage.checkpoint = (phase) => {
+            if (phase == ToolStorage.MovePhase.COPIED)
+                FileUtils.set_contents (local_file, "after copy");
+        };
+        try {
+            yield storage.relocate (review[0], true, false, InstallationService.instance, selected);
+            assert_not_reached ();
+        } catch (IOError.BUSY e) {
+        }
+        storage.checkpoint = null;
+        yield storage.recover_interrupted (collections);
+        string text;
+        FileUtils.get_contents (local_file, out text);
+        assert (text == "after copy");
+        assert (!FileUtils.test (collections[0].root, FileTest.IS_SYMLINK));
+        assert (!FileUtils.test (review[0].destination, FileTest.EXISTS));
+        assert (FileUtils.unlink (local_file) == 0);
+
+        storage.checkpoint = (phase) => {
+            if (phase == ToolStorage.MovePhase.PREPARED)
+                throw new IOError.CANCELLED ("fixture interruption");
         };
         try {
             yield storage.relocate (review[0], false, false, InstallationService.instance, selected);
@@ -607,12 +643,19 @@ namespace AppTests.InstallerTransactionTest {
         yield storage.recover_interrupted (collections);
         assert (!FileUtils.test (pool, FileTest.EXISTS));
 
-        foreach (var item in review)
-            yield storage.relocate (item, false, false, InstallationService.instance, selected);
+        foreach (var item in review) {
+            uint64 shared_processed = 0;
+            yield storage.relocate (item, false, false, InstallationService.instance, selected, (phase, processed, total) => {
+                if (phase == ToolStorage.RelocationPhase.SHARING) {
+                    assert (total == 0 && processed >= shared_processed);
+                    shared_processed = processed;
+                }
+            });
+            assert ((shared_processed > 0) == (item.shared_destination (SHARED_TAG) == pool));
+        }
         assert (shared_fixture_target (steam_path) == pool);
         assert (shared_fixture_target (lutris_path) == pool);
         assert (shared_fixture_target (modified_path) == "");
-        string text;
         FileUtils.get_contents (Path.build_filename (modified_path, "files", "bin", "wine"), out text);
         assert (text == "local edit");
         FileUtils.get_contents (Path.build_filename (steam_path, "compatibilitytool.vdf"), out text);
@@ -773,8 +816,9 @@ exit 0");
             assert (review.size == 1);
             var item = review[0];
             var after_switch = phase == 1;
-            storage.checkpoint = (switched) => {
-                if (switched == after_switch)
+            var interruption = after_switch ? ToolStorage.MovePhase.SWITCHED : ToolStorage.MovePhase.PREPARED;
+            storage.checkpoint = (move_phase) => {
+                if (move_phase == interruption)
                     throw new IOError.CANCELLED ("fixture power loss");
             };
             try {
@@ -783,6 +827,14 @@ exit 0");
             } catch (IOError.CANCELLED e) {
             }
             assert (FileUtils.test (version, FileTest.IS_DIR));
+            assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK) == after_switch);
+            var reader = storage_runner (Path.get_dirname (collection.root), "launcher");
+            var launchers = new Gee.ArrayList<Launcher> ();
+            launchers.add (reader.group.launcher);
+            var read_only_storage = storage_fixture (root);
+            var reader_collections = yield Launcher.initialize_tool_storage (launchers, read_only_storage, false);
+            assert (reader_collections.size == 1 && read_only_storage.collection_error (reader_collections[0]) != null);
+            assert (FileUtils.test (item.destination, FileTest.IS_DIR));
             assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK) == after_switch);
             yield storage_fixture (root).recover_interrupted (collections);
             assert (storage.collection_error (collection) == null);
@@ -834,6 +886,106 @@ exit 0");
         review = yield storage.review (collections, storage.default_folder);
         assert (review.size == 1 && review[0].conflict != null && !review[0].unavailable);
         assert (ToolStorageFiles.link_target (collection.root) == target);
+    }
+
+    private async void test_storage_flatpak_preflight (string root) throws Error {
+        var tool = storage_runner (Path.build_filename (root, "launcher"), "launcher",
+            null, Launcher.InstallationTypes.FLATPAK);
+        bool allowed = false;
+        var probes = new Gee.ArrayList<string> ();
+        var storage = new ToolStorage (Path.build_filename (root, "appdata"), (collection, executable) => {
+            assert (FileUtils.test (executable, FileTest.IS_EXECUTABLE));
+            probes.add (executable);
+            if (!allowed)
+                throw new IOError.PERMISSION_DENIED ("fixture Flatpak access denied");
+        });
+        var collections = bind_storage (storage, { tool });
+        var source = collections[0].root;
+        var build = Path.build_filename (source, SHARED_TAG);
+        write_shared_fixture (tool, build);
+        var drive = Path.build_filename (root, "drive");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var review = yield storage.review (collections, drive, true);
+        assert (review.size == 1);
+        var item = review[0];
+        var parent = Path.get_dirname (item.destination);
+        var phases = new Gee.ArrayList<ToolStorage.RelocationPhase> ();
+        uint64 copied = 0, verified = 0;
+        ToolStorage.RelocationProgress record_progress = (phase, processed, total) => {
+            if (phases.is_empty || phases.last () != phase)
+                phases.add (phase);
+            if (phase == ToolStorage.RelocationPhase.COPYING) {
+                assert (total > 0 && processed >= copied && processed <= total);
+                copied = processed;
+            } else if (phase == ToolStorage.RelocationPhase.VERIFYING) {
+                assert (total == copied && processed >= verified && processed <= total);
+                verified = processed;
+            }
+        };
+        try {
+            yield storage.relocate (item, false, false, InstallationService.instance, null, record_progress);
+            assert_not_reached ();
+        } catch (IOError.PERMISSION_DENIED e) {
+        }
+        assert (probes.size == 1 && Path.get_dirname (probes[0]) == parent && phases.is_empty);
+        assert (!FileUtils.test (probes[0], FileTest.EXISTS) && !FileUtils.test (item.destination, FileTest.EXISTS));
+        no_entries (parent, ".protonplus-move-");
+        assert (storage.collection_error (item.collection) == null);
+        assert (FileUtils.test (build, FileTest.IS_DIR) && !FileUtils.test (source, FileTest.IS_SYMLINK));
+
+        allowed = true;
+        yield storage.relocate (item, false, false, InstallationService.instance, null, record_progress);
+        assert (probes.size == 3 && Path.get_dirname (probes[1]) == parent &&
+            Path.get_dirname (probes[2]) == item.destination);
+        assert (copied > 0 && verified == copied);
+        assert (phases.size == 5 && phases[0] == ToolStorage.RelocationPhase.COPYING &&
+            phases[1] == ToolStorage.RelocationPhase.VERIFYING && phases[2] == ToolStorage.RelocationPhase.CHECKING_SOURCE &&
+            phases[3] == ToolStorage.RelocationPhase.SWITCHING && phases[4] == ToolStorage.RelocationPhase.COMMITTED);
+        assert (ToolStorageFiles.link_target (source) == item.destination);
+    }
+
+    private async void test_storage_preview_recovery (string root) throws Error {
+        var storage = storage_fixture (root);
+        var parent = Path.build_filename (root, "launcher");
+        ToolStorageFiles.mkdir (parent);
+        var launcher = new Launcher ("Fixture", Launcher.InstallationTypes.SYSTEM, "", { parent }, "launcher");
+        var group = new Group ("DXVK", "", "/dxvk", launcher, "dxvk");
+        launcher.groups = { group };
+        var definition = new ProviderRegistry ().get_by_id ("dxvk-doitsujin");
+        assert (definition != null);
+        var archive = fixture_archive_named (root, "direct-manifest-runner.zip.base64");
+        var asset = new Models.Assets.Asset ("fixture.zip", "https://fixtures.invalid/nightly.zip");
+        var nightly = new Release ("fixture-commit", "", "", asset, "", null, "12345", "fixture-commit",
+            Release.Kind.GENERIC, "", true);
+        nightly.variants.add (new Models.Variant ("standard", "Default", "", true, asset.download_url, null, asset));
+        var stable_source = new FixtureLatestSource () {
+            release = new Release ("v1", "", "", asset, "", null, "1", "v1")
+        };
+        var preview_source = new FixtureLatestSource () { release = nightly };
+        var tool = new Models.Tools.ProviderTool.with_catalog (
+            definition, stable_source, group, definition.get_install_layout ("default"), preview_source);
+        group.tools = new Gee.LinkedList<Tool> ();
+        group.tools.add (tool);
+        var collections = bind_storage (storage, { tool });
+        var collection = collections[0];
+        var drive = Path.build_filename (root, "external");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var job = new FixtureJob.for_release (tool, nightly, archive);
+        assert ((yield job.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert (FileUtils.rename (drive, drive + "-offline") == 0);
+
+        storage.set_preferred_folder (null);
+        var review = yield storage.review (collections, storage.default_folder);
+        assert (review.size == 1 && review[0].unavailable);
+        yield storage.relocate (review[0], false, true, InstallationService.instance);
+        var catalog = tool.release_catalog;
+        assert (catalog.releases.is_empty && catalog.preview_catalog.releases.is_empty);
+        var results = yield storage.reinstall (collection, InstallationService.instance, new Cancellable ());
+        assert (results.length == 1 && FileUtils.test (job.install_location, FileTest.IS_DIR));
+        assert (Utils.Metadata.load (job.install_location).release_id == "12345");
+        assert (catalog.releases.is_empty && catalog.preview_catalog.releases.is_empty);
     }
 
     private async void test_storage_archive (string root) throws Error {

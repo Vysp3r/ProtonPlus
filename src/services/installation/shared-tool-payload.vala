@@ -149,7 +149,7 @@ namespace ProtonPlus.Services {
         }
 
         internal static SharedToolPayload? inspect (string entry, string provider, string tag,
-            Cancellable? cancellable = null) throws Error {
+            Cancellable? cancellable = null, StorageMoveProgress? progress = null) throws Error {
             if (!real_directory (entry))
                 return null;
             var shared = reference (entry);
@@ -164,7 +164,7 @@ namespace ProtonPlus.Services {
                         Path.build_filename (shared, name) || !ToolStorageFiles.present (Path.build_filename (shared, name))))
                     throw new IOError.INVALID_DATA (_("The shared launcher entry at %s has changed.").printf (entry));
                 uint64 bytes;
-                if (ToolStorageFiles.payload_fingerprint (shared, false, out bytes, cancellable) != digest)
+                if (ToolStorageFiles.payload_fingerprint (shared, false, out bytes, cancellable, progress) != digest)
                     throw new IOError.INVALID_DATA (_("The shared payload at %s failed verification.").printf (shared));
                 return new SharedToolPayload (shared, leaf.substring (0, leaf.length - 65), digest, bytes, true);
             }
@@ -191,7 +191,7 @@ namespace ProtonPlus.Services {
                 if (!Regex.match_simple ("^[0-9]+ " + tag + "$", version.strip ()))
                     return null;
                 uint64 bytes;
-                var digest = ToolStorageFiles.payload_fingerprint (entry, false, out bytes, cancellable);
+                var digest = ToolStorageFiles.payload_fingerprint (entry, false, out bytes, cancellable, progress);
                 return new SharedToolPayload (entry, tag, digest, bytes, false);
             } catch (IOError.CANCELLED e) {
                 throw e;
@@ -204,7 +204,7 @@ namespace ProtonPlus.Services {
         // The caller holds the exclusive storage lease and owns this unpublished entry.
         // The source collection of a move remains intact throughout this work.
         internal void link_entry (string entry, string destination, Cancellable? cancellable = null,
-            string archive_digest = "") throws Error {
+            string archive_digest = "", StorageMoveProgress? progress = null) throws Error {
             var parent = Path.get_dirname (destination);
             if (Posix.realpath (parent) != parent)
                 throw new IOError.INVALID_ARGUMENT (_("The storage destination contains a symbolic link."));
@@ -221,7 +221,8 @@ namespace ProtonPlus.Services {
                     var marker = Path.build_filename (stage, STAGE_MARKER);
                     Utils.Filesystem.replace_text_durably (marker, token);
                     if (registered) {
-                        ToolStorageFiles.fingerprint (source, stage);
+                        ToolStorageFiles.fingerprint (source, progress, stage, null, null, null,
+                            ToolStorageCopyMode.UNPUBLISHED_SHARED_PAYLOAD);
                         if (Posix.chmod (stage, 0700) != 0)
                             throw ToolStorageFiles.failure (stage);
                     } else {
@@ -234,10 +235,10 @@ namespace ProtonPlus.Services {
                     if (FileUtils.unlink (marker) != 0)
                         throw ToolStorageFiles.failure (marker);
                     uint64 unused;
-                    if (ToolStorageFiles.payload_fingerprint (stage, true, out unused, cancellable) != digest)
+                    if (ToolStorageFiles.payload_fingerprint (stage, true, out unused, cancellable, progress) != digest)
                         throw new IOError.INVALID_DATA (_("The shared payload at %s failed verification.").printf (destination));
                     ToolStorageFiles.rename (stage, destination);
-                    ToolStorageFiles.sync (parent);
+                    ToolStorageFiles.sync (parent, progress);
                 } catch (Error e) {
                     try {
                         ToolStorageFiles.delete_tree (stage);
@@ -249,7 +250,7 @@ namespace ProtonPlus.Services {
             } else {
                 uint64 unused;
                 if (!is_owned (destination) ||
-                    ToolStorageFiles.payload_fingerprint (destination, false, out unused, cancellable) != digest)
+                    ToolStorageFiles.payload_fingerprint (destination, false, out unused, cancellable, progress) != digest)
                     throw new IOError.INVALID_DATA (_("The shared payload at %s failed verification.").printf (destination));
                 foreach (var name in payload_names (entry))
                     ToolStorageFiles.delete_tree (Path.build_filename (entry, name));
@@ -266,7 +267,7 @@ namespace ProtonPlus.Services {
             if (Posix.chmod (entry, registration.st_mode & 07777) != 0 ||
                 Posix.utimensat (-100, entry, times, 0) != 0)
                 throw ToolStorageFiles.failure (entry);
-            ToolStorageFiles.sync (entry);
+            ToolStorageFiles.sync (entry, progress);
         }
     }
 }

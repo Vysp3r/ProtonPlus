@@ -694,7 +694,7 @@ namespace ProtonPlus.Services {
             var manager = Utils.DownloadManager.instance;
             var key = operation_target (job.install_location);
             var success = code == ReturnCode.RUNNER_INSTALLED || code == ReturnCode.RUNNER_UPDATED;
-            if (success || job.canceled || code == ReturnCode.NOTHING_TO_UPDATE)
+            if (success || job.canceled || code == ReturnCode.NOTHING_TO_UPDATE || job.flatpak_storage_grant != null)
                 manager.clear_failure (key);
             else if (code != ReturnCode.OPERATION_IN_PROGRESS)
                 manager.retain_failure (new DownloadFailure (job, code, operation, key));
@@ -1329,22 +1329,25 @@ namespace ProtonPlus.Services {
             var storage = job.tool.group.storage;
             if (storage != null && !FileUtils.test (Path.get_dirname (path), FileTest.IS_DIR)) {
                 Error? failure = null;
+                FlatpakStorageGrant? grant = null;
                 SourceFunc resume = ensure_destination_reservation.callback;
                 new Thread<void> ("tool-storage-initialize", () => {
                     try {
                         var collection = storage.collection_for_path (job.tool.group, path);
                         if (collection != null && collection.primary)
-                            storage.ensure_collection (collection);
+                            storage.ensure_collection_with_access (collection, (required) => grant = required);
                     } catch (Error e) {
                         failure = e;
                     }
                     Idle.add ((owned) resume);
                 });
                 yield;
-                if (failure != null)
-                    return storage_failure (job, (!) failure);
                 if (job.canceled || path != job.install_location)
                     return ReturnCode.EXTRACTION_FAILED;
+                if (failure != null) {
+                    job.flatpak_storage_grant = grant;
+                    return storage_failure (job, (!) failure);
+                }
             }
             var code = reserve_target (job, path);
             if (code == ReturnCode.RUNNER_NOT_INSTALLED) {

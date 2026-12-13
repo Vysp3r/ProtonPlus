@@ -231,15 +231,18 @@ hash. The launcher discovers tools through its expected path.
 
 GUI and CLI mutations share a process lock with collection moves. A move copies
 and checks the directory tree, probes launcher access, then exchanges the
-launcher path with a prepared symlink. Discovery reconciles an interrupted
-move using its journal. Reinstall records retain the original directory,
-release, variant, and Steam compatibility-tool key if a drive goes missing.
+launcher path with a prepared symlink. The GUI and mutating tool commands
+reconcile interrupted moves using their journals. Reinstall records retain the
+original directory, release, variant, and Steam compatibility-tool key if a
+drive goes missing.
 The move review compares eligible GE-Proton payloads and estimates space
 savings for the checked collections. The staged launcher entries keep their
 own manifests, receipts, and settings files. They link to the verified
-read-only payload. A Flatpak read-only grant requires confirmation in the
-move dialog. The shared payload is eligible for cleanup after its last
-entry and any transaction backup disappear.
+read-only payload. Copies destined for an unpublished pool defer payload
+syncs until the pool is sealed. Launcher-owned files are synced during
+staging. Move debug logs include time spent copying, hashing, and syncing.
+The shared payload is eligible for cleanup after its last entry and any
+transaction backup disappear.
 
 Fresh installs into managed Steam and Lutris collections can share eligible
 GE-Proton payloads through the standard archive transaction. Other builds can

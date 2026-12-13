@@ -208,7 +208,7 @@ namespace ProtonPlus.Models {
 
         private static async bool initialize_launcher_session (Gee.LinkedList<Launcher> launchers,
             ProviderRegistry definitions, bool managed_storage) {
-            if (!yield initialize_launcher_groups (launchers, definitions, managed_storage))
+            if (!yield initialize_launcher_groups (launchers, definitions, managed_storage, managed_storage))
                 return false;
 
             foreach (var launcher in launchers) {
@@ -235,7 +235,8 @@ namespace ProtonPlus.Models {
         }
 
         internal static async bool initialize_launcher_groups (
-            Gee.LinkedList<Launcher> launchers, ProviderRegistry definitions, bool managed_storage = false
+            Gee.LinkedList<Launcher> launchers, ProviderRegistry definitions, bool managed_storage = false,
+            bool recover_storage = false
         ) {
             foreach (var launcher in launchers) {
                 var categories = get_categories_for_launcher (launcher);
@@ -287,18 +288,23 @@ namespace ProtonPlus.Models {
                 Idle.add ((owned) resume);
             });
             yield;
-            if (managed_storage) {
-                var storage = Services.ToolStorage.instance;
-                Gee.List<Services.ToolCollection>? collections = null;
-                SourceFunc bound = initialize_launcher_groups.callback;
-                new Thread<void> ("tool-collections", () => {
-                    collections = Services.ToolStorage.bind (launchers, storage);
-                    Idle.add ((owned) bound);
-                });
-                yield;
-                yield storage.recover_interrupted ((!) collections);
-            }
+            if (managed_storage)
+                yield initialize_tool_storage (launchers, Services.ToolStorage.instance, recover_storage);
             return true;
+        }
+
+        public static async Gee.List<Services.ToolCollection> initialize_tool_storage (Gee.Iterable<Launcher> launchers,
+            Services.ToolStorage storage, bool recover) {
+            Gee.List<Services.ToolCollection>? collections = null;
+            SourceFunc resume = initialize_tool_storage.callback;
+            new Thread<void> ("tool-collections", () => {
+                collections = Services.ToolStorage.bind (launchers, storage);
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (recover)
+                yield storage.recover_interrupted ((!) collections);
+            return (!) collections;
         }
 
         internal static string physical_tool_path (string path) {

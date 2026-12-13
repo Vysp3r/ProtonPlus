@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-13 09:53-0500\n"
+"POT-Creation-Date: 2026-12-13 11:45-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -160,17 +160,17 @@ msgid ""
 "Preview token %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:664 src/cli/cli.vala:1900
+#: src/cli/cli.vala:664 src/cli/cli.vala:1902
 msgid "Runner ID"
 msgstr ""
 
-#: src/cli/cli.vala:664 src/cli/cli.vala:1562
+#: src/cli/cli.vala:664 src/cli/cli.vala:1564
 #: src/widgets/games/games-mass-edit-view.vala:356
 msgid "Version"
 msgstr ""
 
-#: src/cli/cli.vala:664 src/cli/cli.vala:733 src/cli/cli.vala:1492
-#: src/cli/cli.vala:1562 src/cli/cli.vala:1892 src/cli/cli.vala:1900
+#: src/cli/cli.vala:664 src/cli/cli.vala:733 src/cli/cli.vala:1494
+#: src/cli/cli.vala:1564 src/cli/cli.vala:1894 src/cli/cli.vala:1902
 #: src/widgets/games/lutris-environment-editor.vala:20
 msgid "Name"
 msgstr ""
@@ -237,299 +237,299 @@ msgstr ""
 msgid "Run the ProtonPlus companion as the Steam user."
 msgstr ""
 
-#: src/cli/cli.vala:1136
+#: src/cli/cli.vala:1137
 msgid "Could not discover the native Steam tool groups."
 msgstr ""
 
-#: src/cli/cli.vala:1318
+#: src/cli/cli.vala:1320
 #, c-format
 msgid "Enable niche tools in Preferences to install %s.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1409
+#: src/cli/cli.vala:1411
 msgid ""
 "SteamTinkerLaunch is legacy. Install tinkergame for a new installation.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1435 src/cli/cli.vala:1481
+#: src/cli/cli.vala:1437 src/cli/cli.vala:1483
 #, c-format
 msgid "Error: Failed to load releases: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1440 src/cli/cli.vala:1484
+#: src/cli/cli.vala:1442 src/cli/cli.vala:1486
 msgid "Error: No releases are available\n"
 msgstr ""
 
-#: src/cli/cli.vala:1444
+#: src/cli/cli.vala:1446
 #, c-format
 msgid "Installing %s Latest...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1453
+#: src/cli/cli.vala:1455
 #, c-format
 msgid "Successfully installed %s Latest\n"
 msgstr ""
 
-#: src/cli/cli.vala:1455 src/cli/cli.vala:1533
+#: src/cli/cli.vala:1457 src/cli/cli.vala:1535
 #, c-format
 msgid "Error: Installation failed: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1482
+#: src/cli/cli.vala:1484
 msgid "Error: No cached release archives are available for this tool\n"
 msgstr ""
 
-#: src/cli/cli.vala:1490
+#: src/cli/cli.vala:1492
 msgid "Showing releases with cached archives.\n"
 msgstr ""
 
-#: src/cli/cli.vala:1491
+#: src/cli/cli.vala:1493
 #, c-format
 msgid "Available releases for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1492 src/cli/cli.vala:1513 src/cli/cli.vala:1562
+#: src/cli/cli.vala:1494 src/cli/cli.vala:1515 src/cli/cli.vala:1564
 msgid "Number"
 msgstr ""
 
-#: src/cli/cli.vala:1492
+#: src/cli/cli.vala:1494
 msgid "Release date"
 msgstr ""
 
-#: src/cli/cli.vala:1500 src/cli/cli.vala:1569
+#: src/cli/cli.vala:1502 src/cli/cli.vala:1571
 msgid "Select release number"
 msgstr ""
 
-#: src/cli/cli.vala:1513 src/widgets/tools/tools-build-dropdown.vala:8
+#: src/cli/cli.vala:1515 src/widgets/tools/tools-build-dropdown.vala:8
 #: src/widgets/tools/tools-release-row.vala:127
 msgid "Build"
 msgstr ""
 
-#: src/cli/cli.vala:1517
+#: src/cli/cli.vala:1519
 msgid "Select build number"
 msgstr ""
 
-#: src/cli/cli.vala:1526
+#: src/cli/cli.vala:1528
 #, c-format
 msgid "Installing %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1531
+#: src/cli/cli.vala:1533
 #, c-format
 msgid "Successfully installed %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1557 src/cli/cli.vala:1584
+#: src/cli/cli.vala:1559 src/cli/cli.vala:1586
 #, c-format
 msgid "No installed releases found for %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1561
+#: src/cli/cli.vala:1563
 #, c-format
 msgid "Installed releases for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1588
+#: src/cli/cli.vala:1590
 #, c-format
 msgid "Uninstalling all releases for %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1602
+#: src/cli/cli.vala:1604
 #, c-format
 msgid "Uninstalling all releases for launcher %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1633
+#: src/cli/cli.vala:1635
 #, c-format
 msgid "Uninstalling %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1637
+#: src/cli/cli.vala:1639
 #, c-format
 msgid "Successfully uninstalled %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1639
+#: src/cli/cli.vala:1641
 #, c-format
 msgid "Error: Uninstallation failed: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1644
+#: src/cli/cli.vala:1646
 msgid "Updating all runners...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1649
+#: src/cli/cli.vala:1651
 #, c-format
 msgid "Updating runners for %s...\n"
 msgstr ""
 
-#: src/cli/cli.vala:1659 src/cli/cli.vala:1703
+#: src/cli/cli.vala:1661 src/cli/cli.vala:1705
 #, c-format
 msgid "Successfully updated %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1662 src/cli/cli.vala:1705
+#: src/cli/cli.vala:1664 src/cli/cli.vala:1707
 #, c-format
 msgid "Already up to date: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1665 src/cli/cli.vala:1709
+#: src/cli/cli.vala:1667 src/cli/cli.vala:1711
 #, c-format
 msgid "Error: Failed to update %s: %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1689 src/cli/cli.vala:1718
+#: src/cli/cli.vala:1691 src/cli/cli.vala:1720
 #, c-format
 msgid "Updating %s..."
 msgstr ""
 
-#: src/cli/cli.vala:1695
+#: src/cli/cli.vala:1697
 msgid "Already up to date\n"
 msgstr ""
 
-#: src/cli/cli.vala:1737
+#: src/cli/cli.vala:1739
 msgid "Error: Failed to load launchers\n"
 msgstr ""
 
-#: src/cli/cli.vala:1749
+#: src/cli/cli.vala:1751
 #, c-format
 msgid "Error: Launcher '%s' not found\n"
 msgstr ""
 
-#: src/cli/cli.vala:1763
+#: src/cli/cli.vala:1765
 #, c-format
 msgid "Error: Tool '%s' not found\n"
 msgstr ""
 
-#: src/cli/cli.vala:1833
+#: src/cli/cli.vala:1835
 #, c-format
 msgid "Error: Tool '%s' does not support %s\n"
 msgstr ""
 
-#: src/cli/cli.vala:1854
+#: src/cli/cli.vala:1856
 msgid "Error: Invalid input, please enter a number\n"
 msgstr ""
 
-#: src/cli/cli.vala:1859
+#: src/cli/cli.vala:1861
 msgid "Error: Selection out of range\n"
 msgstr ""
 
-#: src/cli/cli.vala:1866
+#: src/cli/cli.vala:1868
 msgid "Usage:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1868
+#: src/cli/cli.vala:1870
 msgid "Commands:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1869
+#: src/cli/cli.vala:1871
 msgid "Command"
 msgstr ""
 
-#: src/cli/cli.vala:1869
+#: src/cli/cli.vala:1871
 msgid "Description"
 msgstr ""
 
-#: src/cli/cli.vala:1870
+#: src/cli/cli.vala:1872
 msgid "Show version"
 msgstr ""
 
-#: src/cli/cli.vala:1871
+#: src/cli/cli.vala:1873
 msgid "Show this help"
 msgstr ""
 
-#: src/cli/cli.vala:1872
+#: src/cli/cli.vala:1874
 msgid "List launchers or installed runners"
 msgstr ""
 
-#: src/cli/cli.vala:1873
+#: src/cli/cli.vala:1875
 msgid "Search available runners"
 msgstr ""
 
-#: src/cli/cli.vala:1874
+#: src/cli/cli.vala:1876
 msgid "List available runner updates"
 msgstr ""
 
-#: src/cli/cli.vala:1875
+#: src/cli/cli.vala:1877
 msgid "Refresh cached release metadata"
 msgstr ""
 
-#: src/cli/cli.vala:1876
+#: src/cli/cli.vala:1878
 msgid "Clear cached releases and downloads"
 msgstr ""
 
-#: src/cli/cli.vala:1877
+#: src/cli/cli.vala:1879
 msgid "Install runner"
 msgstr ""
 
-#: src/cli/cli.vala:1878
+#: src/cli/cli.vala:1880
 msgid "Uninstall runner"
 msgstr ""
 
-#: src/cli/cli.vala:1879
+#: src/cli/cli.vala:1881
 msgid "Update runner"
 msgstr ""
 
-#: src/cli/cli.vala:1880
+#: src/cli/cli.vala:1882
 msgid "Check or apply Decky companion updates"
 msgstr ""
 
-#: src/cli/cli.vala:1881
+#: src/cli/cli.vala:1883
 msgid "Show or create the ProtonPlus Steam shortcut"
 msgstr ""
 
-#: src/cli/cli.vala:1882
+#: src/cli/cli.vala:1884
 msgid "Preview or resolve shared Steam compatibility keys"
 msgstr ""
 
-#: src/cli/cli.vala:1887
+#: src/cli/cli.vala:1889
 msgid ""
 "\n"
 "Available launchers:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1892
+#: src/cli/cli.vala:1894
 msgid "Launcher ID"
 msgstr ""
 
-#: src/cli/cli.vala:1899
+#: src/cli/cli.vala:1901
 #, c-format
 msgid ""
 "\n"
 "Available runners for %s:\n"
 msgstr ""
 
-#: src/cli/cli.vala:1917
+#: src/cli/cli.vala:1919
 #, c-format
 msgid "ETA: %s"
 msgstr ""
 
-#: src/cli/cli.vala:1919
+#: src/cli/cli.vala:1921
 msgid "ETA: --"
 msgstr ""
 
-#: src/cli/cli.vala:1922
+#: src/cli/cli.vala:1924
 msgid "Updating"
 msgstr ""
 
-#: src/cli/cli.vala:1922 src/services/installation/download-failure.vala:70
+#: src/cli/cli.vala:1924 src/services/installation/download-failure.vala:70
 #: src/widgets/header/header-downloads-indicator.vala:529
 msgid "Installing"
 msgstr ""
 
-#: src/cli/cli.vala:1935 src/widgets/header/header-downloads-indicator.vala:549
+#: src/cli/cli.vala:1937 src/widgets/header/header-downloads-indicator.vala:549
 #: src/widgets/tools/tools-release-row.vala:1232
 #, c-format
 msgid "%dh %dm %ds"
 msgstr ""
 
-#: src/cli/cli.vala:1937 src/widgets/header/header-downloads-indicator.vala:551
+#: src/cli/cli.vala:1939 src/widgets/header/header-downloads-indicator.vala:551
 #: src/widgets/tools/tools-release-row.vala:1236
 #, c-format
 msgid "%dm %ds"
 msgstr ""
 
-#: src/cli/cli.vala:1939 src/widgets/header/header-downloads-indicator.vala:552
+#: src/cli/cli.vala:1941 src/widgets/header/header-downloads-indicator.vala:552
 #: src/widgets/tools/tools-release-row.vala:1237
 #, c-format
 msgid "%ds"
@@ -2908,25 +2908,25 @@ msgid ""
 "try again."
 msgstr ""
 
-#: src/models/launcher.vala:403
+#: src/models/launcher.vala:409
 msgid "Vulkan-based implementation of Direct3D 8, 9, 10 and 11 for Linux/Wine."
 msgstr ""
 
-#: src/models/launcher.vala:405
+#: src/models/launcher.vala:411
 msgid ""
 "Variant of Wine's VKD3D which aims to implement the full Direct3D 12 API on "
 "top of Vulkan."
 msgstr ""
 
-#: src/models/launcher.vala:407
+#: src/models/launcher.vala:413
 msgid "Compatibility tools by Valve for running Windows software on Linux."
 msgstr ""
 
-#: src/models/launcher.vala:409
+#: src/models/launcher.vala:415
 msgid "Compatibility tools for running Windows software on Linux."
 msgstr ""
 
-#: src/models/launcher.vala:498 src/models/providers/definitions/dxvk.vala:53
+#: src/models/launcher.vala:504 src/models/providers/definitions/dxvk.vala:53
 #: src/widgets/games/launch-options-editor/groups/base-options-group.vala:62
 #: src/widgets/games/launch-options-editor/wrappers/gamescope.vala:25
 #: src/widgets/games/launch-options-editor/wrappers/gamescope.vala:28
@@ -3198,15 +3198,15 @@ msgstr ""
 
 #: src/return-code.vala:46
 #: src/services/installation/shared-tool-payload.vala:158
-#: src/services/installation/tool-storage.vala:262
-#: src/services/installation/tool-storage.vala:350
+#: src/services/installation/tool-storage.vala:269
 #: src/services/installation/tool-storage.vala:357
-#: src/services/installation/tool-storage.vala:590
-#: src/services/installation/tool-storage.vala:889
-#: src/services/installation/tool-storage.vala:918
-#: src/services/installation/tool-storage.vala:1073
-#: src/services/installation/tool-storage.vala:1203
-#: src/widgets/preferences/storage-page.vala:278
+#: src/services/installation/tool-storage.vala:364
+#: src/services/installation/tool-storage.vala:641
+#: src/services/installation/tool-storage.vala:979
+#: src/services/installation/tool-storage.vala:1008
+#: src/services/installation/tool-storage.vala:1185
+#: src/services/installation/tool-storage.vala:1315
+#: src/widgets/preferences/storage-page.vala:287
 #: src/widgets/tools/tools-page.vala:754
 msgid "Storage unavailable"
 msgstr ""
@@ -3569,6 +3569,7 @@ msgid "Update failed"
 msgstr ""
 
 #: src/services/installation/download-failure.vala:56
+#: src/widgets/tools/tools-release-row.vala:1383
 msgid "Installation failed"
 msgstr ""
 
@@ -3655,12 +3656,12 @@ msgid ""
 "%s"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:1631
+#: src/services/installation/installation-service.vala:1634
 msgid ""
 "The collection moved, but the Steam restart reminder could not be saved."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:1659
+#: src/services/installation/installation-service.vala:1662
 msgid ""
 "The compatibility tool changed, but the Steam restart reminder could not be "
 "saved."
@@ -3672,21 +3673,21 @@ msgid "The shared storage record at %s is invalid."
 msgstr ""
 
 #: src/services/installation/shared-tool-payload.vala:165
-#: src/services/installation/tool-storage.vala:838
+#: src/services/installation/tool-storage.vala:927
 #, c-format
 msgid "The shared launcher entry at %s has changed."
 msgstr ""
 
 #: src/services/installation/shared-tool-payload.vala:168
-#: src/services/installation/shared-tool-payload.vala:238
-#: src/services/installation/shared-tool-payload.vala:253
+#: src/services/installation/shared-tool-payload.vala:239
+#: src/services/installation/shared-tool-payload.vala:254
 #, c-format
 msgid "The shared payload at %s failed verification."
 msgstr ""
 
 #: src/services/installation/shared-tool-payload.vala:210
-#: src/services/installation/tool-storage.vala:738
-#: src/services/installation/tool-storage.vala:741
+#: src/services/installation/tool-storage.vala:809
+#: src/services/installation/tool-storage.vala:812
 msgid "The storage destination contains a symbolic link."
 msgstr ""
 
@@ -3781,177 +3782,177 @@ msgstr ""
 msgid "The TinkerGame archive is invalid or incomplete."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:46
+#: src/services/installation/tool-storage-files.vala:118
 #, c-format
 msgid "Could not access storage at %s (%s)."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:107
-#: src/services/installation/tool-storage-files.vala:116
-#: src/services/installation/tool-storage-files.vala:185
-#: src/services/installation/tool-storage-files.vala:232
+#: src/services/installation/tool-storage-files.vala:181
+#: src/services/installation/tool-storage-files.vala:190
+#: src/services/installation/tool-storage-files.vala:245
+#: src/services/installation/tool-storage-files.vala:296
+#: src/services/installation/tool-storage-files.vala:344
 #, c-format
 msgid "A filesystem is mounted inside %s."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:139
+#: src/services/installation/tool-storage-files.vala:218
 #: src/utils/filesystem.vala:265
 #, c-format
 msgid "Expected a regular file at %s."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:210
+#: src/services/installation/tool-storage-files.vala:321
 #, c-format
 msgid "The link at %s points outside the shared payload."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:215
-#: src/services/installation/tool-storage-files.vala:299
+#: src/services/installation/tool-storage-files.vala:326
+#: src/services/installation/tool-storage-files.vala:417
 #, c-format
 msgid "Unsupported file type at %s."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:249
+#: src/services/installation/tool-storage-files.vala:361
 #, c-format
 msgid "Finish the interrupted tool operation at %s before moving it."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:287
+#: src/services/installation/tool-storage-files.vala:405
 #, c-format
 msgid "The link at %s points into the collection’s old location."
 msgstr ""
 
-#: src/services/installation/tool-storage-files.vala:291
+#: src/services/installation/tool-storage-files.vala:409
 #, c-format
 msgid "The relative link at %s would change its target after moving."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:107
+#: src/services/installation/tool-storage.vala:110
 msgid "Could not grant storage access."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:157
+#: src/services/installation/tool-storage.vala:164
 msgid "The storage lock is invalid."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:161
+#: src/services/installation/tool-storage.vala:168
 msgid "Another compatibility tool operation is in progress."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:216
+#: src/services/installation/tool-storage.vala:223
 #, c-format
 msgid "ProtonPlus cannot write to %s."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:237
+#: src/services/installation/tool-storage.vala:244
 #, c-format
 msgid "Storage at %s must support symbolic links and Unix permissions."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:351
-#: src/services/installation/tool-storage.vala:536
+#: src/services/installation/tool-storage.vala:358
+#: src/services/installation/tool-storage.vala:587
 msgid "Finish reviewing the interrupted storage move."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:356
-#: src/services/installation/tool-storage.vala:541
-#: src/services/installation/tool-storage.vala:748
+#: src/services/installation/tool-storage.vala:363
+#: src/services/installation/tool-storage.vala:592
+#: src/services/installation/tool-storage.vala:819
 msgid "The launcher’s collection path changed outside ProtonPlus."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:548
+#: src/services/installation/tool-storage.vala:599
 msgid "An unexpected directory occupies the recorded collection location."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:553
+#: src/services/installation/tool-storage.vala:604
 msgid "The launcher’s collection path is a user-created link."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:564
+#: src/services/installation/tool-storage.vala:615
 msgid "A storage marker already exists in the launcher’s collection."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:568
+#: src/services/installation/tool-storage.vala:619
 msgid "The source collection’s parent folder is not writable."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:582
+#: src/services/installation/tool-storage.vala:633
 msgid "The destination overlaps an existing collection or is already in use."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:601
+#: src/services/installation/tool-storage.vala:652
 #: src/widgets/games/games-extra-button.vala:669
+#: src/widgets/preferences/storage-page.vala:344
 msgid "Unknown"
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:648
-#: src/services/installation/tool-storage.vala:844
-#: src/services/installation/tool-storage.vala:857
+#: src/services/installation/tool-storage.vala:700
+#: src/services/installation/tool-storage.vala:933
+#: src/services/installation/tool-storage.vala:946
 msgid "The storage review changed. Review the collection again."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:660
+#: src/services/installation/tool-storage.vala:712
 msgid "The collection could not be locked."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:735
-#: src/services/installation/tool-storage.vala:1076
+#: src/services/installation/tool-storage.vala:806
+#: src/services/installation/tool-storage.vala:1188
 msgid "The storage destination is already in use or overlaps the collection."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:772
-#: src/services/installation/tool-storage.vala:865
+#: src/services/installation/tool-storage.vala:855
+#: src/services/installation/tool-storage.vala:955
 msgid "The copied collection failed verification."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:787
-#: src/services/installation/tool-storage.vala:934
+#: src/services/installation/tool-storage.vala:884
+msgid "The source collection changed during the move."
+msgstr ""
+
+#: src/services/installation/tool-storage.vala:892
+msgid "The storage paths changed during the move."
+msgstr ""
+
+#: src/services/installation/tool-storage.vala:971
+msgid "The storage move journal is invalid."
+msgstr ""
+
+#: src/services/installation/tool-storage.vala:1015
+msgid "The launcher’s collection path changed during an interrupted move."
+msgstr ""
+
+#: src/services/installation/tool-storage.vala:1044
 #, c-format
 msgid "Compatibility tools cannot run from %s."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:801
-msgid "The source collection changed during the move."
-msgstr ""
-
-#: src/services/installation/tool-storage.vala:808
-msgid "The storage paths changed during the move."
-msgstr ""
-
-#: src/services/installation/tool-storage.vala:881
-msgid "The storage move journal is invalid."
-msgstr ""
-
-#: src/services/installation/tool-storage.vala:925
-msgid "The launcher’s collection path changed during an interrupted move."
-msgstr ""
-
-#: src/services/installation/tool-storage.vala:949
+#: src/services/installation/tool-storage.vala:1061
 #, c-format
 msgid "Cannot verify storage access for %s."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:981
+#: src/services/installation/tool-storage.vala:1093
 #, c-format
 msgid "%s cannot run compatibility tools from %s."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:988
+#: src/services/installation/tool-storage.vala:1100
 msgid "Allow this Flatpak to access the collection folder and retry."
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:1234
-#: src/services/installation/tool-storage.vala:1239
+#: src/services/installation/tool-storage.vala:1346
+#: src/services/installation/tool-storage.vala:1351
 #, c-format
 msgid "%s — build unavailable"
 msgstr ""
 
-#: src/services/installation/tool-storage.vala:1254
+#: src/services/installation/tool-storage.vala:1366
 #: src/widgets/games/games-mass-edit-view.vala:573
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:775
 #: src/widgets/games/launch-options-editor/launch-options-editor-box.vala:1017
 #: src/widgets/games/launch-options-editor/launch-options-presentation-registry.vala:66
-#: src/widgets/preferences/storage-page.vala:413
 #: src/widgets/tools/tools-release-row.vala:1047
 #, c-format
 msgid "%s — %s"
@@ -4604,8 +4605,9 @@ msgstr ""
 #: src/widgets/games/lsfg-vk-control.vala:356
 #: src/widgets/preferences/preferences-dialog.vala:222
 #: src/widgets/preferences/preferences-dialog.vala:263
-#: src/widgets/preferences/storage-page.vala:182
-#: src/widgets/preferences/storage-page.vala:463
+#: src/widgets/preferences/storage-page.vala:184
+#: src/widgets/preferences/storage-page.vala:514
+#: src/widgets/preferences/storage-page.vala:563
 msgid "Close"
 msgstr ""
 
@@ -4969,8 +4971,8 @@ msgstr ""
 #: src/widgets/header/header-downloads-indicator.vala:423
 #: src/widgets/header/header-downloads-indicator.vala:425
 #: src/widgets/preferences/preferences-delete-cache-row.vala:37
-#: src/widgets/preferences/storage-page.vala:155
-#: src/widgets/preferences/storage-page.vala:443
+#: src/widgets/preferences/storage-page.vala:157
+#: src/widgets/storage-access-dialog.vala:8
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:125
 #: src/widgets/tools/tools-release-row.vala:235
 #: src/widgets/tools/tools-release-row.vala:312
@@ -7414,7 +7416,7 @@ msgid "Download canceled"
 msgstr ""
 
 #: src/widgets/main/main-box.vala:347
-#: src/widgets/tools/tools-release-row.vala:1356
+#: src/widgets/tools/tools-release-row.vala:1383
 msgid "Download failed"
 msgstr ""
 
@@ -8185,168 +8187,254 @@ msgstr ""
 msgid "Move existing tools without downloading them again."
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:121
+#: src/widgets/preferences/storage-page.vala:123
 msgid "Move installed tools"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:126
+#: src/widgets/preferences/storage-page.vala:128
 msgid "Checking storage…"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:146
+#: src/widgets/preferences/storage-page.vala:148
 msgid "Include unmanaged files in the selected collections"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:157
-#: src/widgets/preferences/storage-page.vala:342
+#: src/widgets/preferences/storage-page.vala:159
+#: src/widgets/preferences/storage-page.vala:355
 msgid "Move collections"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:181
+#: src/widgets/preferences/storage-page.vala:183
 msgid "Compatibility tool storage"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:235
+#: src/widgets/preferences/storage-page.vala:238
 #, c-format
 msgid ""
 "Destination folder: %s\n"
 "Available space: %s"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:238
+#: src/widgets/preferences/storage-page.vala:252
 msgid "No installed collections are eligible to move."
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:272
+#: src/widgets/preferences/storage-page.vala:281
 #, c-format
 msgid "%d recorded build"
 msgid_plural "%d recorded builds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:273
+#: src/widgets/preferences/storage-page.vala:282
 #, c-format
 msgid "%d build"
 msgid_plural "%d builds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:280
+#: src/widgets/preferences/storage-page.vala:289
 msgid "Choose Use default in Storage preferences to recover this collection."
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:282
+#: src/widgets/preferences/storage-page.vala:291
 msgid "Recorded builds are ready for reinstall."
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:285
+#: src/widgets/preferences/storage-page.vala:294
 msgid "Contains unmanaged tools or files."
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:289
+#: src/widgets/preferences/storage-page.vala:298
 #: src/widgets/tools/tools-release-changelog.vala:95
 #: src/widgets/tools/tools-release-changelog.vala:106
 msgid "Details"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:305
+#: src/widgets/preferences/storage-page.vala:314
 #, c-format
 msgid "Source: %s"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:306
+#: src/widgets/preferences/storage-page.vala:315
 #, c-format
 msgid "Destination: %s"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:335
+#: src/widgets/preferences/storage-page.vala:343
+#, c-format
+msgid "Estimated staging space: %s"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:348
 #, c-format
 msgid "%d launcher entry"
 msgid_plural "%d launcher entries"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:336
+#: src/widgets/preferences/storage-page.vala:349
 #, c-format
 msgid "%d shared copy"
 msgid_plural "%d shared copies"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:337
+#: src/widgets/preferences/storage-page.vala:350
 #, c-format
 msgid ""
 "%s → %s\n"
 "Estimated space saved: %s"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:344
+#: src/widgets/preferences/storage-page.vala:357
 #, c-format
 msgid "Recover %d collection"
 msgid_plural "Recover %d collections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:346
+#: src/widgets/preferences/storage-page.vala:359
 #, c-format
 msgid "Review %d collection"
 msgid_plural "Review %d collections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:348
+#: src/widgets/preferences/storage-page.vala:361
 #, c-format
 msgid "Move %d collection"
 msgid_plural "Move %d collections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:350
+#: src/widgets/preferences/storage-page.vala:363
 #, c-format
 msgid "Apply to %d collection"
 msgid_plural "Apply to %d collections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/widgets/preferences/storage-page.vala:389
-msgid "Moving compatibility tools…"
-msgstr ""
-
-#: src/widgets/preferences/storage-page.vala:390
-msgid "Keep ProtonPlus open until the selected collections are ready."
-msgstr ""
-
-#: src/widgets/preferences/storage-page.vala:440
-msgid "Allow the launcher to read tool storage?"
+#: src/widgets/preferences/storage-page.vala:438
+#, c-format
+msgid "%s — Ready to reinstall"
 msgstr ""
 
 #: src/widgets/preferences/storage-page.vala:441
 #, c-format
+msgid "%s (%d of %d)"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:442
+msgid "Checking storage access…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:455
+msgid "Checking source files…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:458
+msgid "Copying files…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:461
+msgid "Verifying files…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:464
+msgid "Preparing shared files…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:467
+msgid "Switching storage paths…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:471
+msgid "Finishing storage move…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:479
+#, c-format
+msgid "%s of %s"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:482
+#, c-format
+msgid "%s processed"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:486
+#, c-format
+msgid "%s — Skipped"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:491
+#, c-format
+msgid "%s — Recovered"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:491
+#, c-format
+msgid "%s — Moved"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:494
+#, c-format
 msgid ""
-"%s needs access to this folder to run the moved tools. This grants the "
+"%s — Storage path switched\n"
+"%s"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:496
+#, c-format
+msgid ""
+"%s — Failed\n"
+"%s"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:507
+msgid "Tool storage results"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:517
+msgid "Retry failed moves"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:519
+msgid "Review reinstalls"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:562
+msgid "Reinstall recorded tools?"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:564
+msgid "Reinstall"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:570
+msgid "Reinstalling compatibility tools…"
+msgstr ""
+
+#: src/widgets/preferences/storage-page.vala:572
+msgid "Stop after the current tool"
+msgstr ""
+
+#: src/widgets/storage-access-dialog.vala:5
+msgid "Allow the launcher to read tool storage?"
+msgstr ""
+
+#: src/widgets/storage-access-dialog.vala:6
+#, c-format
+msgid ""
+"%s needs access to this folder to use compatibility tools. This grants the "
 "Flatpak read-only access for your user.\n"
 "\n"
 "%s"
 msgstr ""
 
-#: src/widgets/preferences/storage-page.vala:444
+#: src/widgets/storage-access-dialog.vala:9
 msgid "Grant Access and Retry"
-msgstr ""
-
-#: src/widgets/preferences/storage-page.vala:462
-msgid "Reinstall recorded tools?"
-msgstr ""
-
-#: src/widgets/preferences/storage-page.vala:464
-msgid "Reinstall"
-msgstr ""
-
-#: src/widgets/preferences/storage-page.vala:470
-msgid "Reinstalling compatibility tools…"
-msgstr ""
-
-#: src/widgets/preferences/storage-page.vala:472
-msgid "Stop after the current tool"
 msgstr ""
 
 #: src/widgets/tools/steam-tinker-launch-release-row.vala:37

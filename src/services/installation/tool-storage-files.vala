@@ -1,4 +1,76 @@
 namespace ProtonPlus.Services {
+    internal enum ToolStorageCopyMode { COMPLETE, LAUNCHER_METADATA, UNPUBLISHED_SHARED_PAYLOAD }
+
+    // Used only by the move worker. Report bounded updates to the main context.
+    internal class StorageMoveProgress {
+        private unowned ToolStorage.RelocationProgress? notify_progress;
+        private ToolStorage.RelocationPhase phase;
+        private uint64 total;
+        private uint64 processed;
+        private uint64 reported;
+        private int64 last_update;
+        private int64 started = get_monotonic_time ();
+        private int64 copy_time;
+        private int64 hash_time;
+        private int64 sync_time;
+        private uint64 copied;
+        private uint64 hashed;
+        private uint sync_calls;
+
+        public StorageMoveProgress (ToolStorage.RelocationProgress? progress) {
+            notify_progress = progress;
+        }
+
+        public void begin (ToolStorage.RelocationPhase phase, uint64 total = 0) {
+            if (reported != processed)
+                publish ();
+            this.phase = phase;
+            this.total = total;
+            processed = 0;
+            publish ();
+        }
+
+        public void record_copy (uint64 count) {
+            copied += count;
+            if (phase == ToolStorage.RelocationPhase.COPYING || phase == ToolStorage.RelocationPhase.SHARING)
+                advance (count);
+        }
+
+        public void record_hash (uint64 count) {
+            hashed += count;
+            if (phase == ToolStorage.RelocationPhase.VERIFYING || phase == ToolStorage.RelocationPhase.CHECKING_SOURCE ||
+                phase == ToolStorage.RelocationPhase.SHARING)
+                advance (count);
+        }
+
+        private void advance (uint64 count) {
+            processed += count;
+            if (notify_progress != null && (processed == total ||
+                get_monotonic_time () - last_update >= 125 * TimeSpan.MILLISECOND))
+                publish ();
+        }
+
+        private void publish () {
+            reported = processed;
+            last_update = get_monotonic_time ();
+            if (notify_progress != null)
+                notify_progress (phase, processed, total);
+        }
+
+        public void copied_for (int64 start) { copy_time += get_monotonic_time () - start; }
+        public void hashed_for (int64 start) { hash_time += get_monotonic_time () - start; }
+        public void synced_for (int64 start) {
+            sync_time += get_monotonic_time () - start;
+            sync_calls++;
+        }
+
+        public void log_profile () {
+            debug ("Storage move: %.2f s total, %.2f s copying (%s), %.2f s hashing (%s), %.2f s syncing (%u calls)",
+                (get_monotonic_time () - started) / 1e6, copy_time / 1e6, format_size (copied),
+                hash_time / 1e6, format_size (hashed), sync_time / 1e6, sync_calls);
+        }
+    }
+
     public class ToolStorageFiles {
         internal const string OWNER = ".protonplus-collection";
 
@@ -47,7 +119,8 @@ namespace ProtonPlus.Services {
                 path, Posix.strerror (Posix.errno)));
         }
 
-        internal static void sync (string path) throws Error {
+        internal static void sync (string path, StorageMoveProgress? progress = null) throws Error {
+            var started = progress != null ? get_monotonic_time () : 0;
             var fd = Posix.open (path, Posix.O_RDONLY | Posix.O_NOFOLLOW | Posix.O_CLOEXEC | Posix.O_NONBLOCK);
             if (fd < 0)
                 throw failure (path);
@@ -56,6 +129,7 @@ namespace ProtonPlus.Services {
                     throw failure (path);
             } finally {
                 Posix.close (fd);
+                progress?.synced_for (started);
             }
         }
 
@@ -130,6 +204,11 @@ namespace ProtonPlus.Services {
         }
 
         public static string digest (string path, Cancellable? cancellable = null) throws Error {
+            return digest_file (path, cancellable, null);
+        }
+
+        private static string digest_file (string path, Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
+            var started = progress != null ? get_monotonic_time () : 0;
             var fd = Posix.open (path, Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_NOFOLLOW | Posix.O_NONBLOCK);
             if (fd < 0)
                 throw failure (path);
@@ -140,30 +219,62 @@ namespace ProtonPlus.Services {
             var checksum = new Checksum (ChecksumType.SHA256);
             uint8[] buffer = new uint8[128 * 1024];
             ssize_t count;
-            while ((count = input.read (buffer, cancellable)) > 0)
+            while ((count = input.read (buffer, cancellable)) > 0) {
                 checksum.update (buffer, count);
+                progress?.record_hash ((uint64) count);
+            }
+            progress?.hashed_for (started);
             return checksum.get_string ();
+        }
+
+        internal static uint64 estimate_tree_bytes (string path, bool regular_only = false,
+            Gee.Set<string>? omit = null) throws Error {
+            Posix.Stat info;
+            if (Posix.lstat (path, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
+                throw failure (path);
+            reject_mounts (path);
+            return estimate_node_bytes (path, info.st_dev, regular_only, true, omit);
+        }
+
+        private static uint64 estimate_node_bytes (string path, Posix.dev_t device, bool regular_only,
+            bool root = false, Gee.Set<string>? omit = null) throws Error {
+            Posix.Stat info;
+            if (Posix.lstat (path, out info) != 0)
+                throw failure (path);
+            if (info.st_dev != device)
+                throw new IOError.BUSY (_("A filesystem is mounted inside %s.").printf (path));
+            if (!Posix.S_ISDIR (info.st_mode))
+                return !regular_only || Posix.S_ISREG (info.st_mode) ? (uint64) info.st_size : 0;
+            var bytes = regular_only ? 0 : (uint64) info.st_size;
+            var directory = Dir.open (path);
+            string? name;
+            while ((name = directory.read_name ()) != null) {
+                if (root && (name == OWNER || is_installation_lock (path, name) || omit?.contains (name) == true))
+                    continue;
+                bytes += estimate_node_bytes (Path.build_filename (path, name), device, regular_only);
+            }
+            return bytes;
         }
 
         // Copy and compare through a single sorted traversal. Checksums cover
         // contents and names, while lstat keeps links as literal payloads.
-        internal static string fingerprint (string source, string? destination = null,
+        internal static string fingerprint (string source, StorageMoveProgress? progress = null, string? destination = null,
             string? published_path = null, string? launcher_path = null, Gee.Set<string>? omit = null,
-            bool launcher_metadata_only = false) throws Error {
+            ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE) throws Error {
             Posix.Stat info;
             if (Posix.lstat (source, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
                 throw failure (source);
             reject_mounts (source);
             var checksum = new Checksum (ChecksumType.SHA256);
             visit (source, destination, info.st_dev, checksum, true, source, published_path, launcher_path,
-                omit, launcher_metadata_only);
+                progress, true, omit, mode);
             return checksum.get_string ();
         }
 
         // Payload comparison deliberately omits launcher-owned files at the
         // root. Write bits are ignored because the shared copy is sealed.
         internal static string payload_fingerprint (string source, bool seal, out uint64 bytes,
-            Cancellable? cancellable = null) throws Error {
+            Cancellable? cancellable = null, StorageMoveProgress? progress = null) throws Error {
             var physical = Posix.realpath (source);
             Posix.Stat info = {};
             if (physical == null || Posix.lstat (source, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
@@ -171,12 +282,12 @@ namespace ProtonPlus.Services {
             reject_mounts (physical);
             var checksum = new Checksum (ChecksumType.SHA256);
             bytes = 0;
-            visit_payload (source, source, info.st_dev, checksum, seal, ref bytes, cancellable);
+            visit_payload (source, source, info.st_dev, checksum, seal, ref bytes, cancellable, progress);
             return checksum.get_string ();
         }
 
         private static void visit_payload (string root, string path, Posix.dev_t device, Checksum checksum, bool seal,
-            ref uint64 bytes, Cancellable? cancellable) throws Error {
+            ref uint64 bytes, Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
             cancellable?.set_error_if_cancelled ();
             Posix.Stat info;
             if (Posix.lstat (path, out info) != 0)
@@ -194,12 +305,12 @@ namespace ProtonPlus.Services {
                         if (seal)
                             delete_tree (child);
                     } else {
-                        visit_payload (root, child, device, checksum, seal, ref bytes, cancellable);
+                        visit_payload (root, child, device, checksum, seal, ref bytes, cancellable, progress);
                     }
                 }
                 checksum.update ({ 0 }, 1);
             } else if (Posix.S_ISREG (info.st_mode)) {
-                var hash = digest (path, cancellable);
+                var hash = digest_file (path, cancellable, progress);
                 checksum.update (hash.data, hash.length);
                 bytes += (uint64) info.st_size;
             } else if (Posix.S_ISLNK (info.st_mode)) {
@@ -218,13 +329,14 @@ namespace ProtonPlus.Services {
             if (seal) {
                 if (Posix.chmod (path, info.st_mode & 0555) != 0)
                     throw failure (path);
-                sync (path);
+                sync (path, progress);
             }
         }
 
         private static void visit (string source, string? destination, Posix.dev_t device,
             Checksum checksum, bool root, string source_root, string? published_path,
-            string? launcher_path, Gee.Set<string>? omit = null, bool launcher_metadata_only = false) throws Error {
+            string? launcher_path, StorageMoveProgress? progress, bool sync_copy,
+            Gee.Set<string>? omit = null, ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE) throws Error {
             Posix.Stat info;
             if (Posix.lstat (source, out info) != 0)
                 throw failure (source);
@@ -248,15 +360,20 @@ namespace ProtonPlus.Services {
                         name.has_prefix (StandardArchiveWorkflow.REPLACEMENT_PREFIX) || name == SteamKeyRepair.JOURNAL))
                         throw new IOError.BUSY (_("Finish the interrupted tool operation at %s before moving it.").printf (source));
                     if (root && ((omit != null && omit.contains (name)) ||
-                        (launcher_metadata_only && !SharedToolPayload.is_private (name))))
+                        (mode == ToolStorageCopyMode.LAUNCHER_METADATA && !SharedToolPayload.is_private (name))))
                         continue;
                     names.add (name);
                 }
                 names.sort ((a, b) => strcmp (a, b));
-                foreach (var child in names)
+                foreach (var child in names) {
+                    // A new pool seals and syncs these payload items before publishing.
+                    // The launcher entry keeps its own durably copied private files.
+                    var sync_child = mode == ToolStorageCopyMode.UNPUBLISHED_SHARED_PAYLOAD
+                        ? SharedToolPayload.is_private (child) : sync_copy;
                     visit (Path.build_filename (source, child),
                         destination == null ? null : Path.build_filename (destination, child),
-                        device, checksum, false, source_root, published_path, launcher_path);
+                        device, checksum, false, source_root, published_path, launcher_path, progress, sync_child);
+                }
                 checksum.update ({ 0 }, 1);
                 if (destination != null) {
                     if (Posix.chmod (destination, info.st_mode & 07777) != 0)
@@ -264,17 +381,18 @@ namespace ProtonPlus.Services {
                     Posix.timespec[] times = { info.st_atim, info.st_mtim };
                     if (Posix.utimensat (-100, destination, times, 0) != 0)
                         throw failure (destination);
-                    sync (destination);
+                    if (sync_copy)
+                        sync (destination, progress);
                 }
             } else if (Posix.S_ISREG (info.st_mode)) {
                 if (destination != null) {
-                    file.copy (File.new_for_path (destination),
-                        FileCopyFlags.NOFOLLOW_SYMLINKS | FileCopyFlags.ALL_METADATA);
+                    copy_file (file, destination, progress);
                     if (Posix.chmod (destination, info.st_mode & 07777) != 0)
                         throw failure (destination);
-                    sync (destination);
+                    if (sync_copy)
+                        sync (destination, progress);
                 }
-                var hash = digest (source);
+                var hash = digest_file (source, null, progress);
                 checksum.update (hash.data, hash.length);
             } else if (Posix.S_ISLNK (info.st_mode)) {
                 var target = FileUtils.read_link (source);
@@ -298,6 +416,24 @@ namespace ProtonPlus.Services {
             } else {
                 throw new IOError.NOT_SUPPORTED (_("Unsupported file type at %s.").printf (source));
             }
+        }
+
+        private static void copy_file (File source, string destination, StorageMoveProgress? progress) throws Error {
+            var target = File.new_for_path (destination);
+            var flags = FileCopyFlags.NOFOLLOW_SYMLINKS | FileCopyFlags.ALL_METADATA;
+            if (progress == null) {
+                source.copy (target, flags);
+                return;
+            }
+            var started = get_monotonic_time ();
+            int64 previous = 0;
+            source.copy (target, flags, null, (current, total) => {
+                if (current > previous) {
+                    progress.record_copy ((uint64) (current - previous));
+                    previous = current;
+                }
+            });
+            progress.copied_for (started);
         }
 
         public delegate bool FileClone (int destination, int source);

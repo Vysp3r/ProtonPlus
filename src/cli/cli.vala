@@ -1127,8 +1127,9 @@ namespace ProtonPlus.CLI {
                 print_json (root);
                 return 0;
             }
+            var apply = action == "apply";
+            var scope = new Gee.LinkedList<Models.Launcher> ();
             if (fixture_launchers == null) {
-                var scope = new Gee.LinkedList<Models.Launcher> ();
                 scope.add (launcher);
                 if (!yield Models.Launcher.initialize_launcher_groups (scope, new Models.Providers.ProviderRegistry (), true)) {
                     root.set_string_member ("status", "failed");
@@ -1139,7 +1140,6 @@ namespace ProtonPlus.CLI {
                 }
             }
 
-            var apply = action == "apply";
             var installation = Services.InstallationService.instance;
             var cancellable = companion_cancellable ?? new Cancellable ();
             var policy = companion_policy ?? new Services.GamingUpdatePolicy ();
@@ -1154,6 +1154,8 @@ namespace ProtonPlus.CLI {
             if (show_progress)
                 progress = print_companion_progress;
             try {
+                if (configure_recorder)
+                    yield Services.ToolStorage.instance.recover_interrupted (Services.ToolStorage.collections_for (scope));
                 var request = new Models.ReleaseCatalog.LatestLookupRequest (cancellable,
                     new Models.ReleaseCatalog.LatestLookupBatch ());
                 slots = yield installation.companion_updates (launcher, apply, policy, request, progress);

@@ -110,7 +110,9 @@ namespace ProtonPlus.Widgets.Preferences {
         private Gee.List<Services.ToolCollection> collections;
         private Gee.Map<Services.ToolStorageReview, Gtk.CheckButton> choices =
             new Gee.HashMap<Services.ToolStorageReview, Gtk.CheckButton> ();
+        private Gee.List<Services.ToolStorageReview> review_order = new Gee.ArrayList<Services.ToolStorageReview> ();
         private Gtk.Label storage_summary;
+        private string destination_summary;
         private Gtk.Box collection_rows;
         private Gtk.CheckButton mixed_consent;
         private Gtk.Label sharing_summary;
@@ -192,7 +194,7 @@ namespace ProtonPlus.Widgets.Preferences {
                 dialog.present (parent);
         }
 
-        public async void present_review (Gtk.Widget parent) {
+        public async void present_review (Gtk.Widget parent, Gee.Set<string>? retry = null) {
             var opener = WeakRef (parent);
             apply_button.clicked.connect (() => {
                 var widget = opener.get () as Gtk.Widget;
@@ -221,7 +223,7 @@ namespace ProtonPlus.Widgets.Preferences {
                 var review = yield storage.review (collections, folder, true);
                 if (!get_mapped ())
                     return;
-                populate (review, folder, space);
+                populate (review, folder, space, retry);
             } catch (Error e) {
                 if (!get_mapped ())
                     return;
@@ -231,20 +233,27 @@ namespace ProtonPlus.Widgets.Preferences {
             }
         }
 
-        private void populate (Gee.List<Services.ToolStorageReview> review, string folder, string space) {
-            storage_summary.label = _("Destination folder: %s\nAvailable space: %s").printf (folder, space);
-            if (review.is_empty) {
+        private void populate (Gee.List<Services.ToolStorageReview> review, string folder, string space,
+            Gee.Set<string>? retry) {
+            destination_summary = _("Destination folder: %s\nAvailable space: %s").printf (folder, space);
+            foreach (var item in review) {
+                if (retry != null && !retry.contains (item.collection.id))
+                    continue;
+                if (!review_order.is_empty)
+                    collection_rows.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
+                review_order.add (item);
+                collection_rows.append (collection_row (item, folder));
+                var choice = choices.get (item);
+                if (retry != null && choice.sensitive)
+                    choice.active = true;
+            }
+            if (review_order.is_empty) {
                 collection_rows.append (new Adw.StatusPage () {
                     title = _("No installed collections are eligible to move."),
                     vexpand = true
                 });
-                return;
             }
-            foreach (var item in review) {
-                if (collection_rows.get_first_child () != null)
-                    collection_rows.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
-                collection_rows.append (collection_row (item, folder));
-            }
+            update_response ();
         }
 
         private static Gtk.Label wrapped_label (string text) {
@@ -313,23 +322,27 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         private void update_response () {
-            int selected = 0, recover = 0, reinstall = 0;
+            var selection = selected_items ();
+            int selected = selection.size, recover = 0, reinstall = 0;
             bool needs_consent = false;
-            foreach (var entry in choices.entries) {
-                if (!entry.value.active)
-                    continue;
-                selected++;
-                if (entry.key.unavailable)
+            foreach (var item in selection) {
+                if (item.unavailable)
                     recover++;
-                else if (entry.key.pending_reinstall && !entry.key.eligible)
+                else if (item.pending_reinstall && !item.eligible)
                     reinstall++;
                 else
-                    needs_consent |= entry.key.mixed;
+                    needs_consent |= item.mixed;
             }
             mixed_consent.visible = needs_consent;
             int shared_entries;
             uint64 saved_bytes;
-            var sharing = shared_selection (out shared_entries, out saved_bytes);
+            var sharing = shared_selection (selection, out shared_entries, out saved_bytes);
+            storage_summary.label = destination_summary;
+            if (selected > recover + reinstall) {
+                var estimate = Services.ToolStorage.estimate_staging_bytes (selection, sharing);
+                storage_summary.label += "\n" + _("Estimated staging space: %s").printf (
+                    estimate == null ? _("Unknown") : GLib.format_size ((!) estimate));
+            }
             sharing_summary.visible = !sharing.is_empty;
             if (sharing_summary.visible) {
                 var entries = ngettext ("%d launcher entry", "%d launcher entries", shared_entries).printf (shared_entries);
@@ -352,16 +365,25 @@ namespace ProtonPlus.Widgets.Preferences {
             apply_button.sensitive = selected > 0 && (!needs_consent || mixed_consent.active);
         }
 
-        private Gee.Set<string> shared_selection (out int entries, out uint64 bytes) {
+        private Gee.List<Services.ToolStorageReview> selected_items () {
+            var selection = new Gee.ArrayList<Services.ToolStorageReview> ();
+            foreach (var item in review_order)
+                if (choices.get (item).active)
+                    selection.add (item);
+            return selection;
+        }
+
+        private Gee.Set<string> shared_selection (Gee.List<Services.ToolStorageReview> selection,
+            out int entries, out uint64 bytes) {
             var counts = new Gee.HashMap<string, int> ();
             var sizes = new Gee.HashMap<string, uint64?> ();
             var existing = new Gee.HashSet<string> ();
-            foreach (var choice in choices.entries) {
-                if (!choice.value.active || !choice.key.eligible)
+            foreach (var item in selection) {
+                if (!item.eligible)
                     continue;
-                existing.add_all (choice.key.existing_payloads);
-                var category = Path.get_dirname (choice.key.destination);
-                foreach (var payload in choice.key.payloads.values) {
+                existing.add_all (item.existing_payloads);
+                var category = Path.get_dirname (item.destination);
+                foreach (var payload in item.payloads.values) {
                     var target = payload.path_in (category);
                     counts.set (target, counts.get (target) + 1);
                     sizes.set (target, payload.bytes);
@@ -386,38 +408,125 @@ namespace ProtonPlus.Widgets.Preferences {
             if (working)
                 return;
             working = true;
-            var progress = new Adw.AlertDialog (_("Moving compatibility tools…"),
-                _("Keep ProtonPlus open until the selected collections are ready."));
+            var selection = selected_items ();
+            if (selection.is_empty)
+                return;
+            var progress = new Adw.AlertDialog (null, null);
             progress.can_close = false;
             var spinner = new Adw.Spinner ();
-            progress.extra_child = spinner;
-            present_at (progress, parent);
+            var meter = new Gtk.ProgressBar () { visible = false };
+            var activity = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+            activity.append (spinner);
+            activity.append (meter);
+            progress.extra_child = activity;
             var recovered = new Gee.ArrayList<Services.ToolCollection> ();
-            var failures = new Gee.ArrayList<string> ();
+            var results = new Gee.ArrayList<string> ();
+            var failures = new Gee.ArrayList<Services.ToolCollection> ();
+            var retry = new Gee.HashSet<string> ();
             int shared_entries;
             uint64 saved_bytes;
-            var share = shared_selection (out shared_entries, out saved_bytes);
-            foreach (var entry in choices.entries) {
-                if (!entry.value.active)
-                    continue;
-                var item = entry.key;
+            var share = shared_selection (selection, out shared_entries, out saved_bytes);
+            var consent = mixed_consent.active;
+            bool showing_progress = false;
+            for (var index = 0; index < selection.size; index++) {
+                if (!parent.get_mapped ())
+                    break;
+                var item = selection[index];
+                var title = item.collection.title ();
                 if (item.pending_reinstall && !item.eligible) {
                     recovered.add (item.collection);
+                    results.add (_("%s — Ready to reinstall").printf (title));
                     continue;
                 }
+                var position = _("%s (%d of %d)").printf (title, index + 1, selection.size);
+                progress.heading = _("Checking storage access…");
+                progress.body = position;
+                spinner.visible = true;
+                meter.visible = false;
+                if (!showing_progress) {
+                    present_at (progress, parent);
+                    showing_progress = true;
+                }
+                bool committed = false;
                 try {
-                    var moved = yield move_with_access (parent, item, share);
-                    if (moved && item.unavailable)
+                    var moved = yield move_with_access (parent, item, share, consent, (phase, bytes, total) => {
+                        switch (phase) {
+                        case Services.ToolStorage.RelocationPhase.CHECKING_SOURCE:
+                            progress.heading = _("Checking source files…");
+                            break;
+                        case Services.ToolStorage.RelocationPhase.COPYING:
+                            progress.heading = _("Copying files…");
+                            break;
+                        case Services.ToolStorage.RelocationPhase.VERIFYING:
+                            progress.heading = _("Verifying files…");
+                            break;
+                        case Services.ToolStorage.RelocationPhase.SHARING:
+                            progress.heading = _("Preparing shared files…");
+                            break;
+                        case Services.ToolStorage.RelocationPhase.SWITCHING:
+                            progress.heading = _("Switching storage paths…");
+                            break;
+                        case Services.ToolStorage.RelocationPhase.COMMITTED:
+                            committed = true;
+                            progress.heading = _("Finishing storage move…");
+                            break;
+                        }
+                        var determinate = total > 0 && bytes <= total;
+                        meter.visible = determinate;
+                        spinner.visible = !determinate;
+                        if (determinate) {
+                            meter.fraction = (double) bytes / total;
+                            progress.body = position + "\n" + _("%s of %s").printf (format_size (bytes), format_size (total));
+                        } else {
+                            progress.body = bytes == 0 ? position :
+                                position + "\n" + _("%s processed").printf (format_size (bytes));
+                        }
+                    });
+                    if (!moved) {
+                        results.add (_("%s — Skipped").printf (title));
+                        continue;
+                    }
+                    if (item.unavailable || item.pending_reinstall)
                         recovered.add (item.collection);
+                    results.add ((item.unavailable ? _("%s — Recovered") : _("%s — Moved")).printf (title));
                 } catch (Error e) {
-                    failures.add (_("%s — %s").printf (item.collection.title (), e.message));
+                    if (committed) {
+                        results.add (_("%s — Storage path switched\n%s").printf (title, e.message));
+                    } else {
+                        results.add (_("%s — Failed\n%s").printf (title, e.message));
+                        failures.add (item.collection);
+                        retry.add (item.collection.id);
+                    }
                 }
             }
-            progress.force_close ();
+            if (showing_progress)
+                progress.force_close ();
             if (!parent.get_mapped ())
                 return;
+
+            var summary = new Adw.AlertDialog (_("Tool storage results"), null);
+            var summary_text = wrapped_label (string.joinv ("\n\n", results.to_array ()));
+            summary_text.selectable = true;
+            summary.extra_child = new Gtk.ScrolledWindow () {
+                child = summary_text, propagate_natural_height = true, max_content_height = 330,
+                hscrollbar_policy = Gtk.PolicyType.NEVER
+            };
+            summary.add_response ("close", _("Close"));
+            summary.close_response = "close";
             if (!failures.is_empty)
-                show_error (parent, string.joinv ("\n", failures.to_array ()));
+                summary.add_response ("retry", _("Retry failed moves"));
+            if (!recovered.is_empty)
+                summary.add_response ("reinstall", _("Review reinstalls"));
+            present_at (summary, parent);
+            var response = yield summary.choose (parent, null);
+            if (!parent.get_mapped ())
+                return;
+            if (response == "retry") {
+                new StorageMoveDialog (storage, failures).present_review.begin (parent, retry);
+                return;
+            }
+            if (response != "reinstall")
+                return;
             foreach (var collection in recovered) {
                 if (!parent.get_mapped ())
                     return;
@@ -426,28 +535,19 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         private async bool move_with_access (Gtk.Widget parent, Services.ToolStorageReview item,
-            Gee.Set<string> share) throws Error {
+            Gee.Set<string> share, bool consent, Services.ToolStorage.RelocationProgress progress) throws Error {
             var attempted = new Gee.HashSet<string> ();
             while (parent.get_mapped ()) {
                 try {
-                    yield storage.relocate (item, mixed_consent.active, item.unavailable,
-                        Services.InstallationService.instance, share);
+                    yield storage.relocate (item, consent, item.unavailable,
+                        Services.InstallationService.instance, share, progress);
                     return true;
                 } catch (Error e) {
                     var grant = item.flatpak_grant;
                     if (grant == null || !attempted.add (grant.app_id))
                         throw e;
-                    var permission = new Adw.AlertDialog (_("Allow the launcher to read tool storage?"),
-                        _("%s needs access to this folder to run the moved tools. This grants the Flatpak read-only access for your user.\n\n%s")
-                            .printf (grant.launcher, grant.folder));
-                    permission.add_response ("cancel", _("Cancel"));
-                    permission.add_response ("grant", _("Grant Access and Retry"));
-                    permission.set_response_appearance ("grant", Adw.ResponseAppearance.SUGGESTED);
-                    permission.close_response = "cancel";
-                    present_at (permission, parent);
-                    if ((yield permission.choose (parent, null)) != "grant" || !parent.get_mapped ())
+                    if (!yield StorageAccessDialog.request (parent, grant))
                         return false;
-                    yield grant.apply ();
                 }
             }
             return false;

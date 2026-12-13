@@ -104,6 +104,7 @@ namespace ProtonPlus.Services {
         public bool is_finished { get; internal set; default = false; }
         public bool install_success { get; internal set; default = false; }
         public string? error_message { get; internal set; default = null; }
+        internal FlatpakStorageGrant? flatpak_storage_grant;
         public string? cleanup_warning { get; internal set; default = null; }
         /* Recording a restart reminder is advisory.  Keep its outcome on the
          * job so CLI and tests can report it without changing install success. */
@@ -327,6 +328,7 @@ namespace ProtonPlus.Services {
             is_finished = false;
             install_success = false;
             error_message = null;
+            flatpak_storage_grant = null;
             cleanup_warning = null;
             step = Step.NOTHING;
             last_step = Step.NOTHING;

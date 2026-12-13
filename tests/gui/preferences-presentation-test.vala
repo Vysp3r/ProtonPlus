@@ -177,8 +177,21 @@ int check_preferences (string root) throws Error {
     assert (native_steam.profile.steam_id == SECOND_PROFILE);
     assert (flatpak_steam.profile.steam_id == SECOND_PROFILE);
 
-    var storage = new Services.ToolStorage (Path.build_filename (root, "app-data"),
-        (collection, executable) => {});
+    string denied_root = "";
+    string inspect_progress_root = "";
+    Mutex progress_mutex = Mutex ();
+    Cond progress_released = Cond ();
+    bool inspect_progress = true;
+    var storage = new Services.ToolStorage (Path.build_filename (root, "app-data"), (collection, executable) => {
+        if (collection.root == denied_root)
+            throw new IOError.PERMISSION_DENIED ("Fixture storage access denied");
+        if (collection.root == inspect_progress_root) {
+            progress_mutex.lock ();
+            while (inspect_progress)
+                progress_released.wait (progress_mutex);
+            progress_mutex.unlock ();
+        }
+    });
     var sdcard = Path.build_filename (root, "SD card");
     assert (DirUtils.create (sdcard, 0700) == 0);
     storage.set_preferred_folder (sdcard);
@@ -273,6 +286,8 @@ int check_preferences (string root) throws Error {
     assert (collection_choice != null && second_choice != null && last_choice != null && consent != null);
     assert (!consent.get_mapped () && !apply.sensitive);
     collection_choice.active = true;
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.contains ("Estimated staging space: ")) != null);
     assert (consent.visible && !consent.is_ancestor (scroller));
     assert (apply.label == "Move 1 collection");
     assert (!apply.sensitive);
@@ -306,10 +321,61 @@ int check_preferences (string root) throws Error {
     last_choice.active = true;
     assert (apply.label == "Move 2 collections");
     assert (apply.sensitive);
+    denied_root = collections[12].root;
+    inspect_progress_root = collection.root;
     click_button (review, "Move 2 collections");
-    for (int attempt = 0; attempt < 30 &&
-        (!FileUtils.test (collection.root, FileTest.IS_SYMLINK) || window.visible_dialog != dialog); attempt++)
+    Adw.AlertDialog? move_progress = null;
+    Gtk.ProgressBar? meter = null;
+    for (int attempt = 0; attempt < 30; attempt++) {
+        move_progress = window.visible_dialog as Adw.AlertDialog;
+        if (move_progress?.heading == "Verifying files…") {
+            meter = find_widget (move_progress, (widget) => widget is Gtk.ProgressBar) as Gtk.ProgressBar;
+            if (meter != null && meter.get_mapped () && meter.fraction == 1.0)
+                break;
+        }
         settle ();
+    }
+    assert (move_progress != null && move_progress.heading == "Verifying files…");
+    assert (meter != null && meter.get_mapped () && meter.fraction == 1.0);
+    assert (move_progress.body.contains (" of "));
+    progress_mutex.lock ();
+    inspect_progress = false;
+    progress_released.signal ();
+    progress_mutex.unlock ();
+    for (int attempt = 0; attempt < 30 &&
+        (window.visible_dialog as Adw.AlertDialog)?.heading != "Tool storage results"; attempt++)
+        settle ();
+    var results = window.visible_dialog as Adw.AlertDialog;
+    assert (results != null && results.heading == "Tool storage results");
+    assert (results.has_response ("retry"));
+    assert (find_widget (results, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.contains ("Steam (System) — Moved") &&
+        ((Gtk.Label) widget).label.contains ("Launcher 12 (System) — Failed")) != null);
+    assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK));
+    assert (!FileUtils.test (collections[12].root, FileTest.IS_SYMLINK));
+
+    denied_root = "";
+    click_button (results, "Retry failed moves");
+    for (int attempt = 0; attempt < 30 &&
+        window.visible_dialog?.title != "Move installed tools"; attempt++)
+        settle ();
+    var retry_dialog = window.visible_dialog;
+    assert (retry_dialog != null && retry_dialog.title == "Move installed tools");
+    for (int attempt = 0; attempt < 30 && storage_checkbox (retry_dialog, "Launcher 12 (System)") == null; attempt++)
+        settle ();
+    var retry_choice = storage_checkbox (retry_dialog, "Launcher 12 (System)");
+    assert (retry_choice != null && retry_choice.active);
+    assert (storage_checkbox (retry_dialog, "Steam (System)") == null);
+    click_button (retry_dialog, "Move 1 collection");
+    for (int attempt = 0; attempt < 30 &&
+        (window.visible_dialog as Adw.AlertDialog)?.heading != "Tool storage results"; attempt++)
+        settle ();
+    results = window.visible_dialog as Adw.AlertDialog;
+    assert (results != null && results.heading == "Tool storage results" && !results.has_response ("retry"));
+    assert (find_widget (results, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Launcher 12 (System) — Moved") != null);
+    click_button (results, "Close");
+    settle ();
     assert (window.visible_dialog == dialog);
     assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK));
     assert (FileUtils.test (tool_root, FileTest.IS_DIR));

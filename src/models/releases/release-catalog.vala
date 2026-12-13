@@ -480,6 +480,8 @@ namespace ProtonPlus.Models {
         }
 
         internal async ReleaseLookupResult find_recorded_release (string tag, string id, Cancellable cancellable) {
+            if (cancellable.is_cancelled ())
+                return ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
             if (static_release != null)
                 return recorded_release_matches (static_release, tag, id)
                     ? ReleaseLookupResult.found (static_release) : ReleaseLookupResult.empty ();
@@ -487,6 +489,14 @@ namespace ProtonPlus.Models {
                 if (recorded_release_matches (release, tag, id))
                     return ReleaseLookupResult.found (release);
 
+            var main = yield find_upstream_recorded_release (tag, id, cancellable);
+            if (main.has_release || preview_catalog == null || cancellable.is_cancelled ())
+                return main;
+            var preview = yield preview_catalog.find_upstream_recorded_release (tag, id, cancellable);
+            return preview.has_release || main.succeeded || cancellable.is_cancelled () ? preview : main;
+        }
+
+        private async ReleaseLookupResult find_upstream_recorded_release (string tag, string id, Cancellable cancellable) {
             if (tag != "" && release_source is ProtonPlus.Providers.Sources.GitHubReleaseSource) {
                 var lookup = yield fetch_release_by_tag (tag, cancellable);
                 if (lookup.has_release && recorded_release_matches (lookup.require_release (), tag, id))
