@@ -172,20 +172,23 @@ namespace ProtonPlus.Services {
         public void set_preferred_folder (string? folder) throws Error {
             var lease = lock (true, "preferences");
             var data = read (settings_path ());
+            string? resolved = null;
             if (folder != null) {
-                var resolved = Posix.realpath (folder);
+                resolved = Posix.realpath (folder);
                 if (resolved == null || !FileUtils.test (resolved, FileTest.IS_DIR) ||
                     Posix.access (resolved, Posix.W_OK | Posix.X_OK) != 0)
                     throw new IOError.PERMISSION_DENIED (_("ProtonPlus cannot write to %s.").printf (folder));
+            }
+            if (resolved == null || resolved == default_folder) {
+                data.set_string ("Storage", "folder", "");
+                data.set_string ("Storage", "marker", "");
+            } else {
                 data.set_string ("Storage", "folder", resolved);
                 if (!preferred_available (data, resolved)) {
                     var marker = Uuid.string_random ();
                     Utils.Filesystem.replace_text_durably (Path.build_filename (resolved, ".protonplus-storage-" + marker), marker);
                     data.set_string ("Storage", "marker", marker);
                 }
-            } else {
-                data.set_string ("Storage", "folder", "");
-                data.set_string ("Storage", "marker", "");
             }
             write (settings_path (), data);
             lease.release ();
@@ -206,7 +209,7 @@ namespace ProtonPlus.Services {
         private void require_preferred_folder (string folder) throws Error {
             var settings = read (settings_path ());
             var selected = value (settings, "Storage", "folder");
-            if (selected == "" && folder == default_folder) {
+            if ((selected == "" || selected == default_folder) && folder == default_folder) {
                 ToolStorageFiles.mkdir (folder);
                 return;
             }

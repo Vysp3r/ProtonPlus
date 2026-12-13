@@ -3,7 +3,9 @@ namespace ProtonPlus.Widgets.Preferences {
         private Services.ToolStorage storage;
         private Gee.List<Services.ToolCollection> collections;
         private Adw.ActionRow folder_row;
-        private Adw.ActionRow default_row;
+        private Gtk.Button choose_button;
+        private Gtk.Button default_button;
+        private bool loading_folder;
 
         public StoragePage (Gee.LinkedList<Models.Launcher> launchers, Services.ToolStorage? storage) {
             Object (title: _("Storage"), name: "storage", icon_name: "drive-harddisk-symbolic");
@@ -12,21 +14,27 @@ namespace ProtonPlus.Widgets.Preferences {
             var group = new Adw.PreferencesGroup ();
             add (group);
             folder_row = new Adw.ActionRow () {
-                title = _("Compatibility tool storage folder"), activatable = true
+                title = _("Tool storage folder"), title_lines = 2, subtitle_lines = 2
             };
-            folder_row.add_suffix (new Gtk.Image.from_icon_name ("folder-open-symbolic"));
-            folder_row.activated.connect (() => pick_folder.begin ());
+            choose_button = new Gtk.Button.with_label (_("Choose…"));
+            choose_button.clicked.connect (() => pick_folder.begin ());
+            folder_row.activatable_widget = choose_button;
+
+            default_button = new Gtk.Button.with_label (_("Use default")) {
+                visible = false, css_classes = { "flat" }
+            };
+            default_button.clicked.connect (() => set_folder.begin (null));
+
+            var actions = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) { valign = Gtk.Align.CENTER };
+            actions.append (default_button);
+            actions.append (choose_button);
+            folder_row.add_suffix (actions);
             group.add (folder_row);
 
-            default_row = new Adw.ActionRow () {
-                title = _("Use default storage"), activatable = true
-            };
-            default_row.add_suffix (new Gtk.Image.from_icon_name ("edit-undo-symbolic"));
-            default_row.activated.connect (() => set_folder.begin (null));
-            group.add (default_row);
-
             var move = new Adw.ActionRow () {
-                title = _("Move installed tools…"), activatable = true
+                title = _("Move installed tools…"),
+                subtitle = _("Move existing tools without downloading them again."),
+                activatable = true
             };
             move.add_suffix (new Gtk.Image.from_icon_name ("go-next-symbolic"));
             move.activated.connect (() => new StorageMoveDialog (this.storage, collections).present_review.begin (this));
@@ -35,7 +43,7 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         private async void pick_folder () {
-            var picker = new Gtk.FileDialog () { title = _("Compatibility tool storage folder") };
+            var picker = new Gtk.FileDialog () { title = _("Tool storage folder") };
             try {
                 var file = yield picker.select_folder (get_root () as Gtk.Window, null);
                 var path = file.get_path ();
@@ -48,12 +56,13 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         private async void set_folder (string? path, bool save = true) {
+            if (loading_folder)
+                return;
+            loading_folder = true;
+            choose_button.sensitive = false;
+            default_button.sensitive = false;
             Error? failure = null;
             string? preferred = null;
-            if (save) {
-                folder_row.sensitive = false;
-                default_row.sensitive = false;
-            }
             SourceFunc resume = set_folder.callback;
             new Thread<void> ("storage-preferences", () => {
                 try {
@@ -66,12 +75,15 @@ namespace ProtonPlus.Widgets.Preferences {
                 Idle.add ((owned) resume);
             });
             yield;
-            if (preferred != null)
+            loading_folder = false;
+            choose_button.sensitive = true;
+            default_button.sensitive = true;
+            if (preferred != null) {
                 folder_row.subtitle = Markup.escape_text (preferred);
+                default_button.visible = preferred != storage.default_folder;
+            }
             if (!save && failure == null)
                 return;
-            folder_row.sensitive = true;
-            default_row.sensitive = true;
             if (!get_mapped ())
                 return;
             if (failure != null) {
@@ -81,6 +93,7 @@ namespace ProtonPlus.Widgets.Preferences {
             storage.changed ();
             if (path != null)
                 return;
+            choose_button.grab_focus ();
             try {
                 var review = yield storage.review (collections, storage.default_folder);
                 if (get_mapped () && review.any_match ((item) => item.unavailable))
@@ -260,7 +273,7 @@ namespace ProtonPlus.Widgets.Preferences {
             if (item.unavailable) {
                 summary.append (wrapped_label (_("Storage unavailable")));
                 if (folder != storage.default_folder)
-                    summary.append (wrapped_label (_("Choose Use default storage to recover this collection.")));
+                    summary.append (wrapped_label (_("Choose Use default in Storage preferences to recover this collection.")));
             } else if (item.pending_reinstall && !item.eligible) {
                 summary.append (wrapped_label (_("Recorded builds are ready for reinstall.")));
             }

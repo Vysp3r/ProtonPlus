@@ -63,7 +63,7 @@ Gtk.Widget? find_widget (Gtk.Widget root, WidgetPredicate matches) {
     return null;
 }
 
-void snapshot_storage (Adw.Window window, Gtk.Widget widget) {
+void snapshot_storage (Adw.Window window, Gtk.Widget widget, string name = "tool-storage-move") {
     var directory = Environment.get_variable ("PROTONPLUS_UI_SNAPSHOTS");
     if (directory == null)
         return;
@@ -73,7 +73,7 @@ void snapshot_storage (Adw.Window window, Gtk.Widget widget) {
     var node = capture.free_to_node ();
     assert (node != null);
     var texture = window.get_renderer ().render_texture (node, null);
-    assert (texture.save_to_png (Path.build_filename (directory, "tool-storage-move.png")));
+    assert (texture.save_to_png (Path.build_filename (directory, name + ".png")));
 }
 
 bool has_row (Gtk.Widget root, string title) {
@@ -81,9 +81,13 @@ bool has_row (Gtk.Widget root, string title) {
         ((Adw.PreferencesRow) widget).title == title) != null;
 }
 
-void click_button (Gtk.Widget root, string label) {
-    var button = find_widget (root, (widget) => widget is Gtk.Button &&
+Gtk.Button? find_button (Gtk.Widget root, string label) {
+    return find_widget (root, (widget) => widget is Gtk.Button &&
         ((Gtk.Button) widget).label == label) as Gtk.Button;
+}
+
+void click_button (Gtk.Widget root, string label) {
+    var button = find_button (root, label);
     assert (button != null);
     button.clicked ();
 }
@@ -217,12 +221,17 @@ int check_preferences (string root) throws Error {
     dialog.visible_page_name = "storage";
     settle ();
     var storage_row = find_widget (dialog, (widget) => widget is Adw.ActionRow &&
-        ((Adw.ActionRow) widget).title == "Compatibility tool storage folder") as Adw.ActionRow;
+        ((Adw.ActionRow) widget).title == "Tool storage folder") as Adw.ActionRow;
     assert (storage_row != null && storage_row.get_mapped () && storage_row.subtitle == sdcard);
-    assert (has_row (dialog, "Use default storage"));
+    var choose = find_button (storage_row, "Choose…");
+    var use_default = find_button (storage_row, "Use default");
+    assert (choose != null && choose.get_mapped () && storage_row.activatable_widget == choose);
+    assert (use_default != null && use_default.get_mapped ());
     var move = find_widget (dialog, (widget) => widget is Adw.ActionRow &&
         ((Adw.ActionRow) widget).title == "Move installed tools…") as Adw.ActionRow;
     assert (move != null && move.get_mapped ());
+    assert (move.subtitle == "Move existing tools without downloading them again.");
+    snapshot_storage (window, dialog, "tool-storage-preferences");
     move.activated ();
     settle ();
     var review = window.visible_dialog;
@@ -290,6 +299,33 @@ int check_preferences (string root) throws Error {
     assert (!FileUtils.test (collections[1].root, FileTest.IS_SYMLINK));
 
     window.set_default_size (420, 680);
+    settle ();
+    var offline = sdcard + "-offline";
+    assert (FileUtils.rename (sdcard, offline) == 0);
+    use_default.clicked ();
+    for (int attempt = 0; attempt < 20 && window.visible_dialog == dialog; attempt++)
+        settle ();
+    var recovery = window.visible_dialog;
+    assert (recovery != null && recovery.title == "Move installed tools");
+    assert (storage.preferred_folder () == storage.default_folder);
+    click_button (recovery, "Cancel");
+    settle ();
+    assert (storage_row.subtitle == storage.default_folder);
+    assert (choose.get_mapped () && !use_default.visible);
+
+    move.activated ();
+    settle ();
+    recovery = window.visible_dialog;
+    assert (recovery != null && recovery.title == "Move installed tools");
+    var recover_collection = storage_checkbox (recovery, "Steam (System)");
+    assert (recover_collection != null && recover_collection.sensitive);
+    recover_collection.active = true;
+    var recover_action = recovery.get_default_widget () as Gtk.Button;
+    assert (recover_action != null && recover_action.label == "Recover 1 collection" && recover_action.sensitive);
+    click_button (recovery, "Cancel");
+    settle ();
+    assert (FileUtils.rename (offline, sdcard) == 0);
+
     dialog.visible_page_name = "steam";
     settle ();
     var native_group = find_widget (dialog, (widget) => widget is Adw.PreferencesGroup &&
