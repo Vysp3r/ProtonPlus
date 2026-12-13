@@ -365,6 +365,7 @@ int check_preferences (string root) throws Error {
     dialog.close ();
     settle ();
     storage.set_preferred_folder (null);
+    window.set_default_size (900, 740);
     var tools_page = new Widgets.Tools.Box ();
     window.content = tools_page;
     tools_page.set_selected_launcher (native_steam);
@@ -376,6 +377,24 @@ int check_preferences (string root) throws Error {
             ((Gtk.Button) widget).label == "Dismiss") as Gtk.Button;
     }
     assert (dismiss != null);
+    var flow = dismiss.get_ancestor (typeof (Gtk.FlowBox)) as Gtk.FlowBox;
+    assert (flow != null && flow.get_parent ().has_css_class ("card"));
+    var message = find_widget (flow, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Move installed tools to your preferred storage folder.");
+    assert (message != null);
+    Graphene.Rect message_bounds, dismiss_bounds;
+    assert (message.compute_bounds (flow, out message_bounds));
+    assert (dismiss.compute_bounds (flow, out dismiss_bounds));
+    assert (dismiss_bounds.origin.y < message_bounds.origin.y + message_bounds.size.height);
+    assert (dismiss_bounds.origin.x + dismiss_bounds.size.width >= flow.get_width () - 8);
+
+    window.set_default_size (420, 680);
+    for (int attempt = 0; attempt < 20 && window.get_width () > 420; attempt++)
+        settle ();
+    assert (window.get_width () <= 420);
+    assert (message.compute_bounds (flow, out message_bounds));
+    assert (dismiss.compute_bounds (flow, out dismiss_bounds));
+    assert (dismiss_bounds.origin.y >= message_bounds.origin.y + message_bounds.size.height);
     dismiss.clicked ();
     for (var attempt = 0; attempt < 20 && dismiss.get_mapped (); attempt++)
         settle ();

@@ -178,12 +178,24 @@ namespace ProtonPlus.Widgets.Tools {
             toolbar.notify["scale-factor"].connect (update_toolbar_breakpoint);
             update_toolbar_breakpoint ();
             root_page_box.append (clamp_content (toolbar));
-            storage_notice = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) {
-                visible = false, margin_start = 12, margin_end = 12, margin_top = 6
+            storage_notice = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
+                visible = false, margin_top = 6, margin_bottom = 16, css_classes = { "card" }
             };
-            storage_label = new Gtk.Label ("") { wrap = true, xalign = 0 };
-            storage_notice.append (storage_label);
-            var storage_actions = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+            var notice_content = new Gtk.FlowBox () {
+                selection_mode = Gtk.SelectionMode.NONE, focusable = false,
+                min_children_per_line = 1, max_children_per_line = 2,
+                column_spacing = 12, row_spacing = 8,
+                margin_start = 12, margin_end = 12, margin_top = 10, margin_bottom = 10
+            };
+            storage_label = new Gtk.Label ("") {
+                wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, xalign = 0, valign = Gtk.Align.CENTER
+            };
+            notice_content.append (new Gtk.FlowBoxChild () {
+                child = storage_label, focusable = false
+            });
+            var storage_actions = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
+                halign = Gtk.Align.END, valign = Gtk.Align.CENTER
+            };
             storage_review = new Gtk.Button.with_label (_("Review move…"));
             storage_review.clicked.connect (() => {
                 var window = Window.resolve_controller_window (this);
@@ -202,7 +214,10 @@ namespace ProtonPlus.Widgets.Tools {
             storage_dismiss = new Gtk.Button.with_label (_("Dismiss"));
             storage_dismiss.clicked.connect (() => dismiss_storage_notice.begin ());
             storage_actions.append (storage_dismiss);
-            storage_notice.append (storage_actions);
+            notice_content.append (new Gtk.FlowBoxChild () {
+                child = storage_actions, focusable = false
+            });
+            storage_notice.append (notice_content);
             storage_notice.notify["visible"].connect (update_section_navigation);
             content.prepend (storage_notice);
             root_page_box.append (scrolled);

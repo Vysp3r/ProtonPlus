@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 20:02-0500\n"
+"POT-Creation-Date: 2026-12-12 20:19-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3204,7 +3204,7 @@ msgstr ""
 #: src/services/installation/tool-storage.vala:782
 #: src/services/installation/tool-storage.vala:956
 #: src/widgets/preferences/storage-page.vala:261
-#: src/widgets/tools/tools-page.vala:739
+#: src/widgets/tools/tools-page.vala:754
 msgid "Storage unavailable"
 msgstr ""
 
@@ -7426,7 +7426,7 @@ msgid ""
 msgstr ""
 
 #: src/widgets/main/steam-repair-guide-dialog.vala:26
-#: src/widgets/tools/tools-page.vala:202
+#: src/widgets/tools/tools-page.vala:214
 msgid "Dismiss"
 msgstr ""
 
@@ -8404,7 +8404,7 @@ msgid "Select a new tool for the selected games."
 msgstr ""
 
 #: src/widgets/tools/tools-migrate-box.vala:43
-#: src/widgets/tools/tools-page.vala:129 src/widgets/tools/tools-page.vala:212
+#: src/widgets/tools/tools-page.vala:129 src/widgets/tools/tools-page.vala:227
 #: src/widgets/tools/tools-release-games-dialog.vala:20
 msgid "Migrate"
 msgstr ""
@@ -8447,15 +8447,15 @@ msgstr ""
 msgid "Browse"
 msgstr ""
 
-#: src/widgets/tools/tools-page.vala:187
+#: src/widgets/tools/tools-page.vala:199
 msgid "Review move…"
 msgstr ""
 
-#: src/widgets/tools/tools-page.vala:743
+#: src/widgets/tools/tools-page.vala:758
 msgid "Move installed tools to your preferred storage folder."
 msgstr ""
 
-#: src/widgets/tools/tools-page.vala:864
+#: src/widgets/tools/tools-page.vala:879
 msgid "Updating installed tools"
 msgstr ""
 
