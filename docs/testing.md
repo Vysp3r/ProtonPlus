@@ -127,6 +127,7 @@ meson test -C build --print-errorlogs "ProtonPlus unit tests"
 | Steam tool diagnostics | `/steam-library-diagnostics`, `/steam/broken-steam-library-tool-is-detected`, **Steam diagnostics presentation** |
 | Download recovery | `./tests/check.sh downloads` or the three `/web` paths above |
 | Completed archive publication | `/filesystem/competing-file-publications`, `/installer-transaction/competing-cache-publishers`, `/installer-transaction/stale-cache-eviction-preserves-repair`. |
+| Tool storage | `/tool-storage`, **Preferences presentation**. Run the focused fixtures on a reflink-capable filesystem to verify native cloning. |
 | Installation and updates | `/compatibility-process-guard`, `/installer-transaction`, `/update-transaction`, `/steamtinkerlaunch`. |
 | VDF and Steam library parsing | `/vdf`, `/vdf-binary`, `/vdf-shortcuts`, `/steam`. |
 | Steam lifecycle | `/steam-session`, `/steam-configuration`, `/steam-restart-manager`, `/steam-restart-orchestrator`, `/steam-restart-presentation`. |

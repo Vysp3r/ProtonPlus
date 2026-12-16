@@ -349,6 +349,17 @@ namespace AppTests.InstallerTransactionTest {
     }
 
     public void register_tests () {
+        Test.add_func ("/tool-storage/legacy-mixed-relocation", () => run_storage_test (StorageCase.LEGACY));
+        Test.add_func ("/tool-storage/interrupted-rollback-and-commit", () => run_storage_test (StorageCase.INTERRUPTED));
+        Test.add_func ("/tool-storage/missing-drive-and-owned-recovery", () => run_storage_test (StorageCase.RECOVERY));
+        Test.add_func ("/tool-storage/reinstall-nightly-with-empty-catalog", () => run_storage_test (StorageCase.PREVIEW_RECOVERY));
+        Test.add_func ("/tool-storage/flatpak-access-before-copy", () => run_storage_test (StorageCase.FLATPAK_PREFLIGHT));
+        Test.add_func ("/tool-storage/archive-install-and-independent-fallback", () => run_storage_test (StorageCase.ARCHIVE));
+        Test.add_func ("/tool-storage/shared-migration-and-lifetime", () => run_storage_test (StorageCase.SHARED_MOVE));
+        Test.add_func ("/tool-storage/shared-archive-transaction", () => run_storage_test (StorageCase.SHARED_ARCHIVE));
+        Test.add_func ("/tool-storage/reflink-and-copy-fallback", test_clone_payload);
+        Test.add_func ("/tool-storage/cross-process-exclusion", test_storage_cross_process);
+        Test.add_func ("/tool-storage/subprocess/lock", storage_lock_subprocess);
         Test.add_func ("/installer-transaction/optiscaler-release-check", test_optiscaler_release_check);
         Test.add_func ("/installer-transaction/optiscaler-update-and-recovery", test_optiscaler_update_and_recovery);
         Test.add_func ("/installer-transaction/optiscaler-executable-architecture", () => {
@@ -442,6 +453,664 @@ namespace AppTests.InstallerTransactionTest {
         Test.add_func ("/installer-transaction/final-active-check-preserves-original-and-cleans-staging", test_final_active_check_preserves_original_and_cleans_staging);
         Test.add_func ("/installer-transaction/final-unknown-check-preserves-original-and-cleans-staging", test_final_unknown_check_preserves_original_and_cleans_staging);
         Test.add_func ("/installer-transaction/final-removal-check-preserves-original", test_final_removal_check_preserves_original);
+    }
+
+    private enum StorageCase {
+        LEGACY, INTERRUPTED, RECOVERY, PREVIEW_RECOVERY, FLATPAK_PREFLIGHT, ARCHIVE, SHARED_MOVE, SHARED_ARCHIVE
+    }
+
+    private async void exercise_storage (StorageCase test, string root) throws Error {
+        switch (test) {
+        case StorageCase.LEGACY:
+            yield test_legacy_storage_move (root);
+            break;
+        case StorageCase.INTERRUPTED:
+            yield test_storage_interruption (root);
+            break;
+        case StorageCase.RECOVERY:
+            yield test_storage_recovery (root);
+            break;
+        case StorageCase.PREVIEW_RECOVERY:
+            yield test_storage_preview_recovery (root);
+            break;
+        case StorageCase.FLATPAK_PREFLIGHT:
+            yield test_storage_flatpak_preflight (root);
+            break;
+        case StorageCase.ARCHIVE:
+            yield test_storage_archive (root);
+            break;
+        case StorageCase.SHARED_MOVE:
+            yield test_shared_migration (root);
+            break;
+        case StorageCase.SHARED_ARCHIVE:
+            yield test_shared_archive (root);
+            break;
+        }
+    }
+
+    private void run_storage_test (StorageCase test) {
+        string root, cache, unused_tools, unused_location;
+        prepare (out root, out cache, out unused_tools, out unused_location);
+        var loop = new MainLoop ();
+        exercise_storage.begin (test, root, (obj, result) => {
+            try {
+                exercise_storage.end (result);
+            } catch (Error e) {
+                Test.message ("%s", e.message);
+                assert_not_reached ();
+            }
+            loop.quit ();
+        });
+        loop.run ();
+        InstallationService.instance.reset_lifecycle_configuration ();
+        assert (delete_directory (root));
+    }
+
+    private Models.Tools.ProviderTool storage_runner (string parent, string id, string? target_family = null,
+        Launcher.InstallationTypes installation = Launcher.InstallationTypes.SYSTEM) throws Error {
+        ToolStorageFiles.mkdir (parent);
+        var launcher = new Launcher (id, installation, "", { parent }, id, null, null, target_family);
+        var group = new Group ("Proton", "", "/compatibilitytools.d", launcher, "proton");
+        var definition = new ProviderRegistry ().get_by_id ("proton-ge");
+        var provider = ProviderCatalog.create_tool ((!) definition, group);
+        assert (provider != null);
+        group.tools = new Gee.LinkedList<Tool> ();
+        group.tools.add ((!) provider);
+        launcher.groups = { group };
+        return (!) provider;
+    }
+
+    private ToolStorage storage_fixture (string root) {
+        return new ToolStorage (Path.build_filename (root, "appdata"), (collection, executable) => {
+            assert (FileUtils.test (executable, FileTest.IS_EXECUTABLE));
+        });
+    }
+
+    private Gee.List<ToolCollection> bind_storage (ToolStorage storage, Models.Tools.ProviderTool[] tools) {
+        var launchers = new Gee.ArrayList<Launcher> ();
+        foreach (var tool in tools)
+            launchers.add (tool.group.launcher);
+        return ToolStorage.bind (launchers, storage);
+    }
+
+    private const string STORAGE_MANIFEST = """ "compatibilitytools" { "compat_tools" {
+        "preserved-key" { "install_path" "." "display_name" "Fixture" }
+    } } """;
+    private const string SHARED_TAG = "GE-Proton11-18";
+
+    private Gee.Map<string, string> shared_fixture (string runtime = "4183110") {
+        var files = new Gee.TreeMap<string, string> ();
+        files.set ("version", "123 " + SHARED_TAG + "\n");
+        files.set ("proton", "#!/bin/sh\nexit 0\n");
+        files.set ("files/share/default_pfx/user.reg", "registry fixture");
+        files.set ("files/share/default_pfx/system.reg", "registry fixture");
+        files.set ("files/bin/wine", "wine fixture");
+        files.set ("toolmanifest.vdf", "\"manifest\" { \"require_tool_appid\" \"" + runtime + "\" }");
+        files.set ("compatibilitytool.vdf", STORAGE_MANIFEST);
+        return files;
+    }
+
+    private void write_shared_fixture (Models.Tools.ProviderTool tool, string entry) throws Error {
+        foreach (var file in shared_fixture ().entries) {
+            var path = Path.build_filename (entry, file.key);
+            ToolStorageFiles.mkdir (Path.get_dirname (path));
+            FileUtils.set_contents (path, file.value);
+        }
+        assert (Posix.chmod (Path.build_filename (entry, "proton"), 0751) == 0);
+        assert (Posix.symlink ("wine", Path.build_filename (entry, "files", "bin", "wine64")) == 0);
+        var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = SHARED_TAG };
+        assert (legacy.save (entry));
+    }
+
+    private string shared_fixture_target (string entry) {
+        var proton = ToolStorageFiles.link_target (Path.build_filename (entry, "proton"));
+        return proton == "" ? "" : Path.get_dirname (proton);
+    }
+
+    private async void test_shared_migration (string root) throws Error {
+        var storage = storage_fixture (root);
+        var steam = storage_runner (Path.build_filename (root, "a"), "fixture-steam", Launchers.Steam.FAMILY_ID);
+        var lutris = storage_runner (Path.build_filename (root, "b"), "fixture-lutris", Launchers.Lutris.FAMILY_ID);
+        var modified = storage_runner (Path.build_filename (root, "c"), "fixture-modified", Launchers.Lutris.FAMILY_ID);
+        var collections = bind_storage (storage, { steam, lutris, modified });
+        var steam_path = Path.build_filename (collections[0].root, SHARED_TAG);
+        var lutris_path = Path.build_filename (collections[1].root, SHARED_TAG);
+        var modified_path = Path.build_filename (collections[2].root, SHARED_TAG);
+        write_shared_fixture (steam, steam_path);
+        write_shared_fixture (lutris, lutris_path);
+        write_shared_fixture (modified, modified_path);
+        foreach (var entry in new string[] { steam_path, lutris_path, modified_path }) {
+            var module = Path.build_filename (entry, "protonfixes");
+            ToolStorageFiles.mkdir (module);
+            FileUtils.set_contents (Path.build_filename (module, "fixture.py"), "value = 1\n");
+        }
+        var cache = Path.build_filename (steam_path, "protonfixes", "__pycache__");
+        ToolStorageFiles.mkdir (cache);
+        uint8[] bytecode_header = { 1, 2, '\r', '\n', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        FileUtils.set_data (Path.build_filename (cache, "fixture.cpython-313.pyc"), bytecode_header);
+        FileUtils.set_contents (Path.build_filename (modified_path, "files", "bin", "wine"), "local edit");
+
+        var drive = Path.build_filename (root, "first-drive");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var review = yield storage.review (collections, drive);
+        assert (review.size == 3);
+        var pair = new Gee.ArrayList<ToolStorageReview> ();
+        pair.add (review[0]);
+        yield storage.check_move (pair, new Cancellable ());
+        assert (review[0].shared_destination (SHARED_TAG) == null);
+
+        pair.add (review[1]);
+        yield storage.check_move (pair, new Cancellable ());
+        var pool = review[0].shared_destination (SHARED_TAG);
+        assert (pool != null);
+        assert (review[1].shared_destination (SHARED_TAG) == pool);
+        yield storage.check_move (review, new Cancellable ());
+        var modified_pool = review[2].shared_destination (SHARED_TAG);
+        assert (modified_pool != null && modified_pool != pool);
+        var selected = new Gee.HashSet<string> ();
+        selected.add (pool);
+        var separate_bytes = ToolStorage.estimate_staging_bytes (pair, new Gee.HashSet<string> ());
+        var shared_bytes = ToolStorage.estimate_staging_bytes (pair, selected);
+        assert (separate_bytes != null && shared_bytes != null && (!) separate_bytes > (!) shared_bytes);
+
+        var local_file = Path.build_filename (collections[0].root, "local-settings");
+        FileUtils.set_contents (local_file, "before copy");
+        storage.checkpoint = (phase) => {
+            if (phase == ToolStorage.MovePhase.COPIED)
+                FileUtils.set_contents (local_file, "after copy");
+        };
+        try {
+            yield storage.relocate (review[0], true, false, InstallationService.instance, selected);
+            assert_not_reached ();
+        } catch (IOError.BUSY e) {
+        }
+        storage.checkpoint = null;
+        yield storage.recover_interrupted (collections);
+        string text;
+        FileUtils.get_contents (local_file, out text);
+        assert (text == "after copy");
+        assert (!FileUtils.test (collections[0].root, FileTest.IS_SYMLINK));
+        assert (!FileUtils.test (review[0].destination, FileTest.EXISTS));
+        assert (FileUtils.unlink (local_file) == 0);
+
+        storage.checkpoint = (phase) => {
+            if (phase == ToolStorage.MovePhase.PREPARED)
+                throw new IOError.CANCELLED ("fixture interruption");
+        };
+        try {
+            yield storage.relocate (review[0], false, false, InstallationService.instance, selected);
+            assert_not_reached ();
+        } catch (IOError.CANCELLED e) {
+        }
+        assert (FileUtils.test (pool, FileTest.IS_DIR));
+        assert (!FileUtils.test (Path.build_filename (steam_path, "proton"), FileTest.IS_SYMLINK));
+        storage.checkpoint = null;
+        yield storage.recover_interrupted (collections);
+        assert (!FileUtils.test (pool, FileTest.EXISTS));
+
+        foreach (var item in review) {
+            uint64 shared_processed = 0;
+            yield storage.relocate (item, false, false, InstallationService.instance, selected, (phase, processed, total) => {
+                if (phase == ToolStorage.RelocationPhase.SHARING) {
+                    assert (total == 0 && processed >= shared_processed);
+                    shared_processed = processed;
+                }
+            });
+            assert ((shared_processed > 0) == (item.shared_destination (SHARED_TAG) == pool));
+            if (item == review[0]) {
+                var remaining = yield storage.review (collections, drive);
+                assert (remaining[0].collection == review[1].collection);
+                var single = new Gee.ArrayList<ToolStorageReview> ();
+                single.add (remaining[0]);
+                yield storage.check_move (single, new Cancellable ());
+                assert (single[0].shared_destination (SHARED_TAG) == pool);
+            }
+        }
+        assert (shared_fixture_target (steam_path) == pool);
+        assert (shared_fixture_target (lutris_path) == pool);
+        assert (shared_fixture_target (modified_path) == "");
+        FileUtils.get_contents (Path.build_filename (modified_path, "files", "bin", "wine"), out text);
+        assert (text == "local edit");
+        FileUtils.get_contents (Path.build_filename (steam_path, "compatibilitytool.vdf"), out text);
+        assert (text == STORAGE_MANIFEST);
+        assert (Utils.VDF.CompatibilityToolLoader.try_from_paths (steam_path, steam_path)?.internal_title == "preserved-key");
+        assert (ToolStorageFiles.identity (Path.build_filename (steam_path, "toolmanifest.vdf")) !=
+            ToolStorageFiles.identity (Path.build_filename (lutris_path, "toolmanifest.vdf")));
+        assert (ToolStorageFiles.link_target (Path.build_filename (pool, "files", "bin", "wine64")) == "wine");
+        assert (!FileUtils.test (Path.build_filename (pool, "protonfixes", "__pycache__"), FileTest.EXISTS));
+        Posix.Stat info;
+        assert (Posix.stat (Path.build_filename (steam_path, "proton"), out info) == 0 && (info.st_mode & 0777) == 0551);
+
+        var next = Path.build_filename (root, "second-drive");
+        ToolStorageFiles.mkdir (next);
+        storage.set_preferred_folder (next);
+        review = yield storage.review (collections, next, true);
+        assert (review.size == 3 && review[0].conflict == null);
+        yield storage.relocate (review[0], false, false, InstallationService.instance);
+        var next_pool = shared_fixture_target (steam_path);
+        assert (next_pool != pool && next_pool.has_prefix (next + "/") && FileUtils.test (next_pool, FileTest.IS_DIR));
+        assert (shared_fixture_target (lutris_path) == pool && FileUtils.test (pool, FileTest.IS_DIR));
+        var first_job = new FixtureJob (lutris, lutris_path, "unused.zip");
+        assert ((yield first_job.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (pool, FileTest.EXISTS) && FileUtils.test (next_pool, FileTest.IS_DIR));
+        var last_job = new FixtureJob (steam, steam_path, "unused.zip");
+        assert ((yield last_job.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (next_pool, FileTest.EXISTS));
+    }
+
+    private string shared_archive (string root, string name, string runtime = "4183110") throws Error {
+        var path = Path.build_filename (root, name);
+        var archive = new Archive.Write ();
+        assert (archive.set_format_zip () == Archive.Result.OK);
+        assert (archive.open_filename (path) == Archive.Result.OK);
+        foreach (var file in shared_fixture (runtime).entries) {
+            var entry = new Archive.Entry (archive);
+            entry.set_pathname (Path.build_filename (SHARED_TAG, file.key));
+            entry.set_filetype (Archive.FileType.IFREG);
+            entry.set_perm ((Archive.FileMode) (file.key == "proton" ? 0755 : 0644));
+            entry.set_size (file.value.data.length);
+            assert (archive.write_header (entry) == Archive.Result.OK);
+            assert (archive.write_data (file.value.data) == file.value.data.length);
+            assert (archive.finish_entry () == Archive.Result.OK);
+        }
+        assert (archive.close () == Archive.Result.OK);
+        return path;
+    }
+
+    private async void test_shared_archive (string root) throws Error {
+        var storage = storage_fixture (root);
+        var steam = storage_runner (Path.build_filename (root, "a"), "fixture-steam", Launchers.Steam.FAMILY_ID);
+        var lutris = storage_runner (Path.build_filename (root, "b"), "fixture-lutris", Launchers.Lutris.FAMILY_ID);
+        var collections = bind_storage (storage, { steam, lutris });
+        var steam_path = Path.build_filename (collections[0].root, SHARED_TAG);
+        var lutris_path = Path.build_filename (collections[1].root, SHARED_TAG);
+        var archive = shared_archive (root, "shared.zip");
+        var first = new FixtureJob (steam, steam_path, archive, false, false, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        var second = new FixtureJob (lutris, lutris_path, archive, false, false, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        assert ((yield first.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert ((yield second.install ()) == ReturnCode.RUNNER_INSTALLED);
+        var pool = shared_fixture_target (steam_path);
+        assert (pool != "" && shared_fixture_target (lutris_path) == pool);
+
+        var independent_path = Path.build_filename (collections[1].root, "Other asset");
+        var other_archive = shared_archive (root, "other.zip", "1391110");
+        var alternate = new FixtureJob (lutris, independent_path, other_archive, false, false, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        assert ((yield alternate.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert (shared_fixture_target (independent_path) == "");
+        assert ((yield first.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (FileUtils.test (Path.build_filename (lutris_path, "proton"), FileTest.IS_EXECUTABLE));
+        assert ((yield second.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (!FileUtils.test (pool, FileTest.EXISTS));
+        var failed = new FixtureJob (steam, steam_path, archive, false, true, InstallJob.Mode.VERSIONED, 0, "", SHARED_TAG);
+        assert ((yield failed.install ()) == ReturnCode.FILESYSTEM_ERROR);
+        assert (!FileUtils.test (pool, FileTest.EXISTS));
+        assert (!FileUtils.test (steam_path, FileTest.EXISTS));
+    }
+
+    private async void test_legacy_storage_move (string root) throws Error {
+        var storage = storage_fixture (root);
+        var tool = storage_runner (Path.build_filename (root, "launcher"), "launcher");
+        var alias = storage_runner (Path.build_filename (root, "launcher"), "launcher-alias");
+        var collections = bind_storage (storage, { tool, alias });
+        assert (collections.size == 1);
+        var collection = collections[0];
+        assert (collection.layout == Path.build_filename ("proton", "launcher-system"));
+        var drive = Path.build_filename (root, "sdcard");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var version = Path.build_filename (collection.root, "GE-Proton9-12");
+        ToolStorageFiles.mkdir (version);
+        FileUtils.set_contents (Path.build_filename (version, "compatibilitytool.vdf"), STORAGE_MANIFEST);
+        var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = "GE-Proton9-12" };
+        assert (legacy.save (version));
+        var executable = Path.build_filename (version, "proton");
+        FileUtils.set_contents (executable, "#!/bin/sh
+exit 0");
+        assert (Posix.chmod (executable, 0751) == 0);
+        assert (Posix.symlink ("proton", Path.build_filename (version, "binary")) == 0);
+        var foreign = Path.build_filename (collection.root, "Unknown runner");
+        ToolStorageFiles.mkdir (foreign);
+        var external = Path.build_filename (root, "external");
+        FileUtils.set_contents (external, "user payload");
+        assert (Posix.symlink (external, Path.build_filename (collection.root, "User link")) == 0);
+
+        // A newly selected preference cannot alter an existing collection.
+        storage.ensure_collection (collection);
+        assert (!FileUtils.test (collection.root, FileTest.IS_SYMLINK));
+        var review = yield storage.review (collections, drive);
+        assert (review.size == 1 && review[0].eligible && review[0].mixed);
+        var item = review[0];
+        try {
+            yield storage.relocate (item, false, false, InstallationService.instance);
+            assert_not_reached ();
+        } catch (IOError.BUSY e) {
+        }
+        var denied = new ToolStorage (Path.build_filename (root, "appdata"), (target, executable) => {
+            throw new IOError.PERMISSION_DENIED ("fixture launcher denies the destination");
+        });
+        try {
+            yield denied.relocate (item, true, false, InstallationService.instance);
+            assert_not_reached ();
+        } catch (IOError.PERMISSION_DENIED e) {
+        }
+        assert (storage.collection_error (collection) == null);
+        assert (!FileUtils.test (collection.root, FileTest.IS_SYMLINK));
+        assert (!FileUtils.test (item.destination, FileTest.EXISTS));
+
+        yield storage.relocate (item, true, false, InstallationService.instance);
+        assert (ToolStorageFiles.link_target (collection.root) == item.destination);
+        assert (FileUtils.test (foreign, FileTest.IS_DIR));
+        assert (ToolStorageFiles.link_target (Path.build_filename (collection.root, "User link")) == external);
+        assert (ToolStorageFiles.link_target (Path.build_filename (version, "binary")) == "proton");
+        assert (ToolStorageFiles.digest (Path.build_filename (version, "compatibilitytool.vdf")) ==
+            Checksum.compute_for_string (ChecksumType.SHA256, STORAGE_MANIFEST));
+        Posix.Stat info;
+        assert (Posix.stat (executable, out info) == 0 && (info.st_mode & 0777) == 0751);
+        assert (!storage.banner_dismissed ());
+        storage.dismiss_banner ();
+        assert (storage_fixture (root).banner_dismissed ());
+    }
+
+    private async void test_storage_interruption (string root) throws Error {
+        var storage = storage_fixture (root);
+        var tool = storage_runner (Path.build_filename (root, "launcher"), "launcher");
+        var collections = bind_storage (storage, { tool });
+        var collection = collections[0];
+        var drive = Path.build_filename (root, "sdcard");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var version = Path.build_filename (collection.root, "GE-Proton9-12");
+        ToolStorageFiles.mkdir (version);
+        FileUtils.set_contents (Path.build_filename (version, "compatibilitytool.vdf"), STORAGE_MANIFEST);
+        var legacy = new Utils.Metadata () { runner_endpoint = tool.endpoint, runner_title = tool.title, tag = "GE-Proton9-12" };
+        assert (legacy.save (version));
+        for (var phase = 0; phase < 2; phase++) {
+            var review = yield storage.review (collections, drive);
+            assert (review.size == 1);
+            var item = review[0];
+            var after_switch = phase == 1;
+            var interruption = after_switch ? ToolStorage.MovePhase.SWITCHED : ToolStorage.MovePhase.PREPARED;
+            storage.checkpoint = (move_phase) => {
+                if (move_phase == interruption)
+                    throw new IOError.CANCELLED ("fixture power loss");
+            };
+            try {
+                yield storage.relocate (item, false, false, InstallationService.instance);
+                assert_not_reached ();
+            } catch (IOError.CANCELLED e) {
+            }
+            assert (FileUtils.test (version, FileTest.IS_DIR));
+            assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK) == after_switch);
+            var reader = storage_runner (Path.get_dirname (collection.root), "launcher");
+            var launchers = new Gee.ArrayList<Launcher> ();
+            launchers.add (reader.group.launcher);
+            var read_only_storage = storage_fixture (root);
+            var reader_collections = yield Launcher.initialize_tool_storage (launchers, read_only_storage, false);
+            assert (reader_collections.size == 1 && read_only_storage.collection_error (reader_collections[0]) != null);
+            assert (FileUtils.test (item.destination, FileTest.IS_DIR));
+            assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK) == after_switch);
+            yield storage_fixture (root).recover_interrupted (collections);
+            assert (storage.collection_error (collection) == null);
+            assert (FileUtils.test (item.destination, FileTest.IS_DIR) == after_switch);
+            no_entries (Path.get_dirname (collection.root), ".protonplus-switch-");
+        }
+        storage.checkpoint = null;
+    }
+
+    private async void test_storage_recovery (string root) throws Error {
+        var storage = storage_fixture (root);
+        var tool = storage_runner (Path.build_filename (root, "launcher"), "launcher");
+        var collections = bind_storage (storage, { tool });
+        var collection = collections[0];
+        var drive = Path.build_filename (root, "sdcard");
+        var offline = drive + "-offline";
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var location = Path.build_filename (collection.root, "Recorded build");
+        var job = new FixtureJob (tool, location, fixture_archive_named (root, "direct-manifest-runner.zip.base64"));
+        assert ((yield job.install ()) == ReturnCode.RUNNER_INSTALLED);
+        var target = ToolStorageFiles.link_target (collection.root);
+        var expected_key = Utils.VDF.CompatibilityToolLoader.try_from_paths (location, location)?.internal_title;
+        assert (expected_key != null);
+        assert (FileUtils.rename (drive, offline) == 0);
+        assert ((yield job.remove (false)) == ReturnCode.STORAGE_UNAVAILABLE);
+        assert (ToolStorageFiles.link_target (collection.root) == target);
+        assert (FileUtils.rename (offline, drive) == 0);
+        assert (storage.collection_error (collection) == null);
+        assert (FileUtils.rename (drive, offline) == 0);
+
+        storage.set_preferred_folder (null);
+        var review = yield storage.review (collections, storage.default_folder);
+        assert (review.size == 1 && review[0].unavailable);
+        yield storage.relocate (review[0], false, true, InstallationService.instance);
+        assert (ToolStorageFiles.link_target (collection.root) ==
+            Path.build_filename (storage.default_folder, "proton", "launcher-system"));
+        var names = yield storage.reinstall (collection, InstallationService.instance, new Cancellable (), false);
+        assert (names.length == 1 && names[0] == "Recorded build");
+
+        var restore = new FixtureJob (tool, location, fixture_archive_named (root, "wrapped-manifest-runner.zip.base64"));
+        restore.recovery_steam_key = (!) expected_key;
+        assert ((yield restore.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert (Utils.VDF.CompatibilityToolLoader.try_from_paths (location, location)?.internal_title == expected_key);
+        assert (FileUtils.test (Path.build_filename (offline, "proton", "launcher-system", "Recorded build"), FileTest.IS_DIR));
+
+        assert (FileUtils.unlink (collection.root) == 0);
+        assert (Posix.symlink (target, collection.root) == 0);
+        review = yield storage.review (collections, storage.default_folder);
+        assert (review.size == 1 && review[0].conflict != null && !review[0].unavailable);
+        assert (ToolStorageFiles.link_target (collection.root) == target);
+    }
+
+    private async void test_storage_flatpak_preflight (string root) throws Error {
+        var tool = storage_runner (Path.build_filename (root, "launcher"), "launcher",
+            null, Launcher.InstallationTypes.FLATPAK);
+        bool allowed = false;
+        var probes = new Gee.ArrayList<string> ();
+        var storage = new ToolStorage (Path.build_filename (root, "appdata"), (collection, executable) => {
+            assert (FileUtils.test (executable, FileTest.IS_EXECUTABLE));
+            probes.add (executable);
+            if (!allowed)
+                throw new IOError.PERMISSION_DENIED ("fixture Flatpak access denied");
+        });
+        var collections = bind_storage (storage, { tool });
+        var source = collections[0].root;
+        var build = Path.build_filename (source, SHARED_TAG);
+        write_shared_fixture (tool, build);
+        var drive = Path.build_filename (root, "drive");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var review = yield storage.review (collections, drive, true);
+        assert (review.size == 1);
+        var item = review[0];
+        var parent = Path.get_dirname (item.destination);
+        var phases = new Gee.ArrayList<ToolStorage.RelocationPhase> ();
+        uint64 copied = 0, verified = 0;
+        ToolStorage.RelocationProgress record_progress = (phase, processed, total) => {
+            if (phases.is_empty || phases.last () != phase)
+                phases.add (phase);
+            if (phase == ToolStorage.RelocationPhase.COPYING) {
+                assert (total > 0 && processed >= copied && processed <= total);
+                copied = processed;
+            } else if (phase == ToolStorage.RelocationPhase.VERIFYING) {
+                assert (total == copied && processed >= verified && processed <= total);
+                verified = processed;
+            }
+        };
+        try {
+            yield storage.relocate (item, false, false, InstallationService.instance, null, record_progress);
+            assert_not_reached ();
+        } catch (IOError.PERMISSION_DENIED e) {
+        }
+        assert (probes.size == 1 && Path.get_dirname (probes[0]) == parent && phases.is_empty);
+        assert (!FileUtils.test (probes[0], FileTest.EXISTS) && !FileUtils.test (item.destination, FileTest.EXISTS));
+        no_entries (parent, ".protonplus-move-");
+        assert (storage.collection_error (item.collection) == null);
+        assert (FileUtils.test (build, FileTest.IS_DIR) && !FileUtils.test (source, FileTest.IS_SYMLINK));
+
+        allowed = true;
+        yield storage.relocate (item, false, false, InstallationService.instance, null, record_progress);
+        assert (probes.size == 3 && Path.get_dirname (probes[1]) == parent &&
+            Path.get_dirname (probes[2]) == item.destination);
+        assert (copied > 0 && verified == copied);
+        assert (phases.size == 5 && phases[0] == ToolStorage.RelocationPhase.COPYING &&
+            phases[1] == ToolStorage.RelocationPhase.VERIFYING && phases[2] == ToolStorage.RelocationPhase.CHECKING_SOURCE &&
+            phases[3] == ToolStorage.RelocationPhase.SWITCHING && phases[4] == ToolStorage.RelocationPhase.COMMITTED);
+        assert (ToolStorageFiles.link_target (source) == item.destination);
+    }
+
+    private async void test_storage_preview_recovery (string root) throws Error {
+        var storage = storage_fixture (root);
+        var parent = Path.build_filename (root, "launcher");
+        ToolStorageFiles.mkdir (parent);
+        var launcher = new Launcher ("Fixture", Launcher.InstallationTypes.SYSTEM, "", { parent }, "launcher");
+        var group = new Group ("DXVK", "", "/dxvk", launcher, "dxvk");
+        launcher.groups = { group };
+        var definition = new ProviderRegistry ().get_by_id ("dxvk-doitsujin");
+        assert (definition != null);
+        var archive = fixture_archive_named (root, "direct-manifest-runner.zip.base64");
+        var asset = new Models.Assets.Asset ("fixture.zip", "https://fixtures.invalid/nightly.zip");
+        var nightly = new Release ("fixture-commit", "", "", asset, "", null, "12345", "fixture-commit",
+            Release.Kind.GENERIC, "", true);
+        nightly.variants.add (new Models.Variant ("standard", "Default", "", true, asset.download_url, null, asset));
+        var stable_source = new FixtureLatestSource () {
+            release = new Release ("v1", "", "", asset, "", null, "1", "v1")
+        };
+        var preview_source = new FixtureLatestSource () { release = nightly };
+        var tool = new Models.Tools.ProviderTool.with_catalog (
+            definition, stable_source, group, definition.get_install_layout ("default"), preview_source);
+        group.tools = new Gee.LinkedList<Tool> ();
+        group.tools.add (tool);
+        var collections = bind_storage (storage, { tool });
+        var collection = collections[0];
+        var drive = Path.build_filename (root, "external");
+        ToolStorageFiles.mkdir (drive);
+        storage.set_preferred_folder (drive);
+        var job = new FixtureJob.for_release (tool, nightly, archive);
+        assert ((yield job.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert (FileUtils.rename (drive, drive + "-offline") == 0);
+
+        storage.set_preferred_folder (null);
+        var review = yield storage.review (collections, storage.default_folder);
+        assert (review.size == 1 && review[0].unavailable);
+        yield storage.relocate (review[0], false, true, InstallationService.instance);
+        var catalog = tool.release_catalog;
+        assert (catalog.releases.is_empty && catalog.preview_catalog.releases.is_empty);
+        var results = yield storage.reinstall (collection, InstallationService.instance, new Cancellable ());
+        assert (results.length == 1 && FileUtils.test (job.install_location, FileTest.IS_DIR));
+        assert (Utils.Metadata.load (job.install_location).release_id == "12345");
+        assert (catalog.releases.is_empty && catalog.preview_catalog.releases.is_empty);
+    }
+
+    private async void test_storage_archive (string root) throws Error {
+        var storage = storage_fixture (root);
+        var first = storage_runner (Path.build_filename (root, "first"), "first");
+        var second = storage_runner (Path.build_filename (root, "second"), "second");
+        var collections = bind_storage (storage, { first, second });
+        var first_path = Path.build_filename (collections[0].root, "First build");
+        var second_path = Path.build_filename (collections[1].root, "Second build");
+        var archive = fixture_archive (root);
+        var a = new FixtureJob (first, first_path, archive);
+        var b = new FixtureJob (second, second_path, archive);
+        var lease = storage.lock (true);
+        assert ((yield a.install ()) == ReturnCode.OPERATION_IN_PROGRESS);
+        assert (a.download_calls == 0);
+        lease.release ();
+        assert ((yield a.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert ((yield b.install ()) == ReturnCode.RUNNER_INSTALLED);
+        assert (a.download_calls == 1 && b.download_calls == 0);
+        var a_file = Path.build_filename (first_path, "marker.txt");
+        var b_file = Path.build_filename (second_path, "marker.txt");
+        assert (ToolStorageFiles.identity (a_file) != ToolStorageFiles.identity (b_file));
+        string original;
+        FileUtils.get_contents (a_file, out original);
+        FileUtils.set_contents (b_file, "changed");
+        string content;
+        FileUtils.get_contents (a_file, out content);
+        assert (content == original);
+        assert (Utils.Metadata.load (first_path).tool_id == first.id);
+        assert (Utils.Metadata.load (second_path).tool_id == second.id);
+        assert ((yield b.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        assert (FileUtils.test (a_file, FileTest.IS_REGULAR));
+    }
+
+    private void test_clone_payload () {
+        var root = temporary_directory ();
+        try {
+            var source = Path.build_filename (root, "source");
+            var destination = Path.build_filename (root, "destination");
+            ToolStorageFiles.mkdir (source);
+            ToolStorageFiles.mkdir (destination);
+            var original = Path.build_filename (source, "payload");
+            var staged = Path.build_filename (destination, "payload");
+            FileUtils.set_contents (original, "hello");
+            FileUtils.set_contents (staged, "hello");
+            assert (Posix.chmod (staged, 0751) == 0);
+            assert (Posix.symlink ("payload", Path.build_filename (source, "link")) == 0);
+            assert (Posix.symlink ("payload", Path.build_filename (destination, "link")) == 0);
+            var before = ToolStorageFiles.identity (staged);
+            int attempted = 0;
+            ToolStorageFiles.deduplicate (source, destination, new Cancellable (), (output, input) => {
+                attempted++;
+                return false;
+            });
+            assert (attempted == 1 && ToolStorageFiles.identity (staged) == before);
+            ToolStorageFiles.deduplicate (source, destination, new Cancellable (), (output, input) => {
+                attempted++;
+                // Inject success with the clone contract of independent bytes.
+                uint8[] buffer = new uint8[5];
+                return Posix.read (input, buffer, 5) == 5 && Posix.write (output, buffer, 5) == 5;
+            });
+            assert (attempted == 2 && ToolStorageFiles.identity (staged) != before);
+            assert (ToolStorageFiles.identity (staged) != ToolStorageFiles.identity (original));
+            var native_clone = false;
+            ToolStorageFiles.deduplicate (source, destination, new Cancellable (), (output, input) => {
+                native_clone = ToolStorageFiles.reflink (output, input);
+                return native_clone;
+            });
+            Test.message ("Filesystem reflink support: %s", native_clone.to_string ());
+            assert (ToolStorageFiles.link_target (Path.build_filename (destination, "link")) == "payload");
+            Posix.Stat info;
+            assert (Posix.stat (staged, out info) == 0 && (info.st_mode & 0777) == 0751);
+            FileUtils.set_contents (staged, "other");
+            assert (ToolStorageFiles.digest (original) == Checksum.compute_for_string (ChecksumType.SHA256, "hello"));
+        } catch (Error e) {
+            Test.message ("%s", e.message);
+            assert_not_reached ();
+        }
+        assert (delete_directory (root));
+    }
+
+    private void test_storage_cross_process () {
+        var root = temporary_directory ();
+        try {
+            var storage = storage_fixture (root);
+            var lease = storage.lock (false);
+            Environment.set_variable ("PROTONPLUS_TEST_STORAGE_LOCK", root, true);
+            Test.trap_subprocess ("/tool-storage/subprocess/lock", 5 * TimeSpan.SECOND, 0);
+            Test.trap_assert_passed ();
+            Environment.unset_variable ("PROTONPLUS_TEST_STORAGE_LOCK");
+            lease.release ();
+            storage.lock (true).release ();
+        } catch (Error e) {
+            Test.message ("%s", e.message);
+            assert_not_reached ();
+        }
+        assert (delete_directory (root));
+    }
+
+    private void storage_lock_subprocess () {
+        if (!Test.subprocess ())
+            return;
+        var root = Environment.get_variable ("PROTONPLUS_TEST_STORAGE_LOCK");
+        assert (root != null);
+        try {
+            storage_fixture ((!) root).lock (true);
+            assert_not_reached ();
+        } catch (IOError.BUSY e) {
+        } catch (Error e) {
+            assert_not_reached ();
+        }
     }
 
     private string temporary_directory () {

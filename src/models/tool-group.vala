@@ -8,6 +8,11 @@ namespace ProtonPlus.Models {
         public Gee.LinkedList<Tool> tools { get; set; }
         public InstalledToolInventory installed_tool_inventory { get; private set; }
 
+        internal Services.ToolStorage? storage;
+        internal string? storage_error;
+        internal Services.ToolCollection? primary_collection;
+        internal Services.ToolCollection[] storage_collections = {};
+
         // Kept as the narrow observable boundary used by existing callers.
         // The inventory owns the state that is invalidated and refreshed.
         public signal void installed_tool_index_invalidated ();

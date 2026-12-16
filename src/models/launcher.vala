@@ -92,6 +92,25 @@ namespace ProtonPlus.Models {
             this.installed = installed;
         }
 
+        internal string? flatpak_application_id () {
+            switch (family_id) {
+            case Launchers.Steam.FAMILY_ID:
+                return "com.valvesoftware.Steam";
+            case Launchers.FaugusLauncher.FAMILY_ID:
+                return Launchers.FaugusLauncher.FLATPAK_ID;
+            case Launchers.Lutris.FAMILY_ID:
+                return "net.lutris.Lutris";
+            case Launchers.HeroicGamesLauncher.FAMILY_ID:
+                return Launchers.HeroicGamesLauncher.FLATPAK_ID;
+            case Launchers.Bottles.FAMILY_ID:
+                return "com.usebottles.bottles";
+            case Launchers.WineZGUI.FAMILY_ID:
+                return "io.github.fastrizwaan.WineZGUI";
+            default:
+                return null;
+            }
+        }
+
         public string get_installation_type_title () {
             switch (installation_type) {
             case InstallationTypes.SYSTEM:
@@ -179,16 +198,21 @@ namespace ProtonPlus.Models {
 
             var definitions = new ProviderRegistry ();
             if (read_only)
-                return yield initialize_launcher_groups (launchers, definitions);
-            return yield initialize_launchers (launchers, definitions);
+                return yield initialize_launcher_groups (launchers, definitions, true);
+            return yield initialize_launcher_session (launchers, definitions, true);
         }
 
         public static async bool initialize_launchers (Gee.LinkedList<Launcher> launchers, ProviderRegistry definitions) {
-            if (!yield initialize_launcher_groups (launchers, definitions))
+            return yield initialize_launcher_session (launchers, definitions, false);
+        }
+
+        private static async bool initialize_launcher_session (Gee.LinkedList<Launcher> launchers,
+            ProviderRegistry definitions, bool managed_storage) {
+            if (!yield initialize_launcher_groups (launchers, definitions, managed_storage, managed_storage))
                 return false;
 
             foreach (var launcher in launchers) {
-                if (launcher.prepare_tool_directories_on_startup) {
+                if (!managed_storage && launcher.prepare_tool_directories_on_startup) {
                     foreach (var group in launcher.groups) {
                         if (!yield launcher.ensure_group_directory (group.directory)) {
                             warning (
@@ -211,7 +235,8 @@ namespace ProtonPlus.Models {
         }
 
         internal static async bool initialize_launcher_groups (
-            Gee.LinkedList<Launcher> launchers, ProviderRegistry definitions
+            Gee.LinkedList<Launcher> launchers, ProviderRegistry definitions, bool managed_storage = false,
+            bool recover_storage = false
         ) {
             foreach (var launcher in launchers) {
                 var categories = get_categories_for_launcher (launcher);
@@ -263,7 +288,23 @@ namespace ProtonPlus.Models {
                 Idle.add ((owned) resume);
             });
             yield;
+            if (managed_storage)
+                yield initialize_tool_storage (launchers, Services.ToolStorage.instance, recover_storage);
             return true;
+        }
+
+        public static async Gee.List<Services.ToolCollection> initialize_tool_storage (Gee.Iterable<Launcher> launchers,
+            Services.ToolStorage storage, bool recover) {
+            Gee.List<Services.ToolCollection>? collections = null;
+            SourceFunc resume = initialize_tool_storage.callback;
+            new Thread<void> ("tool-collections", () => {
+                collections = Services.ToolStorage.bind (launchers, storage);
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (recover)
+                yield storage.recover_interrupted ((!) collections);
+            return (!) collections;
         }
 
         internal static string physical_tool_path (string path) {
@@ -288,7 +329,7 @@ namespace ProtonPlus.Models {
                     var steam = other.get_steam_restart_target ();
                     foreach (var group in other.groups) {
                         foreach (var directory in other.get_managed_tool_directories (group)) {
-                            var root = physical_tool_path (directory);
+                            var root = Services.InstallationService.operation_target (directory);
                             if (steam != null)
                                 launcher.shared_steam_targets.set (root, steam);
                             if (launcher is Launchers.Lutris || other is Launchers.Lutris)
@@ -297,6 +338,20 @@ namespace ProtonPlus.Models {
                     }
                 }
             }
+        }
+
+        internal bool shares_tool_root (string physical_root) {
+            foreach (var root in shared_tool_roots)
+                if (physical_tool_path (root) == physical_root)
+                    return true;
+            return false;
+        }
+
+        internal SteamRestartTarget? shared_steam_target (string physical_root) {
+            foreach (var entry in shared_steam_targets.entries)
+                if (physical_tool_path (entry.key) == physical_root)
+                    return entry.value;
+            return null;
         }
 
         private static Category[]? get_categories_for_launcher (Launcher launcher) {

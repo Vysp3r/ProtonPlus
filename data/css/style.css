@@ -45,6 +45,10 @@
     color: @accent_color;
 }
 
+.games-empty-library {
+    background-color: @view_bg_color;
+}
+
 .list-content {
     box-shadow: none;
 }

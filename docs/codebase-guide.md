@@ -98,10 +98,9 @@ model constructs all supported system, Flatpak, and Snap candidates, retains
 detected installations, and then initializes each launcher:
 
 1. Select launcher-supported categories (`PROTON`, `WINE`, `DXVK`, `VKD3D`).
-2. Resolve each category's target directory. Lutris and Proton-Autogen defer
-   directory creation until installation. Other launchers attempt to create
-   their directories during startup. A filesystem failure is logged, and
-   installation workflows check writability when a mutation begins.
+2. Resolve each category's launcher tool path and bind groups sharing that
+   path to one storage collection. New paths are prepared at the first
+   installation. Existing paths stay in place until an explicit move.
 3. Create a `Group` with an `InstalledToolInventory`.
 4. Filter the `ProviderRegistry` definitions through launcher capabilities and
    ask `ProviderCatalog` to create `ProviderTool` instances.
@@ -220,6 +219,36 @@ boundary, after download and staging but before moving or deleting installed
 state. This minimizes the check-to-mutation race; it cannot provide
 kernel-level locking against a compatibility process starting in the final few
 instructions between the snapshot and the filesystem mutation.
+
+### Tool storage
+
+`ToolStorage` keeps the folder preference, launcher-link ownership, move
+journals, and reinstall records under local ProtonPlus data storage. The
+default payload folder is `$XDG_DATA_HOME/ProtonPlus/tools`. Launcher
+collections use the category and physical target ID. Shared payloads live
+alongside those collections under the category, keyed by build and payload
+hash. The launcher discovers tools through its expected path.
+
+GUI and CLI mutations share a process lock with collection moves. A move copies
+and checks the directory tree, probes launcher access, then exchanges the
+launcher path with a prepared symlink. The GUI and mutating tool commands
+reconcile interrupted moves using their journals. Reinstall records retain the
+original directory, release, variant, and Steam compatibility-tool key if a
+drive goes missing.
+The move review compares eligible GE-Proton payloads and estimates space
+savings for the checked collections. The staged launcher entries keep their
+own manifests, receipts, and settings files. They link to the verified
+read-only payload. Copies destined for an unpublished pool defer payload
+syncs until the pool is sealed. Launcher-owned files are synced during
+staging. Move debug logs include time spent copying, hashing, and syncing.
+The shared payload is eligible for cleanup after its last entry and any
+transaction backup disappear.
+
+Fresh installs into managed Steam and Lutris collections can share eligible
+GE-Proton payloads through the standard archive transaction. Other builds can
+reflink matching files from a managed copy of the same verified archive.
+Each clone is compared with the extracted file before promotion. The archive
+transaction owns metadata and manifest preparation for each target.
 
 ### Download recovery
 

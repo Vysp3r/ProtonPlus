@@ -37,6 +37,9 @@ namespace ProtonPlus.Services {
         public Models.Providers.ArchiveInstallRequirement archive_install_requirement { get; private set; default = Models.Providers.ArchiveInstallRequirement.STANDARD; }
         public string? selected_variant_name { get; private set; default = null; }
         public string? selected_variant_id { get; private set; default = null; }
+        public string recovery_steam_key { get; set; default = ""; }
+        internal string recovery_archive_digest = "";
+        internal string verified_archive_digest = "";
         public string install_location { get; private set; default = ""; }
         private string? installation_location_override = null;
         internal string? retry_target { get; set; default = null; }
@@ -59,9 +62,12 @@ namespace ProtonPlus.Services {
 
         private Cancellable operation_cancellable = new Cancellable ();
         private bool _canceled = false;
+        internal uint cancel_generation { get; private set; }
         public bool canceled {
             get { return _canceled; }
             set {
+                if (value)
+                    cancel_generation++;
                 if (_canceled == value)
                     return;
                 _canceled = value;
@@ -98,6 +104,7 @@ namespace ProtonPlus.Services {
         public bool is_finished { get; internal set; default = false; }
         public bool install_success { get; internal set; default = false; }
         public string? error_message { get; internal set; default = null; }
+        internal FlatpakStorageGrant? flatpak_storage_grant;
         public string? cleanup_warning { get; internal set; default = null; }
         /* Recording a restart reminder is advisory.  Keep its outcome on the
          * job so CLI and tests can report it without changing install success. */
@@ -317,9 +324,11 @@ namespace ProtonPlus.Services {
             operation_cancellable = new Cancellable ();
             replacement_backup_path = null;
             recorded_steam_change_kind = null;
+            verified_archive_digest = "";
             is_finished = false;
             install_success = false;
             error_message = null;
+            flatpak_storage_grant = null;
             cleanup_warning = null;
             step = Step.NOTHING;
             last_step = Step.NOTHING;

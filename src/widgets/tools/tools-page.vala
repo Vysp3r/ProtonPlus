@@ -7,6 +7,16 @@ namespace ProtonPlus.Widgets.Tools {
 
     public class Box : Gtk.Box, Utils.ControllerNavigationHost, Utils.ControllerScrollHost,
         Utils.ControllerPageShortcuts, Utils.ControllerDirectionalFocus {
+        Gtk.Box storage_notice;
+        Gtk.Label storage_label;
+        Gtk.Button storage_dismiss;
+        Gtk.Button storage_review;
+        uint storage_review_generation;
+        Services.ToolStorage? observed_tool_storage;
+        ulong storage_changed_handler;
+        VolumeMonitor? storage_volumes;
+        ulong mount_added_handler;
+        ulong mount_removed_handler;
         Models.Launcher? current_launcher { get; set; }
         Services.InstallJob? current_job;
         bool updating_tools;
@@ -60,6 +70,7 @@ namespace ProtonPlus.Widgets.Tools {
                 update_section_navigation ();
                 scrolled.vadjustment.value = 0;
                 releases_box.filter = value;
+                refresh_storage_notice.begin ();
             }
         }
 
@@ -167,7 +178,51 @@ namespace ProtonPlus.Widgets.Tools {
             toolbar.notify["scale-factor"].connect (update_toolbar_breakpoint);
             update_toolbar_breakpoint ();
             root_page_box.append (clamp_content (toolbar));
+            storage_notice = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
+                visible = false, margin_top = 6, margin_bottom = 16, css_classes = { "card" }
+            };
+            var notice_content = new Gtk.FlowBox () {
+                selection_mode = Gtk.SelectionMode.NONE, focusable = false,
+                min_children_per_line = 1, max_children_per_line = 2,
+                column_spacing = 12, row_spacing = 8,
+                margin_start = 12, margin_end = 12, margin_top = 10, margin_bottom = 10
+            };
+            storage_label = new Gtk.Label ("") {
+                wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, xalign = 0, valign = Gtk.Align.CENTER
+            };
+            notice_content.append (new Gtk.FlowBoxChild () {
+                child = storage_label, focusable = false
+            });
+            var storage_actions = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6) {
+                halign = Gtk.Align.END, valign = Gtk.Align.CENTER
+            };
+            storage_review = new Gtk.Button.with_label (_("Review move…"));
+            storage_review.clicked.connect (() => {
+                var window = Window.resolve_controller_window (this);
+                var storage = observed_tool_storage;
+                if (storage == null || current_launcher == null)
+                    return;
+                var launchers = window?.launchers;
+                if (launchers == null) {
+                    launchers = new Gee.LinkedList<Models.Launcher> ();
+                    launchers.add (current_launcher);
+                }
+                var collections = Services.ToolStorage.collections_for (launchers);
+                new Preferences.StorageMoveDialog (storage, collections).present_review.begin (this);
+            });
+            storage_actions.append (storage_review);
+            storage_dismiss = new Gtk.Button.with_label (_("Dismiss"));
+            storage_dismiss.clicked.connect (() => dismiss_storage_notice.begin ());
+            storage_actions.append (storage_dismiss);
+            notice_content.append (new Gtk.FlowBoxChild () {
+                child = storage_actions, focusable = false
+            });
+            storage_notice.append (notice_content);
+            storage_notice.notify["visible"].connect (update_section_navigation);
+            content.prepend (storage_notice);
             root_page_box.append (scrolled);
+            map.connect (() => refresh_storage_notice.begin ());
+            unmap.connect (() => { storage_review_generation++; });
 
             var migrate_title = new Adw.WindowTitle (_ ("Migrate"), "");
             migrate_presentation = new Header.Presentation (migrate_title);
@@ -203,6 +258,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         public override void dispose () {
+            observe_tool_storage (null);
             collapse_current_expansion (false);
             pending_download_job = null;
             current_job = null;
@@ -283,6 +339,8 @@ namespace ProtonPlus.Widgets.Tools {
             GroupBox? previous = null;
             var up = toolbar_content.orientation == Gtk.Orientation.VERTICAL && refresh_button.sensitive
                 ? (Gtk.Widget) refresh_button : active_view_button ();
+            if (storage_notice.visible)
+                up = storage_review;
             var previous_up = up;
             bool has_visible_section = false;
             for (var child = sections.get_first_child (); child != null; child = child.get_next_sibling ()) {
@@ -304,8 +362,21 @@ namespace ProtonPlus.Widgets.Tools {
         public bool controller_focus_direction (Object focused_object, Utils.ControllerNavigationDirection direction) {
             var wrapped = toolbar_content.orientation == Gtk.Orientation.VERTICAL;
             var focused = focused_object as Gtk.Widget;
+            var before_content = wrapped && refresh_button.sensitive ? (Gtk.Widget) refresh_button : active_view_button ();
             if (focused == browse_tools_button && direction == Utils.ControllerNavigationDirection.UP)
-                return (wrapped && refresh_button.sensitive ? (Gtk.Widget) refresh_button : active_view_button ()).grab_focus ();
+                return (storage_notice.get_mapped () ? (Gtk.Widget) storage_review : before_content).grab_focus ();
+            if (focused == storage_review || focused == storage_dismiss) {
+                switch (direction) {
+                case Utils.ControllerNavigationDirection.UP:
+                    return before_content.grab_focus ();
+                case Utils.ControllerNavigationDirection.DOWN:
+                    return first_section_target ()?.grab_focus () ?? false;
+                case Utils.ControllerNavigationDirection.LEFT:
+                    return focused == storage_dismiss && storage_review.grab_focus ();
+                case Utils.ControllerNavigationDirection.RIGHT:
+                    return focused == storage_review && storage_dismiss.get_mapped () && storage_dismiss.grab_focus ();
+                }
+            }
 
             if (focused != browse_button && focused != installed_button && focused != refresh_button)
                 return false;
@@ -314,6 +385,8 @@ namespace ProtonPlus.Widgets.Tools {
                 case Utils.ControllerNavigationDirection.DOWN:
                     if (wrapped && focused != refresh_button && refresh_button.sensitive)
                         return refresh_button.grab_focus ();
+                    if (storage_notice.get_mapped ())
+                        return storage_review.grab_focus ();
                     return first_section_target ()?.grab_focus () ?? false;
                 case Utils.ControllerNavigationDirection.UP:
                     return wrapped && focused == refresh_button && active_view_button ().grab_focus ();
@@ -572,12 +645,133 @@ namespace ProtonPlus.Widgets.Tools {
             });
         }
 
+        private void observe_tool_storage (Services.ToolStorage? storage) {
+            if (observed_tool_storage == storage)
+                return;
+            if (storage_changed_handler != 0) {
+                observed_tool_storage.disconnect (storage_changed_handler);
+                storage_changed_handler = 0;
+            }
+            if (storage_volumes != null) {
+                storage_volumes.disconnect (mount_added_handler);
+                storage_volumes.disconnect (mount_removed_handler);
+                storage_volumes = null;
+            }
+            observed_tool_storage = storage;
+            if (storage == null)
+                return;
+            var observer = WeakRef (this);
+            storage_changed_handler = storage.changed.connect (() => {
+                var box = observer.get () as Box;
+                if (box != null)
+                    box.refresh_storage_notice.begin ();
+            });
+            storage_volumes = VolumeMonitor.get ();
+            mount_added_handler = storage_volumes.mount_added.connect (() => {
+                var box = observer.get () as Box;
+                if (box != null)
+                    box.refresh_storage_mounts.begin ();
+            });
+            mount_removed_handler = storage_volumes.mount_removed.connect (() => {
+                var box = observer.get () as Box;
+                if (box != null)
+                    box.refresh_storage_mounts.begin ();
+            });
+        }
+
+        private async void refresh_storage_mounts () {
+            var launcher = current_launcher;
+            var storage = observed_tool_storage;
+            if (launcher == null || storage == null || !get_mapped ())
+                return;
+            var scope = new Gee.ArrayList<Models.Launcher> ();
+            scope.add (launcher);
+            yield storage.recover_interrupted (Services.ToolStorage.collections_for (scope));
+            if (launcher != current_launcher || !get_mapped ())
+                return;
+            foreach (var group in launcher.groups)
+                group.invalidate_installed_state ();
+            refresh_group_boxes ();
+            yield refresh_storage_notice ();
+        }
+
+        private async void dismiss_storage_notice () {
+            var storage = observed_tool_storage;
+            if (storage == null)
+                return;
+            Error? failure = null;
+            SourceFunc resume = dismiss_storage_notice.callback;
+            new Thread<void> ("storage-banner-dismiss", () => {
+                try {
+                    storage.dismiss_banner ();
+                } catch (Error e) {
+                    failure = e;
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (failure != null)
+                toast_sent (failure.message);
+            else
+                refresh_storage_notice.begin ();
+        }
+
+        private async void refresh_storage_notice () {
+            var generation = ++storage_review_generation;
+            storage_notice.visible = false;
+            var launcher = current_launcher;
+            if (current_filter != Filter.INSTALLED || launcher == null || !get_mapped ())
+                return;
+            var scope = new Gee.ArrayList<Models.Launcher> ();
+            scope.add (launcher);
+            var collections = Services.ToolStorage.collections_for (scope);
+            if (collections.is_empty)
+                return;
+            var storage = observed_tool_storage;
+            if (storage == null)
+                return;
+            bool dismissed = false;
+            string? folder = null;
+            SourceFunc resume = refresh_storage_notice.callback;
+            new Thread<void> ("storage-banner", () => {
+                try {
+                    dismissed = storage.banner_dismissed ();
+                    folder = storage.preferred_folder ();
+                } catch (Error e) {
+                    debug ("Could not read storage preferences: %s", e.message);
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (folder == null || generation != storage_review_generation)
+                return;
+            try {
+                var review = yield storage.review (collections, folder);
+                if (generation != storage_review_generation)
+                    return;
+                var unavailable = review.first_match ((item) => item.unavailable);
+                if (unavailable != null) {
+                    storage_label.label = _("Storage unavailable") + "\n" + unavailable.source;
+                    storage_dismiss.visible = false;
+                    storage_notice.visible = true;
+                } else if (!dismissed && review.any_match ((item) => item.eligible)) {
+                    storage_label.label = _("Move installed tools to your preferred storage folder.");
+                    storage_dismiss.visible = true;
+                    storage_notice.visible = true;
+                }
+            } catch (Error e) {
+                debug ("Could not review tool storage: %s", e.message);
+            }
+        }
+
         public void set_selected_launcher (Models.Launcher launcher) {
             collapse_current_expansion (false);
             releases_box.clear_selected_tool ();
             pending_download_job = null;
             current_job = null;
             current_launcher = launcher;
+            observe_tool_storage (launcher.groups.length == 0 ? null : launcher.groups[0].storage);
+            refresh_storage_notice.begin ();
 
             Gtk.Widget? child;
             while ((child = sections.get_first_child ()) != null)

@@ -10,6 +10,8 @@ namespace ProtonPlus.Services {
         internal int cached_entry_fd = -1;
         public bool cache_published { get; set; default = false; }
         public string staging_root { get; set; default = ""; }
+        internal ToolStorage? payload_storage;
+        internal ToolCollection? payload_collection;
 
         public ArchiveOperation (
             string operation_path,
@@ -244,6 +246,9 @@ namespace ProtonPlus.Services {
             if (discard_cached_archive && operation.from_cache && !yield discard_cached_copy (operation))
                 result = ReturnCode.FILESYSTEM_ERROR;
             yield cleanup (operation);
+            if (code != ReturnCode.RUNNER_INSTALLED && operation.payload_storage != null &&
+                operation.payload_collection != null)
+                yield operation.payload_storage.cleanup_failed_payload (operation.payload_collection);
             return result;
         }
 

@@ -4,6 +4,7 @@ sources += files(
     'controller-hint-bar.vala',
     'window.vala',
     'circular-progress-bar.vala',
+    'storage-access-dialog.vala',
 )
 
 subdir('preferences')
