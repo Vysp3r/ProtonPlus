@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 22:30-0500\n"
+"POT-Creation-Date: 2026-12-15 22:32-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2814,7 +2814,7 @@ msgstr ""
 #: src/models/games/heroic.vala:25 src/models/games/lutris.vala:57
 #: src/widgets/games/games-collection.vala:72
 #: src/widgets/games/games-mass-edit-view.vala:254
-#: src/widgets/games/games-page.vala:304
+#: src/widgets/games/games-page.vala:301
 msgid "Native"
 msgstr ""
 
@@ -2849,7 +2849,7 @@ msgstr ""
 #: src/services/installation/download-failure.vala:44
 #: src/services/installation/standard-archive-workflow.vala:756
 #: src/widgets/games/games-collection.vala:26
-#: src/widgets/games/games-page.vala:499
+#: src/widgets/games/games-page.vala:496
 #, c-format
 msgid "%s (%s)"
 msgstr ""
@@ -4662,7 +4662,7 @@ msgid "Search"
 msgstr ""
 
 #: src/widgets/controller-hint-bar.vala:184
-#: src/widgets/games/games-page.vala:334
+#: src/widgets/games/games-page.vala:331
 msgid "Filter"
 msgstr ""
 
@@ -5117,7 +5117,7 @@ msgid "Close the selected Lutris installation and the game, then try again."
 msgstr ""
 
 #: src/widgets/games/games-extra-button.vala:609
-#: src/widgets/games/games-page.vala:119 src/widgets/games/games-page.vala:184
+#: src/widgets/games/games-page.vala:116 src/widgets/games/games-page.vala:181
 #: src/widgets/header/header-downloads-indicator.vala:289
 #: src/widgets/header/header-downloads-indicator.vala:334
 #: src/widgets/preferences/preferences-background-updates-frequency-row.vala:29
@@ -5192,15 +5192,15 @@ msgstr ""
 msgid "The custom executable for %s could not be launched."
 msgstr ""
 
-#: src/widgets/games/games-list-view.vala:115
+#: src/widgets/games/games-list-view.vala:117
 msgid "Game"
 msgstr ""
 
-#: src/widgets/games/games-list-view.vala:122
+#: src/widgets/games/games-list-view.vala:124
 msgid "Compatibility"
 msgstr ""
 
-#: src/widgets/games/games-list-view.vala:129
+#: src/widgets/games/games-list-view.vala:131
 #: src/widgets/introduction/controller.vala:49
 msgid "Actions"
 msgstr ""
@@ -5224,7 +5224,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/widgets/games/games-mass-edit-view.vala:44
-#: src/widgets/games/games-page.vala:650
+#: src/widgets/games/games-page.vala:653
 #, c-format
 msgid "%u game selected"
 msgid_plural "%u games selected"
@@ -5355,146 +5355,138 @@ msgstr ""
 msgid "Could Not Save Lutris Settings"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:73 src/widgets/games/games-page.vala:624
-msgid "No games found"
-msgstr ""
-
-#: src/widgets/games/games-page.vala:74
-msgid "Try a different search term or filter."
-msgstr ""
-
-#: src/widgets/games/games-page.vala:157 src/widgets/games/games-page.vala:160
+#: src/widgets/games/games-page.vala:154 src/widgets/games/games-page.vala:157
 #: src/widgets/main/main-box.vala:72
 msgid "Games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:195
+#: src/widgets/games/games-page.vala:192
 msgid "Copy Diagnostics"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:203
+#: src/widgets/games/games-page.vala:200
 msgid "Diagnostics copied"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:225
+#: src/widgets/games/games-page.vala:222
 msgid "Clear Selection"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:293
+#: src/widgets/games/games-page.vala:290
 msgid "View selected games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:301
+#: src/widgets/games/games-page.vala:298
 msgid "All"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:306
+#: src/widgets/games/games-page.vala:303
 msgid "Non-Steam"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:339
+#: src/widgets/games/games-page.vala:336
 msgid "Filter Games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:349
+#: src/widgets/games/games-page.vala:346
 msgid "Search games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:363 src/widgets/games/games-page.vala:367
+#: src/widgets/games/games-page.vala:360 src/widgets/games/games-page.vala:364
 msgid "Select all visible games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:458
+#: src/widgets/games/games-page.vala:455
 msgid "Games couldn’t be loaded"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:471
+#: src/widgets/games/games-page.vala:468
 msgid "Unsupported launcher"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:473
+#: src/widgets/games/games-page.vala:470
 #, c-format
 msgid "%s is currently not supported."
 msgstr ""
 
-#: src/widgets/games/games-page.vala:474
+#: src/widgets/games/games-page.vala:471
 msgid ""
 "If you want me to speed up the development make sure to show your support!"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:502
+#: src/widgets/games/games-page.vala:499
 #, c-format
 msgid "Loading %s games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:502
+#: src/widgets/games/games-page.vala:499
 #, c-format
 msgid "%s games couldn’t be loaded"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:510
+#: src/widgets/games/games-page.vala:507
 #: src/widgets/preferences/preferences-dialog.vala:156
 #, c-format
 msgid "Steam (%s)"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:518
+#: src/widgets/games/games-page.vala:515
 msgid "Loading Steam games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:518
+#: src/widgets/games/games-page.vala:515
 msgid "Steam games couldn’t be loaded"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:594
+#: src/widgets/games/games-page.vala:591
 msgid "Filter: Native"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:596
+#: src/widgets/games/games-page.vala:593
 msgid "Filter: Non-Steam"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:598
+#: src/widgets/games/games-page.vala:595
 msgid "Filter: All games"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:608
-msgid "No matching games"
-msgstr ""
-
-#: src/widgets/games/games-page.vala:610
-msgid "Try a different search term or clear the search."
-msgstr ""
-
-#: src/widgets/games/games-page.vala:613
-msgid "Clear Search"
-msgstr ""
-
-#: src/widgets/games/games-page.vala:616
-msgid "No games match this filter"
+#: src/widgets/games/games-page.vala:607
+msgid "No games for this launcher"
 msgstr ""
 
 #: src/widgets/games/games-page.vala:618
+msgid "No matching games"
+msgstr ""
+
+#: src/widgets/games/games-page.vala:620
+msgid "Try a different search term or clear the search."
+msgstr ""
+
+#: src/widgets/games/games-page.vala:623
+msgid "Clear Search"
+msgstr ""
+
+#: src/widgets/games/games-page.vala:626
+msgid "No games match this filter"
+msgstr ""
+
+#: src/widgets/games/games-page.vala:628
 msgid "Choose All games to see your complete library."
 msgstr ""
 
-#: src/widgets/games/games-page.vala:621
+#: src/widgets/games/games-page.vala:631
 #: src/widgets/tools/tools-group-box.vala:318
 #: src/widgets/tools/tools-releases-box.vala:491
 #: src/widgets/tools/tools-releases-box.vala:505
 msgid "Reset Filters"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:626
-msgid "No games are available for this launcher."
-msgstr ""
-
-#: src/widgets/games/games-page.vala:653
+#: src/widgets/games/games-page.vala:656
 #, c-format
 msgid "%s · %u hidden by search or filters"
 msgstr ""
 
-#: src/widgets/games/games-page.vala:712
+#: src/widgets/games/games-page.vala:715
 msgid "Could Not Open the Runner Editor"
 msgstr ""
 
