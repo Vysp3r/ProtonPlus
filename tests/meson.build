@@ -12,6 +12,7 @@ test_sources = files(
     'release-row-presentation-test.vala',
     'inline-release-request-guard-test.vala',
     'games-collection-test.vala',
+    'games-selection-summary-test.vala',
     'cpu-capabilities-test.vala',
     'variant-compatibility-test.vala',
     'variant-selector-test.vala',

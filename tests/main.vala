@@ -20,6 +20,7 @@ int main (string[] args) {
     AppTests.ReleaseRowPresentationTest.register_tests ();
     AppTests.InlineReleaseRequestGuardTest.register_tests ();
     AppTests.GameCollectionTest.register_tests ();
+    AppTests.GamesSelectionSummaryTest.register_tests ();
     AppTests.CpuCapabilitiesTest.register_tests ();
     AppTests.VariantCompatibilityTest.register_tests ();
     AppTests.VariantSelectorTest.register_tests ();
