@@ -69,6 +69,7 @@ int main (string[] args) {
     AppTests.SteamRestartPresentationTest.register_tests ();
     AppTests.SteamTinkerLaunchTest.register_tests ();
     AppTests.TinkerGameTest.register_tests ();
+    AppTests.ToolUpdateSummaryTest.register_tests ();
     AppTests.UpdateTransactionTest.register_tests ();
     AppTests.VdfBinaryTest.register_tests ();
 
