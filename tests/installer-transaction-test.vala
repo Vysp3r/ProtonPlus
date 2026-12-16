@@ -593,17 +593,23 @@ namespace AppTests.InstallerTransactionTest {
         var drive = Path.build_filename (root, "first-drive");
         ToolStorageFiles.mkdir (drive);
         storage.set_preferred_folder (drive);
-        var review = yield storage.review (collections, drive, true);
+        var review = yield storage.review (collections, drive);
         assert (review.size == 3);
+        var pair = new Gee.ArrayList<ToolStorageReview> ();
+        pair.add (review[0]);
+        yield storage.check_move (pair, new Cancellable ());
+        assert (review[0].shared_destination (SHARED_TAG) == null);
+
+        pair.add (review[1]);
+        yield storage.check_move (pair, new Cancellable ());
         var pool = review[0].shared_destination (SHARED_TAG);
         assert (pool != null);
         assert (review[1].shared_destination (SHARED_TAG) == pool);
-        assert (review[2].shared_destination (SHARED_TAG) != pool);
+        yield storage.check_move (review, new Cancellable ());
+        var modified_pool = review[2].shared_destination (SHARED_TAG);
+        assert (modified_pool != null && modified_pool != pool);
         var selected = new Gee.HashSet<string> ();
         selected.add (pool);
-        var pair = new Gee.ArrayList<ToolStorageReview> ();
-        pair.add (review[0]);
-        pair.add (review[1]);
         var separate_bytes = ToolStorage.estimate_staging_bytes (pair, new Gee.HashSet<string> ());
         var shared_bytes = ToolStorage.estimate_staging_bytes (pair, selected);
         assert (separate_bytes != null && shared_bytes != null && (!) separate_bytes > (!) shared_bytes);
@@ -652,6 +658,14 @@ namespace AppTests.InstallerTransactionTest {
                 }
             });
             assert ((shared_processed > 0) == (item.shared_destination (SHARED_TAG) == pool));
+            if (item == review[0]) {
+                var remaining = yield storage.review (collections, drive);
+                assert (remaining[0].collection == review[1].collection);
+                var single = new Gee.ArrayList<ToolStorageReview> ();
+                single.add (remaining[0]);
+                yield storage.check_move (single, new Cancellable ());
+                assert (single[0].shared_destination (SHARED_TAG) == pool);
+            }
         }
         assert (shared_fixture_target (steam_path) == pool);
         assert (shared_fixture_target (lutris_path) == pool);

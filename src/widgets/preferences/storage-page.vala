@@ -111,48 +111,108 @@ namespace ProtonPlus.Widgets.Preferences {
         private Gee.Map<Services.ToolStorageReview, Gtk.CheckButton> choices =
             new Gee.HashMap<Services.ToolStorageReview, Gtk.CheckButton> ();
         private Gee.List<Services.ToolStorageReview> review_order = new Gee.ArrayList<Services.ToolStorageReview> ();
-        private Gtk.Label storage_summary;
-        private string destination_summary;
+        private Gtk.Label destination_name;
+        private Gtk.Label destination_path;
+        private Gtk.Label available_space;
+        private Gtk.Label staging_space;
+        private Gtk.Box checking_space;
+        private Gtk.Label check_error;
+        private Gtk.Box collection_loading;
+        private Gtk.ScrolledWindow collection_scroller;
         private Gtk.Box collection_rows;
+        private Gtk.Label collections_heading;
         private Gtk.CheckButton mixed_consent;
-        private Gtk.Label sharing_summary;
+        private Gtk.Label consent_label;
+        private Gtk.Label consent_collections;
+        private Gtk.Label savings_summary;
+        private Gtk.Label selection_summary;
         private Gtk.Button apply_button;
+        private Gee.Set<Services.ToolStorageReview> checked_items = new Gee.HashSet<Services.ToolStorageReview> ();
+        private Cancellable? move_check;
+        private bool review_closed;
         private bool working;
 
         public StorageMoveDialog (Services.ToolStorage storage, Gee.List<Services.ToolCollection> collections) {
-            Object (title: _("Move installed tools"), content_width: 680, content_height: 590,
-                width_request: 300, height_request: 360);
+            Object (title: _("Move installed tools"), follows_content_size: true,
+                width_request: 300, height_request: 280);
             this.storage = storage;
             this.collections = collections;
 
-            storage_summary = wrapped_label (_("Checking storage…"));
-            storage_summary.margin_start = 24;
-            storage_summary.margin_end = 24;
-            storage_summary.margin_top = 14;
-            storage_summary.margin_bottom = 14;
+            var destination = new Gtk.Box (Gtk.Orientation.VERTICAL, 4) {
+                margin_start = 24, margin_end = 24, margin_top = 14, margin_bottom = 14
+            };
+            destination_name = wrapped_label (_("Checking storage…"));
+            destination_name.add_css_class ("heading");
+            destination.append (destination_name);
+            destination_path = wrapped_label ("");
+            destination_path.add_css_class ("dim-label");
+            destination_path.selectable = true;
+            destination_path.visible = false;
+            destination.append (destination_path);
+
+            available_space = wrapped_label ("");
+            available_space.margin_top = 4;
+            available_space.visible = false;
+            destination.append (available_space);
             collection_rows = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
-                margin_start = 24, margin_end = 24, margin_top = 4, margin_bottom = 12
+                margin_start = 24, margin_end = 24, margin_bottom = 12
             };
-            var scroller = new Gtk.ScrolledWindow () {
-                child = collection_rows, vexpand = true, hscrollbar_policy = Gtk.PolicyType.NEVER
+            collections_heading = wrapped_label (_("Launcher collections"));
+            collections_heading.add_css_class ("heading");
+            collections_heading.margin_start = 24;
+            collections_heading.margin_end = 24;
+            collections_heading.margin_top = 12;
+            collections_heading.margin_bottom = 4;
+            collections_heading.visible = false;
+            collection_scroller = new Gtk.ScrolledWindow () {
+                child = collection_rows, vexpand = true, visible = false, hscrollbar_policy = Gtk.PolicyType.NEVER,
+                propagate_natural_height = true, max_content_height = 300
             };
+            collection_loading = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8) {
+                halign = Gtk.Align.CENTER, valign = Gtk.Align.CENTER, vexpand = true,
+                margin_start = 24, margin_end = 24
+            };
+            collection_loading.append (new Adw.Spinner ());
+            collection_loading.append (wrapped_label (_("Finding launcher collections…")));
             var body = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-            body.append (storage_summary);
+            body.append (destination);
             body.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
-            body.append (scroller);
+            body.append (collections_heading);
+            body.append (collection_loading);
+            body.append (collection_scroller);
 
             var footer = new Gtk.Box (Gtk.Orientation.VERTICAL, 10) {
                 margin_start = 24, margin_end = 24, margin_top = 12, margin_bottom = 12
             };
-            mixed_consent = new Gtk.CheckButton () {
-                child = wrapped_label (_("Include unmanaged files in the selected collections")),
-                visible = false
-            };
+            consent_label = wrapped_label ("");
+            consent_collections = wrapped_label ("");
+            consent_collections.add_css_class ("dim-label");
+            var consent_content = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+            consent_content.append (consent_label);
+            consent_content.append (consent_collections);
+            mixed_consent = new Gtk.CheckButton () { child = consent_content, visible = false };
             mixed_consent.toggled.connect (update_response);
             footer.append (mixed_consent);
-            sharing_summary = wrapped_label ("");
-            sharing_summary.visible = false;
-            footer.append (sharing_summary);
+            var move_summary = new Gtk.Box (Gtk.Orientation.VERTICAL, 4);
+            selection_summary = wrapped_label ("");
+            selection_summary.add_css_class ("heading");
+            selection_summary.visible = false;
+            move_summary.append (selection_summary);
+            staging_space = wrapped_label ("");
+            staging_space.visible = false;
+            move_summary.append (staging_space);
+            checking_space = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8) { visible = false };
+            checking_space.append (new Adw.Spinner ());
+            checking_space.append (wrapped_label (_("Checking selected builds…")));
+            move_summary.append (checking_space);
+            check_error = wrapped_label ("");
+            check_error.visible = false;
+            move_summary.append (check_error);
+            savings_summary = wrapped_label ("");
+            savings_summary.add_css_class ("dim-label");
+            savings_summary.visible = false;
+            move_summary.append (savings_summary);
+            footer.append (move_summary);
 
             var cancel_button = new Gtk.Button.with_label (_("Cancel"));
             cancel_button.clicked.connect (() => close ());
@@ -167,9 +227,13 @@ namespace ProtonPlus.Widgets.Preferences {
             var toolbar = new Adw.ToolbarView () { content = body, bottom_bar_style = Adw.ToolbarStyle.RAISED };
             toolbar.add_top_bar (new Adw.HeaderBar () { show_end_title_buttons = false });
             toolbar.add_bottom_bar (footer);
-            child = toolbar;
+            child = new StorageMoveContent (toolbar);
             set_focus (cancel_button);
             set_default_widget (apply_button);
+            closed.connect (() => {
+                review_closed = true;
+                move_check?.cancel ();
+            });
 
             var narrow = new Adw.Breakpoint (new Adw.BreakpointCondition.length (
                 Adw.BreakpointConditionLengthType.MAX_WIDTH, 400, Adw.LengthUnit.PX
@@ -217,15 +281,20 @@ namespace ProtonPlus.Widgets.Preferences {
                     Idle.add ((owned) resume);
                 });
                 yield;
+                if (review_closed || !get_mapped ())
+                    return;
                 if (failure != null)
                     throw (owned) failure;
+                show_destination (folder, space);
                 yield storage.recover_interrupted (collections);
-                var review = yield storage.review (collections, folder, true);
-                if (!get_mapped ())
+                if (review_closed || !get_mapped ())
                     return;
-                populate (review, folder, space, retry);
+                var review = yield storage.review (collections, folder);
+                if (review_closed || !get_mapped ())
+                    return;
+                populate (review, folder, retry);
             } catch (Error e) {
-                if (!get_mapped ())
+                if (review_closed || !get_mapped ())
                     return;
                 force_close ();
                 if (parent.get_root () != null)
@@ -233,9 +302,17 @@ namespace ProtonPlus.Widgets.Preferences {
             }
         }
 
-        private void populate (Gee.List<Services.ToolStorageReview> review, string folder, string space,
-            Gee.Set<string>? retry) {
-            destination_summary = _("Destination folder: %s\nAvailable space: %s").printf (folder, space);
+        private void show_destination (string folder, string space) {
+            var name = folder == storage.default_folder ? _("Default tool storage")
+                : Filename.display_name (Path.get_basename (folder));
+            destination_name.label = _("Destination: %s").printf (name);
+            destination_path.label = Filename.display_name (folder);
+            destination_path.visible = true;
+            available_space.label = _("Available space: %s").printf (space);
+            available_space.visible = true;
+        }
+
+        private void populate (Gee.List<Services.ToolStorageReview> review, string folder, Gee.Set<string>? retry) {
             foreach (var item in review) {
                 if (retry != null && !retry.contains (item.collection.id))
                     continue;
@@ -253,6 +330,9 @@ namespace ProtonPlus.Widgets.Preferences {
                     vexpand = true
                 });
             }
+            collections_heading.visible = !review_order.is_empty;
+            collection_loading.visible = false;
+            collection_scroller.visible = true;
             update_response ();
         }
 
@@ -263,8 +343,8 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         private Gtk.Widget collection_row (Services.ToolStorageReview item, string folder) {
-            var row = new Gtk.Box (Gtk.Orientation.VERTICAL, 4) { margin_top = 8, margin_bottom = 8 };
-            var heading = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
+            var row = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { margin_top = 3, margin_bottom = 3 };
+            var heading = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
             row.append (heading);
             var check = new Gtk.CheckButton () {
                 child = wrapped_label (item.collection.title ()), hexpand = true,
@@ -272,17 +352,37 @@ namespace ProtonPlus.Widgets.Preferences {
                     folder == storage.default_folder : item.eligible || item.pending_reinstall)
             };
             heading.append (check);
-            var summary = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { margin_start = 24 };
-            row.append (summary);
-
             var recorded_only = item.unavailable || (item.pending_reinstall && !item.eligible);
             var count = recorded_only ? item.recorded_build_count : item.build_count;
             var count_label = wrapped_label (recorded_only
                 ? ngettext ("%d recorded build", "%d recorded builds", count).printf (count)
                 : ngettext ("%d build", "%d builds", count).printf (count));
+            count_label.wrap = recorded_only;
             count_label.add_css_class ("dim-label");
             count_label.xalign = 1;
             heading.append (count_label);
+
+            var unmanaged = item.unmanaged_names.size;
+            var unmanaged_title = item.mixed
+                ? ngettext ("%d unmanaged item", "%d unmanaged items", unmanaged).printf (unmanaged) : null;
+            var unmanaged_summary = unmanaged_title != null ? wrapped_label (unmanaged_title) : null;
+            var details = path_details (item, unmanaged_title);
+            var disclosure = new Gtk.ToggleButton () {
+                icon_name = "pan-end-symbolic", valign = Gtk.Align.CENTER, css_classes = { "flat" },
+                tooltip_text = _("Details for %s").printf (item.collection.title ())
+            };
+            disclosure.update_property (Gtk.AccessibleProperty.LABEL, disclosure.tooltip_text, -1);
+            disclosure.update_state (Gtk.AccessibleState.EXPANDED, false, -1);
+            disclosure.toggled.connect (() => {
+                details.visible = disclosure.active;
+                unmanaged_summary?.set_visible (!disclosure.active);
+                disclosure.icon_name = disclosure.active ? "pan-down-symbolic" : "pan-end-symbolic";
+                disclosure.update_state (Gtk.AccessibleState.EXPANDED, disclosure.active, -1);
+            });
+            heading.append (disclosure);
+
+            var summary = new Gtk.Box (Gtk.Orientation.VERTICAL, 2) { margin_start = 24 };
+            row.append (summary);
             if (item.unavailable) {
                 summary.append (wrapped_label (_("Storage unavailable")));
                 if (folder != storage.default_folder)
@@ -290,65 +390,140 @@ namespace ProtonPlus.Widgets.Preferences {
             } else if (item.pending_reinstall && !item.eligible) {
                 summary.append (wrapped_label (_("Recorded builds are ready for reinstall.")));
             }
-            if (item.mixed)
-                summary.append (wrapped_label (_("Contains unmanaged tools or files.")));
+            if (unmanaged_summary != null)
+                summary.append (unmanaged_summary);
             if (item.conflict != null)
                 summary.append (wrapped_label (item.conflict));
 
-            var details = new Gtk.Expander (_("Details")) {
-                child = path_details (item.source, item.destination)
-            };
-            summary.append (details);
+            row.append (details);
             choices.set (item, check);
             check.toggled.connect (() => {
                 if (item.mixed)
                     mixed_consent.active = false;
+                if (item.eligible)
+                    move_check?.cancel ();
                 update_response ();
+                check_selection.begin ();
             });
             return row;
         }
 
-        private static Gtk.Widget path_details (string source, string destination) {
-            var paths = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) { margin_top = 6 };
-            foreach (var value in new string[] {
-                _("Source: %s").printf (source),
-                _("Destination: %s").printf (destination)
-            }) {
-                var label = wrapped_label (value);
-                label.selectable = true;
-                paths.append (label);
-            }
+        private static Gtk.Widget path_details (Services.ToolStorageReview item, string? unmanaged_title) {
+            var paths = new Gtk.Box (Gtk.Orientation.VERTICAL, 6) {
+                margin_start = 24, margin_top = 6, visible = false
+            };
+            paths.append (detail_group (_("From"), Filename.display_name (item.source)));
+            paths.append (detail_group (_("To"), Filename.display_name (item.destination)));
+            if (unmanaged_title != null)
+                paths.append (detail_group (unmanaged_title, string.joinv ("\n", item.unmanaged_names.to_array ())));
             return paths;
+        }
+
+        private static Gtk.Widget detail_group (string title, string value) {
+            var group = new Gtk.Box (Gtk.Orientation.VERTICAL, 2);
+            var heading = wrapped_label (title);
+            heading.add_css_class ("dim-label");
+            var contents = wrapped_label (value);
+            contents.selectable = true;
+            group.append (heading);
+            group.append (contents);
+            return group;
+        }
+
+        private bool needs_move_check (Services.ToolStorageReview item) {
+            return item.eligible && item.conflict == null && !checked_items.contains (item);
+        }
+
+        private async void check_selection () {
+            if (review_closed || move_check != null)
+                return;
+            var selection = selected_items ();
+            if (!selection.any_match (needs_move_check))
+                return;
+            var cancellable = new Cancellable ();
+            move_check = cancellable;
+            try {
+                yield storage.check_move (selection, cancellable);
+                checked_items.clear ();
+                checked_items.add_all (selection);
+            } catch (IOError.CANCELLED e) {
+                // The selection changed or the dialog closed.
+            } catch (Error e) {
+                foreach (var item in selection)
+                    if (needs_move_check (item))
+                        item.conflict = e.message;
+            }
+            move_check = null;
+            if (!review_closed && get_mapped ()) {
+                update_response ();
+                check_selection.begin ();
+            }
         }
 
         private void update_response () {
             var selection = selected_items ();
             int selected = selection.size, recover = 0, reinstall = 0;
-            bool needs_consent = false;
+            int builds = 0, recorded_builds = 0, unmanaged = 0;
+            var mixed_titles = new Gee.ArrayList<string> ();
+            bool checking = false;
+            string? conflict = null;
             foreach (var item in selection) {
-                if (item.unavailable)
-                    recover++;
-                else if (item.pending_reinstall && !item.eligible)
-                    reinstall++;
-                else
-                    needs_consent |= item.mixed;
+                checking |= needs_move_check (item);
+                conflict = conflict ?? item.conflict;
+                if (item.unavailable || (item.pending_reinstall && !item.eligible)) {
+                    recorded_builds += item.recorded_build_count;
+                    if (item.unavailable)
+                        recover++;
+                    else
+                        reinstall++;
+                } else {
+                    builds += item.build_count;
+                    if (item.mixed) {
+                        mixed_titles.add (item.collection.title ());
+                        unmanaged += item.unmanaged_names.size;
+                    }
+                }
             }
-            mixed_consent.visible = needs_consent;
-            int shared_entries;
-            uint64 saved_bytes;
-            var sharing = shared_selection (selection, out shared_entries, out saved_bytes);
-            storage_summary.label = destination_summary;
-            if (selected > recover + reinstall) {
+            mixed_consent.visible = !mixed_titles.is_empty;
+            if (mixed_consent.visible) {
+                consent_label.label = ngettext ("Confirm moving %d unmanaged item", "Confirm moving %d unmanaged items",
+                    unmanaged).printf (unmanaged);
+                consent_collections.label = mixed_titles.size == 2 ? _("%s and %s").printf (mixed_titles[0], mixed_titles[1])
+                    : string.joinv (C_("launcher list separator", ", "), mixed_titles.to_array ());
+                mixed_consent.update_property (
+                    Gtk.AccessibleProperty.LABEL, consent_label.label,
+                    Gtk.AccessibleProperty.DESCRIPTION, consent_collections.label, -1);
+            }
+            checking_space.visible = checking && conflict == null;
+            check_error.visible = conflict != null;
+            check_error.label = conflict ?? "";
+            staging_space.visible = selected > recover + reinstall && !checking && conflict == null;
+            savings_summary.visible = false;
+            if (staging_space.visible) {
+                uint64 saved_bytes;
+                var sharing = shared_selection (selection, out saved_bytes);
                 var estimate = Services.ToolStorage.estimate_staging_bytes (selection, sharing);
-                storage_summary.label += "\n" + _("Estimated staging space: %s").printf (
+                staging_space.label = _("Estimated space needed: %s").printf (
                     estimate == null ? _("Unknown") : GLib.format_size ((!) estimate));
+                savings_summary.visible = !sharing.is_empty;
+                if (savings_summary.visible)
+                    savings_summary.label = ngettext ("Sharing %d matching build saves %s",
+                        "Sharing %d matching builds saves %s", sharing.size)
+                        .printf (sharing.size, GLib.format_size (saved_bytes));
             }
-            sharing_summary.visible = !sharing.is_empty;
-            if (sharing_summary.visible) {
-                var entries = ngettext ("%d launcher entry", "%d launcher entries", shared_entries).printf (shared_entries);
-                var payloads = ngettext ("%d shared copy", "%d shared copies", sharing.size).printf (sharing.size);
-                sharing_summary.label = _("%s → %s\nEstimated space saved: %s").printf (
-                    entries, payloads, GLib.format_size (saved_bytes));
+            selection_summary.visible = !review_order.is_empty;
+            if (selected == 0) {
+                selection_summary.label = _("No collections selected");
+            } else {
+                var selected_label = ngettext ("%d collection selected", "%d collections selected", selected).printf (selected);
+                string builds_label;
+                if (recover + reinstall == 0)
+                    builds_label = ngettext ("%d build", "%d builds", builds).printf (builds);
+                else if (recover + reinstall == selected)
+                    builds_label = ngettext ("%d recorded build", "%d recorded builds", recorded_builds).printf (recorded_builds);
+                else
+                    builds_label = ngettext ("%d build to move", "%d builds to move", builds).printf (builds);
+                selection_summary.label = _("%s · %s").printf (selected_label, builds_label);
             }
             string label;
             if (selected == 0)
@@ -362,7 +537,8 @@ namespace ProtonPlus.Widgets.Preferences {
             else
                 label = ngettext ("Apply to %d collection", "Apply to %d collections", selected).printf (selected);
             apply_button.label = label;
-            apply_button.sensitive = selected > 0 && (!needs_consent || mixed_consent.active);
+            apply_button.sensitive = selected > 0 && !checking && conflict == null &&
+                (!mixed_consent.visible || mixed_consent.active);
         }
 
         private Gee.List<Services.ToolStorageReview> selected_items () {
@@ -373,8 +549,7 @@ namespace ProtonPlus.Widgets.Preferences {
             return selection;
         }
 
-        private Gee.Set<string> shared_selection (Gee.List<Services.ToolStorageReview> selection,
-            out int entries, out uint64 bytes) {
+        private Gee.Set<string> shared_selection (Gee.List<Services.ToolStorageReview> selection, out uint64 bytes) {
             var counts = new Gee.HashMap<string, int> ();
             var sizes = new Gee.HashMap<string, uint64?> ();
             var existing = new Gee.HashSet<string> ();
@@ -390,7 +565,6 @@ namespace ProtonPlus.Widgets.Preferences {
                 }
             }
 
-            entries = 0;
             bytes = 0;
             var selected = new Gee.HashSet<string> ();
             foreach (var candidate in counts.entries) {
@@ -398,7 +572,6 @@ namespace ProtonPlus.Widgets.Preferences {
                 if (copies_saved == 0)
                     continue;
                 selected.add (candidate.key);
-                entries += candidate.value;
                 bytes += ((!) sizes.get (candidate.key)) * copies_saved;
             }
             return selected;
@@ -423,9 +596,8 @@ namespace ProtonPlus.Widgets.Preferences {
             var results = new Gee.ArrayList<string> ();
             var failures = new Gee.ArrayList<Services.ToolCollection> ();
             var retry = new Gee.HashSet<string> ();
-            int shared_entries;
             uint64 saved_bytes;
-            var share = shared_selection (selection, out shared_entries, out saved_bytes);
+            var share = shared_selection (selection, out saved_bytes);
             var consent = mixed_consent.active;
             bool showing_progress = false;
             for (var index = 0; index < selection.size; index++) {
@@ -583,6 +755,45 @@ namespace ProtonPlus.Widgets.Preferences {
                 if (!(e is IOError.CANCELLED) && parent.get_mapped ())
                     show_error (parent, e.message);
             }
+        }
+    }
+
+    private class StorageMoveContent : Gtk.Widget {
+        private const int PREFERRED_WIDTH = 680;
+        private const int MAX_HEIGHT = 590;
+
+        private Gtk.Widget content;
+
+        public StorageMoveContent (Gtk.Widget content) {
+            this.content = content;
+            content.set_parent (this);
+        }
+
+        public override Gtk.SizeRequestMode get_request_mode () {
+            return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH;
+        }
+
+        public override void measure (Gtk.Orientation orientation, int for_size, out int minimum,
+            out int natural, out int minimum_baseline, out int natural_baseline) {
+            content.measure (orientation, for_size, out minimum, out natural, out minimum_baseline, out natural_baseline);
+            if (orientation == Gtk.Orientation.HORIZONTAL)
+                natural = int.max (minimum, PREFERRED_WIDTH);
+            else
+                natural = int.max (minimum, int.min (natural, MAX_HEIGHT));
+        }
+
+        public override void size_allocate (int width, int height, int baseline) {
+            content.allocate (width, height, baseline, null);
+        }
+
+        public override void snapshot (Gtk.Snapshot snapshot) {
+            snapshot_child (content, snapshot);
+        }
+
+        public override void dispose () {
+            if (content.get_parent () == this)
+                content.unparent ();
+            base.dispose ();
         }
     }
 }

@@ -73,6 +73,7 @@ namespace ProtonPlus.Services {
 
     public class ToolStorageFiles {
         internal const string OWNER = ".protonplus-collection";
+        private const int HASH_BUFFER_SIZE = 128 * 1024;
 
         [CCode (cname = "renameat2", cheader_filename = "stdio.h")]
         private static extern int rename_at (int from_fd, string from, int to_fd, string to, uint flags);
@@ -204,10 +205,11 @@ namespace ProtonPlus.Services {
         }
 
         public static string digest (string path, Cancellable? cancellable = null) throws Error {
-            return digest_file (path, cancellable, null);
+            return digest_file (path, new uint8[HASH_BUFFER_SIZE], cancellable, null);
         }
 
-        private static string digest_file (string path, Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
+        private static string digest_file (string path, uint8[] buffer, Cancellable? cancellable,
+            StorageMoveProgress? progress) throws Error {
             var started = progress != null ? get_monotonic_time () : 0;
             var fd = Posix.open (path, Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_NOFOLLOW | Posix.O_NONBLOCK);
             if (fd < 0)
@@ -217,7 +219,6 @@ namespace ProtonPlus.Services {
             if (Posix.fstat (fd, out info) != 0 || !Posix.S_ISREG (info.st_mode))
                 throw new IOError.INVALID_DATA (_("Expected a regular file at %s.").printf (path));
             var checksum = new Checksum (ChecksumType.SHA256);
-            uint8[] buffer = new uint8[128 * 1024];
             ssize_t count;
             while ((count = input.read (buffer, cancellable)) > 0) {
                 checksum.update (buffer, count);
@@ -227,17 +228,32 @@ namespace ProtonPlus.Services {
             return checksum.get_string ();
         }
 
-        internal static uint64 estimate_tree_bytes (string path, bool regular_only = false,
-            Gee.Set<string>? omit = null) throws Error {
+        internal static uint64 estimate_tree_bytes (string path, Cancellable? cancellable = null) throws Error {
+            uint64 omitted_bytes;
+            return measure_tree_bytes (path, false, null, cancellable, out omitted_bytes);
+        }
+
+        internal static uint64 estimate_copy_bytes (string path, Gee.Set<string> omit, out uint64 copy_bytes) throws Error {
+            uint64 omitted_bytes;
+            var total = measure_tree_bytes (path, true, omit, null, out omitted_bytes);
+            copy_bytes = total - omitted_bytes;
+            return total;
+        }
+
+        private static uint64 measure_tree_bytes (string path, bool regular_only, Gee.Set<string>? omit,
+            Cancellable? cancellable, out uint64 omitted_bytes) throws Error {
+            omitted_bytes = 0;
+            cancellable?.set_error_if_cancelled ();
             Posix.Stat info;
             if (Posix.lstat (path, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
                 throw failure (path);
             reject_mounts (path);
-            return estimate_node_bytes (path, info.st_dev, regular_only, true, omit);
+            return estimate_node_bytes (path, info.st_dev, regular_only, true, omit, cancellable, ref omitted_bytes);
         }
 
         private static uint64 estimate_node_bytes (string path, Posix.dev_t device, bool regular_only,
-            bool root = false, Gee.Set<string>? omit = null) throws Error {
+            bool root, Gee.Set<string>? omit, Cancellable? cancellable, ref uint64 omitted_bytes) throws Error {
+            cancellable?.set_error_if_cancelled ();
             Posix.Stat info;
             if (Posix.lstat (path, out info) != 0)
                 throw failure (path);
@@ -249,9 +265,13 @@ namespace ProtonPlus.Services {
             var directory = Dir.open (path);
             string? name;
             while ((name = directory.read_name ()) != null) {
-                if (root && (name == OWNER || is_installation_lock (path, name) || omit?.contains (name) == true))
+                if (root && (name == OWNER || is_installation_lock (path, name)))
                     continue;
-                bytes += estimate_node_bytes (Path.build_filename (path, name), device, regular_only);
+                var child_bytes = estimate_node_bytes (Path.build_filename (path, name), device,
+                    regular_only, false, null, cancellable, ref omitted_bytes);
+                bytes += child_bytes;
+                if (root && omit?.contains (name) == true)
+                    omitted_bytes += child_bytes;
             }
             return bytes;
         }
@@ -266,7 +286,7 @@ namespace ProtonPlus.Services {
                 throw failure (source);
             reject_mounts (source);
             var checksum = new Checksum (ChecksumType.SHA256);
-            visit (source, destination, info.st_dev, checksum, true, source, published_path, launcher_path,
+            visit (source, destination, info.st_dev, checksum, new uint8[HASH_BUFFER_SIZE], true, source, published_path, launcher_path,
                 progress, true, omit, mode);
             return checksum.get_string ();
         }
@@ -282,11 +302,12 @@ namespace ProtonPlus.Services {
             reject_mounts (physical);
             var checksum = new Checksum (ChecksumType.SHA256);
             bytes = 0;
-            visit_payload (source, source, info.st_dev, checksum, seal, ref bytes, cancellable, progress);
+            visit_payload (source, source, info.st_dev, checksum, new uint8[HASH_BUFFER_SIZE],
+                seal, ref bytes, cancellable, progress);
             return checksum.get_string ();
         }
 
-        private static void visit_payload (string root, string path, Posix.dev_t device, Checksum checksum, bool seal,
+        private static void visit_payload (string root, string path, Posix.dev_t device, Checksum checksum, uint8[] buffer, bool seal,
             ref uint64 bytes, Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
             cancellable?.set_error_if_cancelled ();
             Posix.Stat info;
@@ -305,12 +326,12 @@ namespace ProtonPlus.Services {
                         if (seal)
                             delete_tree (child);
                     } else {
-                        visit_payload (root, child, device, checksum, seal, ref bytes, cancellable, progress);
+                        visit_payload (root, child, device, checksum, buffer, seal, ref bytes, cancellable, progress);
                     }
                 }
                 checksum.update ({ 0 }, 1);
             } else if (Posix.S_ISREG (info.st_mode)) {
-                var hash = digest_file (path, cancellable, progress);
+                var hash = digest_file (path, buffer, cancellable, progress);
                 checksum.update (hash.data, hash.length);
                 bytes += (uint64) info.st_size;
             } else if (Posix.S_ISLNK (info.st_mode)) {
@@ -334,7 +355,7 @@ namespace ProtonPlus.Services {
         }
 
         private static void visit (string source, string? destination, Posix.dev_t device,
-            Checksum checksum, bool root, string source_root, string? published_path,
+            Checksum checksum, uint8[] buffer, bool root, string source_root, string? published_path,
             string? launcher_path, StorageMoveProgress? progress, bool sync_copy,
             Gee.Set<string>? omit = null, ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE) throws Error {
             Posix.Stat info;
@@ -372,7 +393,7 @@ namespace ProtonPlus.Services {
                         ? SharedToolPayload.is_private (child) : sync_copy;
                     visit (Path.build_filename (source, child),
                         destination == null ? null : Path.build_filename (destination, child),
-                        device, checksum, false, source_root, published_path, launcher_path, progress, sync_child);
+                        device, checksum, buffer, false, source_root, published_path, launcher_path, progress, sync_child);
                 }
                 checksum.update ({ 0 }, 1);
                 if (destination != null) {
@@ -392,7 +413,7 @@ namespace ProtonPlus.Services {
                     if (sync_copy)
                         sync (destination, progress);
                 }
-                var hash = digest_file (source, null, progress);
+                var hash = digest_file (source, buffer, null, progress);
                 checksum.update (hash.data, hash.length);
             } else if (Posix.S_ISLNK (info.st_mode)) {
                 var target = FileUtils.read_link (source);

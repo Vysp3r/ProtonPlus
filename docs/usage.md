@@ -30,15 +30,16 @@ application is inactive.
 Use **Choose…** in **Preferences → Storage** to select a folder for new
 tool collections. **Use default** returns a custom selection to
 `$XDG_DATA_HOME/ProtonPlus/tools`. To relocate an existing collection, choose
-**Move installed tools…** and review the source, destination, and available
-space. Select collections to see how much staging space the move is estimated
-to need. Expand **Details** on a collection to see its paths. If a selected
+**Move installed tools…** and review the destination and available space.
+Select collections to see the estimated space needed and any savings from
+sharing matching builds. Expand a collection with the arrow beside its build
+count to see its source and destination paths. If a selected
 collection contains unmanaged files, confirm that they should move with the
 rest of the collection. During a move, byte counts show how much of each
 collection has been copied or checked. The results show each collection's
 outcome and let you retry failed moves.
 
-![Move installed tools dialog with the source, destination, and available space](screenshots/tool-storage-move.png)
+![Move installed tools dialog showing collection paths, unmanaged items, and estimated space savings](screenshots/tool-storage-move.png)
 
 When a drive is disconnected, **Installed** reports **Storage unavailable**.
 Reconnect the drive to use the existing collection again. If the drive is

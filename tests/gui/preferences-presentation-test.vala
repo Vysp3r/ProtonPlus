@@ -95,7 +95,10 @@ void click_button (Gtk.Widget root, string label) {
 Gtk.CheckButton? storage_checkbox (Gtk.Widget root, string title) {
     return find_widget (root, (widget) => {
         var checkbox = widget as Gtk.CheckButton;
-        var label = checkbox?.child as Gtk.Label;
+        var child = checkbox?.child;
+        if (child is Gtk.Box)
+            child = child.get_first_child ();
+        var label = child as Gtk.Label;
         return label?.label == title;
     }) as Gtk.CheckButton;
 }
@@ -210,6 +213,8 @@ int check_preferences (string root) throws Error {
     foreach (var tag in new string[] { "GE-Proton9-12", "GE-Proton9-13", "GE-Proton9-14" })
         write_storage_build ((!) tool, collection.root, tag, tag == "GE-Proton9-12");
     assert (DirUtils.create (Path.build_filename (collection.root, "Custom build"), 0700) == 0);
+    foreach (var name in new string[] { "Custom runner", "Extra files" })
+        assert (DirUtils.create (Path.build_filename (collections[2].root, name), 0700) == 0);
     Services.InstallationService.instance.configure_compatibility_process_guard (
         new Services.CompatibilityProcessGuard (new ClearStorageProcessQuery ()));
 
@@ -258,14 +263,25 @@ int check_preferences (string root) throws Error {
     assert (move.subtitle == "Move existing tools without downloading them again.");
     snapshot_storage (window, dialog, "tool-storage-preferences");
     move.activated ();
-    settle ();
     var review = window.visible_dialog;
     assert (review != null && review.title == "Move installed tools");
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Finding launcher collections…" && widget.is_visible ()) != null);
+    assert (find_button (review, "Cancel").sensitive && !review.get_default_widget ().sensitive);
+    settle ();
     assert (review.child.get_width () >= 640);
-    assert (find_widget (review, (widget) => {
-        var label = widget as Gtk.Label;
-        return label != null && label.label.contains (sdcard) && label.label.contains ("Available space");
-    }) != null);
+    var long_review_height = review.child.get_height ();
+    assert (long_review_height <= 590);
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Destination: SD card") != null);
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == sdcard && ((Gtk.Label) widget).selectable) != null);
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.has_prefix ("Available space: ")) != null);
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Launcher collections") != null);
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "No collections selected") != null);
     var apply = review.get_default_widget () as Gtk.Button;
     assert (apply != null);
     var scroller = find_widget (review, (widget) => widget is Gtk.ScrolledWindow) as Gtk.ScrolledWindow;
@@ -275,35 +291,68 @@ int check_preferences (string root) throws Error {
     var collection_choice = storage_checkbox (review, "Steam (System)");
     var second_choice = storage_checkbox (review, "Heroic Games Launcher (Flatpak)");
     var last_choice = storage_checkbox (review, "Launcher 12 (System)");
-    var consent = storage_checkbox (review, "Include unmanaged files in the selected collections");
-    var details = find_widget (review, (widget) => widget is Gtk.Expander &&
-        ((Gtk.Expander) widget).label == "Details") as Gtk.Expander;
-    assert (details != null && !details.expanded && !details.child.get_mapped ());
-    details.expanded = true;
-    settle ();
-    assert (details.child.get_mapped ());
-    details.expanded = false;
-    assert (collection_choice != null && second_choice != null && last_choice != null && consent != null);
-    assert (!consent.get_mapped () && !apply.sensitive);
-    collection_choice.active = true;
+    var details = find_widget (review, (widget) => widget is Gtk.ToggleButton &&
+        widget.tooltip_text == "Details for Steam (System)") as Gtk.ToggleButton;
+    var custom_build = find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Custom build");
+    assert (details != null && !details.active && details.focusable);
+    assert (custom_build != null && !custom_build.get_mapped ());
+    WidgetPredicate unmanaged_count = (widget) => widget is Gtk.Label && widget.get_mapped () &&
+        ((Gtk.Label) widget).label == "1 unmanaged item";
+    var collapsed_count = find_widget (review, unmanaged_count);
+    assert (collapsed_count != null);
     assert (find_widget (review, (widget) => widget is Gtk.Label &&
-        ((Gtk.Label) widget).label.contains ("Estimated staging space: ")) != null);
-    assert (consent.visible && !consent.is_ancestor (scroller));
+        ((Gtk.Label) widget).label == "2 unmanaged items") != null);
+    details.active = true;
+    settle ();
+    assert (custom_build.get_mapped () && !collapsed_count.get_mapped ());
+    assert (find_widget (custom_build.get_parent (), unmanaged_count) != null);
+    foreach (var label in new string[] { "From", "To" })
+        assert (find_widget (review, (widget) => widget is Gtk.Label && widget.get_mapped () &&
+            ((Gtk.Label) widget).label == label) != null);
+    assert (find_widget (review, (widget) => widget is Gtk.Label && widget.get_mapped () &&
+        ((Gtk.Label) widget).label == collection.root && ((Gtk.Label) widget).selectable) != null);
+    assert (collection_choice != null && !collection_choice.active);
+    details.active = false;
+    assert (collapsed_count.get_mapped () && !custom_build.get_mapped ());
+    assert (second_choice != null && last_choice != null && !apply.sensitive);
+    collection_choice.active = true;
+    var checking = find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Checking selected builds…");
+    assert (checking != null && checking.is_visible ());
+    var consent = storage_checkbox (review, "Confirm moving 1 unmanaged item");
+    assert (consent != null && consent.visible && !consent.is_ancestor (scroller));
+    assert (find_widget (consent, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Steam (System)") != null);
     assert (apply.label == "Move 1 collection");
     assert (!apply.sensitive);
+    for (int attempt = 0; attempt < 20 && checking.is_visible (); attempt++)
+        settle ();
+    assert (!checking.is_visible ());
+    assert (find_widget (review, (widget) => widget is Gtk.Label && widget.is_visible () &&
+        ((Gtk.Label) widget).label.has_prefix ("Sharing ")) == null);
     var lutris_choice = storage_checkbox (review, "Lutris (System)");
     assert (lutris_choice != null);
     lutris_choice.active = true;
+    assert (storage_checkbox (review, "Confirm moving 3 unmanaged items") == consent);
+    assert (find_widget (consent, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Steam (System) and Lutris (System)") != null);
     assert (find_widget (review, (widget) => widget is Gtk.Label &&
-        ((Gtk.Label) widget).label.has_prefix ("2 launcher entries → 1 shared copy\nEstimated space saved: ")) != null);
-    lutris_choice.active = false;
-    second_choice.active = true;
+        ((Gtk.Label) widget).label == "2 collections selected · 4 builds") != null);
     consent.active = true;
-    assert (apply.label == "Move 2 collections");
-    assert (apply.sensitive);
-    assert (find_widget (review, (widget) => widget is Gtk.Label && ((Gtk.Label) widget).label == "3 builds") != null);
+    assert (apply.label == "Move 2 collections" && !apply.sensitive);
+    for (int attempt = 0; attempt < 20 && !apply.sensitive; attempt++)
+        settle ();
+    assert (apply.sensitive && !checking.is_visible ());
+    var staging = find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.has_prefix ("Estimated space needed: "));
+    assert (staging != null && staging.get_visible () && staging.is_ancestor (apply.get_parent ().get_parent ()));
+    assert (find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.has_prefix ("Sharing 1 matching build saves ")) != null);
+    details.active = true;
     settle ();
     snapshot_storage (window, review);
+    details.active = false;
 
     window.set_default_size (380, 620);
     for (int attempt = 0; attempt < 20 && review.child.get_width () > 380; attempt++)
@@ -311,15 +360,25 @@ int check_preferences (string root) throws Error {
     assert (review.child.get_width () <= 380);
     var actions = apply.get_parent () as Gtk.Box;
     assert (actions != null && actions.orientation == Gtk.Orientation.VERTICAL);
-    assert (apply.get_mapped () && consent.get_mapped ());
+    assert (apply.get_mapped () && consent.get_mapped () && staging.get_mapped ());
     assert (!apply.is_ancestor (scroller) && !consent.is_ancestor (scroller));
+    settle ();
+    snapshot_storage (window, review, "tool-storage-move-narrow");
 
+    lutris_choice.active = false;
+    second_choice.active = true;
+    assert (!consent.active && !apply.sensitive);
+    consent.active = true;
+    assert (apply.label == "Move 2 collections" && !apply.sensitive);
     second_choice.active = false;
+    assert (apply.sensitive && !checking.is_visible ());
     scroll.value = scroll.upper - scroll.page_size;
     settle ();
     assert (scroll.value > 0 && consent.get_mapped ());
     last_choice.active = true;
     assert (apply.label == "Move 2 collections");
+    for (int attempt = 0; attempt < 20 && !apply.sensitive; attempt++)
+        settle ();
     assert (apply.sensitive);
     denied_root = collections[12].root;
     inspect_progress_root = collection.root;
@@ -366,6 +425,25 @@ int check_preferences (string root) throws Error {
     var retry_choice = storage_checkbox (retry_dialog, "Launcher 12 (System)");
     assert (retry_choice != null && retry_choice.active);
     assert (storage_checkbox (retry_dialog, "Steam (System)") == null);
+    for (int attempt = 0; attempt < 20 && !retry_dialog.get_default_widget ().sensitive; attempt++)
+        settle ();
+    assert (retry_dialog.get_default_widget ().sensitive);
+    var retry_scroller = find_widget (retry_dialog, (widget) => widget is Gtk.ScrolledWindow) as Gtk.ScrolledWindow;
+    assert (retry_scroller != null && retry_scroller.vadjustment.upper <= retry_scroller.vadjustment.page_size);
+    var retry_details = find_widget (retry_dialog, (widget) => widget is Gtk.ToggleButton &&
+        widget.tooltip_text == "Details for Launcher 12 (System)") as Gtk.ToggleButton;
+    assert (retry_details != null);
+    var collapsed_height = retry_dialog.child.get_height ();
+    assert (collapsed_height < long_review_height);
+    snapshot_storage (window, retry_dialog, "tool-storage-move-short");
+    retry_details.active = true;
+    settle ();
+    assert (retry_dialog.child.get_height () > collapsed_height);
+    assert (retry_dialog.child.get_height () <= 590);
+    assert (retry_dialog.get_default_widget ().get_mapped () && find_button (retry_dialog, "Cancel").get_mapped ());
+    retry_details.active = false;
+    settle ();
+    assert (retry_dialog.child.get_height () == collapsed_height);
     click_button (retry_dialog, "Move 1 collection");
     for (int attempt = 0; attempt < 30 &&
         (window.visible_dialog as Adw.AlertDialog)?.heading != "Tool storage results"; attempt++)
@@ -401,6 +479,8 @@ int check_preferences (string root) throws Error {
     settle ();
     recovery = window.visible_dialog;
     assert (recovery != null && recovery.title == "Move installed tools");
+    assert (find_widget (recovery, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Destination: Default tool storage") != null);
     var recover_collection = storage_checkbox (recovery, "Steam (System)");
     assert (recover_collection != null && recover_collection.sensitive);
     recover_collection.active = true;

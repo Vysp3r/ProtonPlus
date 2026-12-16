@@ -61,10 +61,13 @@ namespace ProtonPlus.Services {
         internal int recorded_build_count;
         public string? conflict;
         internal Gee.Map<string, KeyFile> builds = new Gee.HashMap<string, KeyFile> ();
+        internal Gee.List<string> unmanaged_names = new Gee.ArrayList<string> ();
         internal Gee.Map<string, SharedToolPayload> payloads = new Gee.HashMap<string, SharedToolPayload> ();
         internal Gee.Set<string> existing_payloads = new Gee.HashSet<string> ();
+        internal Gee.Set<string> checked_builds = new Gee.HashSet<string> ();
         internal FlatpakStorageGrant? flatpak_grant;
         internal uint64? staging_bytes;
+        internal bool staging_checked;
 
         internal int build_count { get { return builds.size; } }
 
@@ -405,21 +408,27 @@ namespace ProtonPlus.Services {
                 try {
                     if (collections.any_match ((collection) => ToolStorageFiles.present (mapping_path (collection)))) {
                         lease = lock (true);
+                        var categories = new Gee.HashSet<string> ();
                         foreach (var collection in collections) {
                             try {
                                 var map = read (mapping_path (collection));
                                 var destination = value (map, "Move", "destination");
                                 var source = value (map, "Move", "source");
                                 finish_move (collection, map);
-                                sweep_moved_payloads (source, collection.root, destination);
-                                if (destination == "")
-                                    sweep_collection_payloads (collection, map);
+                                categories.add_all_array (moved_payload_categories (source, collection.root, destination));
+                                if (destination == "") {
+                                    var category = collection_payload_category (collection, map);
+                                    if (category != null)
+                                        categories.add (category);
+                                }
                                 if (value (map, "Collection", "steam-change-pending") == "true")
                                     receipts.add (collection);
                             } catch (Error e) {
                                 debug ("Storage journal for %s: %s", collection.root, e.message);
                             }
                         }
+                        foreach (var category in categories)
+                            sweep_payloads (category);
                     }
                 } catch (Error e) {
                     debug ("Storage recovery postponed: %s", e.message);
@@ -476,16 +485,11 @@ namespace ProtonPlus.Services {
             SourceFunc resume = review.callback;
             new Thread<void> ("storage-review", () => {
                 try {
+                    var verified_pools = new Gee.HashMap<string, SharedToolPayload> ();
                     foreach (var collection in collections) {
                         var item = inspect (collection, folder, entries.get (collection));
-                        if (check_sharing && item.eligible && item.conflict == null) {
-                            inspect_payloads (item);
-                            try {
-                                item.staging_bytes = ToolStorageFiles.estimate_tree_bytes (item.source);
-                            } catch (Error e) {
-                                debug ("Could not estimate move size at %s: %s", item.source, e.message);
-                            }
-                        }
+                        if (check_sharing && item.eligible && item.conflict == null)
+                            inspect_move (item, verified_pools);
                         if (item.eligible || item.unavailable || item.pending_reinstall || item.conflict != null)
                             result.add (item);
                     }
@@ -498,6 +502,114 @@ namespace ProtonPlus.Services {
             if (failure != null)
                 throw (owned) failure;
             return result;
+        }
+
+        public async void check_move (Gee.List<ToolStorageReview> selection, Cancellable cancellable) throws Error {
+            var checks = new Gee.HashMap<ToolStorageReview, ToolStorageReview> ();
+            foreach (var item in selection) {
+                if (!item.eligible || item.conflict != null)
+                    continue;
+                var checked = new ToolStorageReview (item.collection, item.destination);
+                checked.source = item.source;
+                checked.builds = item.builds;
+                checked.payloads.set_all (item.payloads);
+                checked.checked_builds.add_all (item.checked_builds);
+                checked.staging_bytes = item.staging_bytes;
+                checked.staging_checked = item.staging_checked;
+                checks.set (item, checked);
+            }
+            Error? failure = null;
+            SourceFunc resume = check_move.callback;
+            new Thread<void> ("storage-move-check", () => {
+                try {
+                    var candidates = sharing_candidates (checks.values, cancellable);
+                    var verified_pools = new Gee.HashMap<string, SharedToolPayload> ();
+                    foreach (var checked in checks.values)
+                        inspect_move (checked, verified_pools, candidates, cancellable);
+                } catch (Error e) {
+                    failure = e;
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            cancellable.set_error_if_cancelled ();
+            if (failure != null)
+                throw (owned) failure;
+            foreach (var check in checks.entries) {
+                var item = check.key;
+                var checked = check.value;
+                item.payloads = checked.payloads;
+                item.checked_builds = checked.checked_builds;
+                item.existing_payloads = checked.existing_payloads;
+                item.staging_bytes = checked.staging_bytes;
+                item.staging_checked = checked.staging_checked;
+                item.conflict = checked.conflict;
+            }
+        }
+
+        private static Gee.Set<string> sharing_candidates (Gee.Iterable<ToolStorageReview> items,
+            Cancellable cancellable) throws Error {
+            var seen = new Gee.HashSet<string> ();
+            var categories = new Gee.HashSet<string> ();
+            var candidates = new Gee.HashSet<string> ();
+            foreach (var item in items) {
+                cancellable.set_error_if_cancelled ();
+                var category = Path.get_dirname (item.destination);
+                var supports_private = SharedToolPayload.supports (item.collection);
+                if (supports_private && categories.add (category))
+                    add_destination_candidates (category, candidates);
+                foreach (var entry in item.builds.entries) {
+                    cancellable.set_error_if_cancelled ();
+                    var path = Path.build_filename (item.source, entry.key);
+                    string? version;
+                    try {
+                        version = SharedToolPayload.registered_version (path);
+                    } catch (Error e) {
+                        // Full inspection reports invalid registrations on their collection.
+                        continue;
+                    }
+                    if (version == null && supports_private) {
+                        var tag = value (entry.value, "Build", "tag");
+                        if (SharedToolPayload.supports_version (value (entry.value, "Build", "provider"), tag))
+                            version = tag;
+                    }
+                    if (version != null) {
+                        var key = Path.build_filename (category, version);
+                        if (!seen.add (key))
+                            candidates.add (key);
+                    }
+                }
+            }
+            return candidates;
+        }
+
+        private static void add_destination_candidates (string category, Gee.Set<string> candidates) {
+            try {
+                var entries = Dir.open (category);
+                string? name;
+                while ((name = entries.read_name ()) != null) {
+                    var version = SharedToolPayload.pool_version (name);
+                    if (version != null)
+                        candidates.add (Path.build_filename (category, version));
+                }
+            } catch (FileError e) {
+                // A missing or unreadable category supplies no pool hints.
+            }
+        }
+
+        private static void inspect_move (ToolStorageReview item, Gee.Map<string, SharedToolPayload> verified_pools,
+            Gee.Set<string>? candidates = null, Cancellable? cancellable = null) throws Error {
+            inspect_payloads (item, verified_pools, candidates, cancellable);
+            if (item.conflict != null || item.staging_checked)
+                return;
+            try {
+                item.staging_bytes = ToolStorageFiles.estimate_tree_bytes (item.source, cancellable);
+            } catch (IOError.CANCELLED e) {
+                throw e;
+            } catch (Error e) {
+                debug ("Could not estimate move size at %s: %s", item.source, e.message);
+            }
+            item.staging_checked = true;
         }
 
         public static uint64? estimate_staging_bytes (Gee.Iterable<ToolStorageReview> selection,
@@ -546,25 +658,36 @@ namespace ProtonPlus.Services {
             }
         }
 
-        private static void inspect_payloads (ToolStorageReview item) {
+        private static void inspect_payloads (ToolStorageReview item, Gee.Map<string, SharedToolPayload> verified_pools,
+            Gee.Set<string>? candidates, Cancellable? cancellable) throws Error {
+            var category = Path.get_dirname (item.destination);
+            var supports_private = SharedToolPayload.supports (item.collection);
             foreach (var entry in item.builds.entries) {
+                cancellable?.set_error_if_cancelled ();
                 var path = Path.build_filename (item.source, entry.key);
-                if (!SharedToolPayload.supports (item.collection) &&
-                    !ToolStorageFiles.present (Path.build_filename (path, SharedToolPayload.REFERENCE)))
+                var tag = value (entry.value, "Build", "tag");
+                var provider = value (entry.value, "Build", "provider");
+                var registered = ToolStorageFiles.present (Path.build_filename (path, SharedToolPayload.REFERENCE));
+                if (!registered && (!supports_private || !SharedToolPayload.supports_version (provider, tag) ||
+                    (candidates != null && !candidates.contains (Path.build_filename (category, tag)))))
+                    continue;
+                if (!item.checked_builds.add (entry.key))
                     continue;
                 try {
-                    var payload = SharedToolPayload.inspect (path, value (entry.value, "Build", "provider"),
-                        value (entry.value, "Build", "tag"));
-                    if (payload != null) {
+                    var payload = SharedToolPayload.inspect (path, provider, tag, cancellable, null, verified_pools);
+                    if (payload != null)
                         item.payloads.set (entry.key, payload);
-                        var target = payload.path_in (Path.get_dirname (item.destination));
-                        if (SharedToolPayload.is_owned (target))
-                            item.existing_payloads.add (target);
-                    }
+                } catch (IOError.CANCELLED e) {
+                    throw e;
                 } catch (Error e) {
                     item.conflict = e.message;
                     return;
                 }
+            }
+            foreach (var payload in item.payloads.values) {
+                var target = payload.path_in (category);
+                if (SharedToolPayload.is_owned (target))
+                    item.existing_payloads.add (target);
             }
         }
 
@@ -625,8 +748,10 @@ namespace ProtonPlus.Services {
                 if (name == ToolStorageFiles.OWNER || ToolStorageFiles.is_installation_lock (item.source, name))
                     continue;
                 if (!builds.has_key (name))
-                    item.mixed = true;
+                    item.unmanaged_names.add (Filename.display_name (name));
             }
+            item.unmanaged_names.sort ((a, b) => strcmp (a, b));
+            item.mixed = !item.unmanaged_names.is_empty;
             item.eligible = builds.size > 0;
             if (item.eligible && (ToolStorageFiles.present (item.destination) ||
                 item.destination.has_prefix (item.source + "/") || item.destination.has_prefix (root + "/")))
@@ -783,14 +908,6 @@ namespace ProtonPlus.Services {
 
         private delegate void BeforeSwitch () throws Error;
 
-        private static uint64 estimated_read_bytes (string source, Gee.Set<string>? omit = null) {
-            try {
-                return ToolStorageFiles.estimate_tree_bytes (source, true, omit);
-            } catch (Error e) {
-                return 0;
-            }
-        }
-
         private void switch_collection (ToolStorageReview item, KeyFile map, string source,
             bool recovery, BeforeSwitch? before_switch, Gee.Map<string, SharedToolPayload>? reviewed = null,
             Gee.Set<string>? share = null, RelocationProgress? progress = null) throws Error {
@@ -842,12 +959,16 @@ namespace ProtonPlus.Services {
                 uint64 source_bytes = 0;
                 if (source != "") {
                     var shared_names = move_shared_names (item, parent, reviewed, share);
-                    source_bytes = estimated_read_bytes (source);
+                    uint64 copy_bytes = 0;
+                    try {
+                        source_bytes = ToolStorageFiles.estimate_copy_bytes (source, shared_names, out copy_bytes);
+                    } catch (Error e) {
+                        // Copy and verification still run with indeterminate progress.
+                    }
                     if (!shared_names.is_empty) {
                         move.begin (RelocationPhase.CHECKING_SOURCE, source_bytes);
                         fingerprint = ToolStorageFiles.fingerprint (source, move);
                     }
-                    var copy_bytes = shared_names.is_empty ? source_bytes : estimated_read_bytes (source, shared_names);
                     move.begin (RelocationPhase.COPYING, copy_bytes);
                     var copied = ToolStorageFiles.fingerprint (source, move, stage, destination, root, shared_names);
                     move.begin (RelocationPhase.VERIFYING, copy_bytes);
@@ -1119,10 +1240,17 @@ namespace ProtonPlus.Services {
         }
 
         private void sweep_moved_payloads (string source, string root, string destination) {
+            foreach (var category in moved_payload_categories (source, root, destination))
+                sweep_payloads (category);
+        }
+
+        private static string[] moved_payload_categories (string source, string root, string destination) {
+            string[] categories = {};
             if (destination != "")
-                sweep_payloads (Path.get_dirname (destination));
-            if (source != "" && source != root)
-                sweep_payloads (Path.get_dirname (source));
+                categories += Path.get_dirname (destination);
+            if (source != "" && source != root && Path.get_dirname (source) != Path.get_dirname (destination))
+                categories += Path.get_dirname (source);
+            return categories;
         }
 
         // An exclusive operations lease protects the scan from promotions and
@@ -1174,8 +1302,15 @@ namespace ProtonPlus.Services {
         }
 
         private void sweep_collection_payloads (ToolCollection collection, KeyFile map) {
+            var category = collection_payload_category (collection, map);
+            if (category != null)
+                sweep_payloads (category);
+        }
+
+        private static string? collection_payload_category (ToolCollection collection, KeyFile map) {
             if (SharedToolPayload.supports (collection) && owns_link (collection.root, map) && available (map))
-                sweep_payloads (Path.get_dirname (value (map, "Collection", "target")));
+                return Path.get_dirname (value (map, "Collection", "target"));
+            return null;
         }
 
         internal void share_fresh_payload (ToolCollection collection, string staged, SharedToolPayload payload,

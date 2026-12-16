@@ -102,6 +102,21 @@ namespace ProtonPlus.Services {
             return Regex.match_simple ("^GE-Proton[0-9]+-[0-9]+-[a-f0-9]{64}$", name);
         }
 
+        internal static string? pool_version (string leaf) {
+            return valid_leaf (leaf) ? leaf.substring (0, leaf.length - 65) : null;
+        }
+
+        internal static bool supports_version (string provider, string tag) {
+            return provider == "proton-ge" && Regex.match_simple ("^GE-Proton[0-9]+-[0-9]+$", tag);
+        }
+
+        internal static string? registered_version (string entry) throws Error {
+            if (!real_directory (entry))
+                return null;
+            var target = reference (entry);
+            return target == "" ? null : pool_version (Path.get_basename (target));
+        }
+
         internal static string reference (string entry) throws Error {
             var marker = Path.build_filename (entry, REFERENCE);
             if (!ToolStorageFiles.present (marker))
@@ -149,7 +164,8 @@ namespace ProtonPlus.Services {
         }
 
         internal static SharedToolPayload? inspect (string entry, string provider, string tag,
-            Cancellable? cancellable = null, StorageMoveProgress? progress = null) throws Error {
+            Cancellable? cancellable = null, StorageMoveProgress? progress = null,
+            Gee.Map<string, SharedToolPayload>? verified_pools = null) throws Error {
             if (!real_directory (entry))
                 return null;
             var shared = reference (entry);
@@ -163,15 +179,21 @@ namespace ProtonPlus.Services {
                     names.any_match ((name) => ToolStorageFiles.link_target (Path.build_filename (entry, name)) !=
                         Path.build_filename (shared, name) || !ToolStorageFiles.present (Path.build_filename (shared, name))))
                     throw new IOError.INVALID_DATA (_("The shared launcher entry at %s has changed.").printf (entry));
-                uint64 bytes;
-                if (ToolStorageFiles.payload_fingerprint (shared, false, out bytes, cancellable, progress) != digest)
+                SharedToolPayload? payload = verified_pools == null ? null : verified_pools.get (shared);
+                if (payload == null) {
+                    uint64 bytes;
+                    var fingerprint = ToolStorageFiles.payload_fingerprint (shared, false, out bytes, cancellable, progress);
+                    payload = new SharedToolPayload (shared, leaf.substring (0, leaf.length - 65), fingerprint, bytes, true);
+                    verified_pools?.set (shared, payload);
+                }
+                if (payload.digest != digest)
                     throw new IOError.INVALID_DATA (_("The shared payload at %s failed verification.").printf (shared));
-                return new SharedToolPayload (shared, leaf.substring (0, leaf.length - 65), digest, bytes, true);
+                return payload;
             }
 
             // Start with the GE layout exercised in Steam and umu. Runtime
             // builds that generate or patch files in their own tree stay private.
-            if (provider != "proton-ge" || !Regex.match_simple ("^GE-Proton[0-9]+-[0-9]+$", tag) ||
+            if (!supports_version (provider, tag) ||
                 ToolStorageFiles.present (Path.build_filename (entry, OWNER)) ||
                 ToolStorageFiles.present (Path.build_filename (entry, ARCHIVE)) ||
                 ToolStorageFiles.present (Path.build_filename (entry, STAGE_MARKER)) ||
