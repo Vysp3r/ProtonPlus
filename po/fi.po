@@ -1,13 +1,14 @@
 # This file is distributed under the same license as the com.vysp3r.ProtonPlus package.
 # Vysp3r <dev@vysp3r.com>, 2024.
 # Linus Virtanen <linus.virtanen@protonmail.com>, 2025.
+# A <ogloppi@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-04 11:43-0500\n"
-"PO-Revision-Date: 2025-08-21 19:02+0000\n"
-"Last-Translator: Linus Virtanen <linus.virtanen@protonmail.com>\n"
+"PO-Revision-Date: 2026-12-17 19:51+0000\n"
+"Last-Translator: A <ogloppi@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Finnish <https://hosted.weblate.org/projects/protonplus/"
 "protonplus/fi/>\n"
 "Language: fi\n"
@@ -15,10 +16,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 5.13\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 msgid "A modern compatibility tools manager"
-msgstr "Nykyaikainen hallintakeskus yhteensopivuustyökaluille."
+msgstr "Nykyaikainen hallintakeskus yhteensopivuustyökaluille"
 
 msgctxt "shortcut window"
 msgid "General"
