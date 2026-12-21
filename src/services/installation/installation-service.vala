@@ -281,12 +281,20 @@ namespace ProtonPlus.Services {
                 Idle.add ((owned) resume);
             });
             yield;
-            if (job.cancel_generation != cancel_generation || job.install_location != path)
+            // The worker can retain its closure after dispatching the idle callback.
+            // End the lock at the operation boundary, independent of object lifetime.
+            if (job.cancel_generation != cancel_generation || job.install_location != path) {
+                lease?.release ();
                 return ReturnCode.EXTRACTION_FAILED;
-            if (failure != null)
+            }
+            if (failure != null) {
+                lease?.release ();
                 return storage_failure (job, (!) failure);
-            if (active_operations.values.contains (job))
+            }
+            if (active_operations.values.contains (job)) {
+                lease?.release ();
                 return ReturnCode.OPERATION_IN_PROGRESS;
+            }
             collection_leases.set (job, (!) lease);
             return reserve_operation (job);
         }
@@ -315,7 +323,9 @@ namespace ProtonPlus.Services {
                     Posix.close (fd);
                 active_operations.unset (key);
             }
-            collection_leases.unset (job);
+            ToolStorageLease? lease;
+            if (collection_leases.unset (job, out lease))
+                ((!) lease).release ();
         }
 
         internal ReturnCode reserve_update_target (InstallJob job) {

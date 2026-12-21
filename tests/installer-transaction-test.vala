@@ -578,8 +578,24 @@ namespace AppTests.InstallerTransactionTest {
         return (!) provider;
     }
 
-    private ToolStorage storage_fixture (string root) {
-        return new ToolStorage (Path.build_filename (root, "appdata"), (collection, executable) => {
+    private class FixtureStorage : ToolStorage {
+        public bool retain_operation;
+        private ToolStorageLease? retained;
+
+        public FixtureStorage (string root, owned ToolStorage.AccessCheck check) {
+            base (Path.build_filename (root, "appdata"), (owned) check);
+        }
+
+        public override ToolStorageLease lock (bool exclusive, string name = "operations") throws Error {
+            var lease = base.lock (exclusive, name);
+            if (retain_operation && name == "operations")
+                retained = lease;
+            return lease;
+        }
+    }
+
+    private FixtureStorage storage_fixture (string root) {
+        return new FixtureStorage (root, (collection, executable) => {
             assert (FileUtils.test (executable, FileTest.IS_EXECUTABLE));
         });
     }
@@ -982,7 +998,10 @@ namespace AppTests.InstallerTransactionTest {
         assert (alternate.extraction_calls == 1 && shared_fixture_target (independent_path) == "");
         var reference = Path.build_filename (lutris_path, ".protonplus-payload-reference");
         assert (FileUtils.unlink (reference) == 0);
+        // The lock worker can still hold its closure after the main loop resumes.
+        storage.retain_operation = true;
         assert ((yield first.remove (false)) == ReturnCode.RUNNER_REMOVED);
+        storage.retain_operation = false;
         assert (FileUtils.test (lutris_path + "/files/bin/wine", FileTest.IS_REGULAR));
         FileUtils.set_contents (reference, root + "/" + Path.get_basename (pool));
         assert ((yield alternate.remove (false)) == ReturnCode.RUNNER_REMOVED);
@@ -1330,6 +1349,14 @@ exit 0");
             assert (reader_collections.size == 1 && read_only_storage.collection_error (reader_collections[0]) != null);
             assert (FileUtils.test (item.destination, FileTest.IS_DIR));
             assert (FileUtils.test (collection.root, FileTest.IS_SYMLINK) == after_switch);
+            if (!after_switch) {
+                var marker = Path.build_filename (item.destination, ".protonplus-collection");
+                var saved = marker + ".saved";
+                assert (FileUtils.rename (marker, saved) == 0);
+                yield storage_fixture (root).recover_interrupted (collections);
+                assert (storage.collection_error (collection) != null);
+                assert (FileUtils.rename (saved, marker) == 0);
+            }
             yield storage_fixture (root).recover_interrupted (collections);
             assert (storage.collection_error (collection) == null);
             assert (FileUtils.test (item.destination, FileTest.IS_DIR) == after_switch);

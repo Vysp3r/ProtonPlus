@@ -163,7 +163,7 @@ namespace ProtonPlus.Services {
             return Path.build_filename (data, "ProtonPlus");
         }
 
-        public ToolStorageLease lock (bool exclusive, string name = "operations") throws Error {
+        public virtual ToolStorageLease lock (bool exclusive, string name = "operations") throws Error {
             ToolStorageFiles.mkdir (state);
             var path = Path.build_filename (state, name + ".lock");
             int fd = Posix.open (path, Posix.O_CREAT | Posix.O_RDWR | Posix.O_NOFOLLOW |
@@ -1184,10 +1184,20 @@ namespace ProtonPlus.Services {
                     if (!preferred_available (settings, Path.get_dirname (parent)))
                         throw new IOError.NOT_MOUNTED (_("Storage unavailable"));
                 }
-                if (ToolStorageFiles.owned_directory (stage, token))
-                    ToolStorageFiles.delete_tree (stage);
-                if (ToolStorageFiles.owned_directory (destination, token))
-                    ToolStorageFiles.delete_tree (destination);
+                // An I/O error can hide a stage or its marker after a disconnect.
+                // Only forget rollback once the owned paths are durably gone.
+                foreach (var path in new string[] { stage, destination }) {
+                    Posix.Stat info;
+                    if (Posix.lstat (path, out info) != 0) {
+                        if (Posix.errno != Posix.ENOENT)
+                            throw ToolStorageFiles.failure (path);
+                        continue;
+                    }
+                    if (!ToolStorageFiles.owned_directory (path, token))
+                        throw new IOError.NOT_MOUNTED (_("Storage unavailable"));
+                    ToolStorageFiles.delete_tree (path);
+                }
+                ToolStorageFiles.sync (parent);
             } else {
                 throw new IOError.BUSY (_("The launcher’s collection path changed during an interrupted move."));
             }

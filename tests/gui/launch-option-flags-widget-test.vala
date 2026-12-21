@@ -1040,6 +1040,8 @@ int main (string[] args) {
     try { data_home = DirUtils.make_tmp ("protonplus-option-widgets-XXXXXX"); }
     catch (Error error) { GLib.error ("%s", error.message); }
     Environment.set_variable ("XDG_DATA_HOME", data_home, true);
+    // Keep GVfs from writing unrelated mount metadata into the fixture.
+    Environment.set_variable ("GIO_USE_VFS", "local", true);
     var status = run_widget_tests (args);
     assert (DirUtils.remove (data_home) == 0);
     return status;

@@ -1456,7 +1456,7 @@ namespace ProtonPlus.CLI {
             if (success)
                 output.success (_ ("Successfully installed %s Latest\n"), provider_tool.title);
             else
-                output.error (_ ("Error: Installation failed: %s\n"), get_return_code_message (code));
+                output.error (_ ("Error: Installation failed: %s\n"), job.error_message ?? get_return_code_message (code));
             return success ? 0 : 1;
         }
 
@@ -1534,9 +1534,7 @@ namespace ProtonPlus.CLI {
             if (success)
                 output.success (_ ("Successfully installed %s\n"), selected.title);
             else
-                output.error (_ ("Error: Installation failed: %s\n"),
-                    code == ReturnCode.DOWNLOAD_FAILED && job.error_message != null
-                        ? job.error_message : get_return_code_message (code));
+                output.error (_ ("Error: Installation failed: %s\n"), job.error_message ?? get_return_code_message (code));
             return success ? 0 : 1;
         }
 
