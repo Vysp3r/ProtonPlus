@@ -50,6 +50,12 @@ its own settings and Steam keeps its compatibility key. Enabling default
 prefix migration keeps a separate copy of the old default prefix for each
 launcher. The rest of a compatible shared Proton runtime stays shared.
 
+Proton runs in a container that may see a tool folder without seeing its
+shared files. For sharing, choose a folder in your home or a drive mounted
+under `/run/media`, `/media` or `/mnt`. In other locations such as custom
+folders directly under `/var`, ProtonPlus installs private copies and
+blocks moves that would leave shared Proton files inaccessible.
+
 When a drive is disconnected, **Installed** reports **Storage unavailable**.
 Reconnect the drive to use the existing collection again. If the drive is
 unavailable, select the default folder and review the affected collections

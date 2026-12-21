@@ -566,6 +566,25 @@ namespace ProtonPlus.Services {
             return null;
         }
 
+        // Pressure-vessel mounts the selected Proton entry, but the shared
+        // runtime is a sibling of its collection. In particular /var and /run
+        // are rebuilt inside the container. Prefer a private installation when
+        // the pool is outside the usual home, temporary and data mounts.
+        private static bool supports_pool (ToolCollection collection, string category) {
+            if (!SharedToolPayload.supports (collection))
+                return false;
+            if (Path.get_dirname (collection.layout) != "proton")
+                return true;
+            var home = Posix.realpath (Environment.get_home_dir ());
+            if (home != null && category.has_prefix (home + "/"))
+                return true;
+            foreach (var prefix in new string[] { "/run/media/", "/media/", "/mnt/", "/var/mnt/",
+                    "/srv/", "/var/srv/", "/opt/", "/var/opt/", "/tmp/", "/var/tmp/" })
+                if (category.has_prefix (prefix))
+                    return true;
+            return false;
+        }
+
         private static Gee.Set<string> sharing_candidates (Gee.Iterable<ToolStorageReview> items,
             Cancellable cancellable) throws Error {
             var seen = new Gee.HashSet<string> ();
@@ -574,7 +593,7 @@ namespace ProtonPlus.Services {
             foreach (var item in items) {
                 cancellable.set_error_if_cancelled ();
                 var category = Path.get_dirname (item.destination);
-                var supports_private = SharedToolPayload.supports (item.collection);
+                var supports_private = supports_pool (item.collection, category);
                 if (supports_private && categories.add (category))
                     add_destination_candidates (category, candidates);
                 foreach (var entry in item.builds.entries) {
@@ -680,7 +699,7 @@ namespace ProtonPlus.Services {
         private static void inspect_payloads (ToolStorageReview item, Gee.Map<string, SharedToolPayload> verified_pools,
             Gee.Set<string>? candidates, Cancellable? cancellable) throws Error {
             var category = Path.get_dirname (item.destination);
-            var supports_private = SharedToolPayload.supports (item.collection);
+            var supports_private = supports_pool (item.collection, category);
             foreach (var entry in item.builds.entries) {
                 cancellable?.set_error_if_cancelled ();
                 var path = Path.build_filename (item.source, entry.key);
@@ -762,11 +781,18 @@ namespace ProtonPlus.Services {
                 item.conflict = _("The source collection’s parent folder is not writable.");
                 return item;
             }
+            var can_share = supports_pool (collection, Path.get_dirname (item.destination));
             var children = Dir.open (item.source);
             string? name;
             while ((name = children.read_name ()) != null) {
                 if (name == ToolStorageFiles.OWNER || ToolStorageFiles.is_installation_lock (item.source, name))
                     continue;
+                if (!can_share && builds.has_key (name) &&
+                    !FileUtils.test (Path.build_filename (item.source, name), FileTest.IS_SYMLINK) &&
+                    ToolStorageFiles.present (Path.build_filename (item.source, name, SharedToolPayload.REFERENCE))) {
+                    item.conflict = _("Choose a folder in your home or on a mounted drive so Proton can access its shared files.");
+                    return item;
+                }
                 if (!builds.has_key (name))
                     item.unmanaged_names.add (Filename.display_name (name));
             }
@@ -1082,7 +1108,7 @@ namespace ProtonPlus.Services {
                 var selected = previous != null && share != null && share.contains (previous.path_in (parent));
                 if (!linked && !selected)
                     continue;
-                if (!item.builds.has_key (name))
+                if (!item.builds.has_key (name) || !supports_pool (item.collection, parent))
                     throw new IOError.INVALID_DATA (_("The shared launcher entry at %s has changed.").printf (name));
                 names.add (name);
             }
@@ -1409,7 +1435,7 @@ namespace ProtonPlus.Services {
         internal SharedToolPayload? find_payload (ToolCollection collection, string key, string archive,
             string identity, Cancellable cancellable) throws Error {
             var category = collection_payload_category (collection, read (mapping_path (collection)));
-            if (category == null || Posix.realpath (category) != category)
+            if (category == null || !supports_pool (collection, category) || Posix.realpath (category) != category)
                 return null;
             var children = Dir.open (category);
             string? name;
@@ -1440,7 +1466,10 @@ namespace ProtonPlus.Services {
             var map = read (mapping_path (collection));
             if (!owns_link (collection.root, map) || !available (map))
                 throw new IOError.NOT_MOUNTED (_("Storage unavailable"));
-            var target = payload.path_in (Path.get_dirname (value (map, "Collection", "target")));
+            var category = Path.get_dirname (value (map, "Collection", "target"));
+            if (!supports_pool (collection, category))
+                return;
+            var target = payload.path_in (category);
             var record = payload_record_path (target);
             if (ToolStorageFiles.present (target)) {
                 if (!SharedToolPayload.is_owned (target) || !recorded_pool (record, target) ||

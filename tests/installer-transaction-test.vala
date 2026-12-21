@@ -674,6 +674,9 @@ namespace AppTests.InstallerTransactionTest {
         FileUtils.set_data (Path.build_filename (cache, "fixture.cpython-313.pyc"), bytecode_header);
         FileUtils.set_contents (Path.build_filename (modified_path, "files", "bin", "wine"), "local edit");
 
+        // A container can see the tool path without seeing its sibling pool.
+        var hidden = yield storage.review (collections, "/var/protonplus-test-drive", true);
+        assert (hidden.size == 3 && hidden[0].conflict == null && hidden[0].shared_destination (tag) == null);
         var drive = Path.build_filename (root, "first-drive");
         ToolStorageFiles.mkdir (drive);
         storage.set_preferred_folder (drive);
@@ -772,6 +775,9 @@ namespace AppTests.InstallerTransactionTest {
         assert (shared_fixture_target (steam_path) == pool);
         assert (shared_fixture_target (lutris_path) == pool);
         assert (shared_fixture_target (modified_path) == "");
+        hidden = yield storage.review (collections, "/run/media-other/protonplus-test-drive");
+        assert (hidden.size == 3 && hidden[0].conflict != null && hidden[1].conflict != null);
+        assert (hidden[2].conflict == null);
         var launcher_script = Path.build_filename (steam_path, "proton");
         assert (!FileUtils.test (launcher_script, FileTest.IS_SYMLINK));
         assert (ToolStorageFiles.identity (launcher_script) != ToolStorageFiles.identity (Path.build_filename (pool, "proton")));
