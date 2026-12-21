@@ -61,6 +61,7 @@ test_sources = files(
     'steam-restart-presentation-test.vala',
     'steamtinkerlaunch-test.vala',
     'tinkergame-test.vala',
+    'tool-update-summary-test.vala',
     'update-transaction-test.vala',
     'vdf-binary-test.vala',
 )

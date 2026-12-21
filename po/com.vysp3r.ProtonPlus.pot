@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-15 22:32-0500\n"
+"POT-Creation-Date: 2026-12-20 12:19-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3617,51 +3617,93 @@ msgstr[1] ""
 msgid "Reconnecting (attempt %d)"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:59
+#: src/services/installation/installation-service.vala:63
 #, c-format
-msgid "Update canceled after %d updates, %d skips and %d failures."
+msgid "Update canceled after %s, %s and %s."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:61
+#: src/services/installation/installation-service.vala:64
 #, c-format
-msgid "%d updated, %d skipped, %d failed. %s"
+msgid "%d update"
+msgid_plural "%d updates"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/services/installation/installation-service.vala:65
+#, c-format
+msgid "%d skip"
+msgid_plural "%d skips"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/services/installation/installation-service.vala:66
+#, c-format
+msgid "%d failure"
+msgid_plural "%d failures"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/services/installation/installation-service.vala:69
+#, c-format
+msgid "%d updated"
+msgid_plural "%d updated"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/services/installation/installation-service.vala:70
+#, c-format
+msgid "%d skipped"
+msgid_plural "%d skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/services/installation/installation-service.vala:72
+#, c-format
+msgid "%s, %s, %s. %s"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:62
+#: src/services/installation/installation-service.vala:75
 #, c-format
-msgid "%d updated, %d skipped."
+msgid "%d failed"
+msgid_plural "%d failed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/services/installation/installation-service.vala:79
+#, c-format
+msgid "%s, %s."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:62
+#: src/services/installation/installation-service.vala:79
 msgid "Nothing to update"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:161
+#: src/services/installation/installation-service.vala:178
 msgid "A compatibility tool operation is already in progress for this target."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:165
+#: src/services/installation/installation-service.vala:182
 msgid "The Steam tool directory could not be locked for repair."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:217
+#: src/services/installation/installation-service.vala:234
 #, c-format
 msgid "Could not lock the installation directory at %s."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:455
+#: src/services/installation/installation-service.vala:472
 #, c-format
 msgid ""
 "Choose a different runner for these Lutris games, then retry removal:\n"
 "%s"
 msgstr ""
 
-#: src/services/installation/installation-service.vala:1634
+#: src/services/installation/installation-service.vala:1651
 msgid ""
 "The collection moved, but the Steam restart reminder could not be saved."
 msgstr ""
 
-#: src/services/installation/installation-service.vala:1662
+#: src/services/installation/installation-service.vala:1679
 msgid ""
 "The compatibility tool changed, but the Steam restart reminder could not be "
 "saved."

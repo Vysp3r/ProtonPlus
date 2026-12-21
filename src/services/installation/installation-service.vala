@@ -55,11 +55,28 @@ namespace ProtonPlus.Services {
                 if (!outcome.updated && outcome.code != ReturnCode.NOTHING_TO_UPDATE && first_problem == null)
                     first_problem = "%s — %s".printf (outcome.tool.title, outcome.error ?? get_return_code_message (outcome.code));
             }
-            if (canceled)
-                return _("Update canceled after %d updates, %d skips and %d failures.").printf (updated, skipped, failed);
-            if (first_problem != null)
-                return _("%d updated, %d skipped, %d failed. %s").printf (updated, skipped, failed, first_problem);
-            return updated > 0 ? _("%d updated, %d skipped.").printf (updated, skipped) : _("Nothing to update");
+            return format_summary (updated, skipped, failed, canceled, first_problem);
+        }
+
+        public static string format_summary (int updated, int skipped, int failed, bool canceled, string? first_problem) {
+            if (canceled) {
+                return _("Update canceled after %s, %s and %s.").printf (
+                    ngettext ("%d update", "%d updates", updated).printf (updated),
+                    ngettext ("%d skip", "%d skips", skipped).printf (skipped),
+                    ngettext ("%d failure", "%d failures", failed).printf (failed)
+                );
+            }
+            var updated_text = ngettext ("%d updated", "%d updated", updated).printf (updated);
+            var skipped_text = ngettext ("%d skipped", "%d skipped", skipped).printf (skipped);
+            if (first_problem != null) {
+                return _("%s, %s, %s. %s").printf (
+                    updated_text,
+                    skipped_text,
+                    ngettext ("%d failed", "%d failed", failed).printf (failed),
+                    first_problem
+                );
+            }
+            return updated > 0 ? _("%s, %s.").printf (updated_text, skipped_text) : _("Nothing to update");
         }
     }
 
