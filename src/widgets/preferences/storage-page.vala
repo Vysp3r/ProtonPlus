@@ -118,6 +118,7 @@ namespace ProtonPlus.Widgets.Preferences {
         private Gtk.Box checking_space;
         private Gtk.Label check_error;
         private Gtk.Box collection_loading;
+        private Gtk.Label collection_empty;
         private Gtk.ScrolledWindow collection_scroller;
         private Gtk.Box collection_rows;
         private Gtk.Label collections_heading;
@@ -174,11 +175,22 @@ namespace ProtonPlus.Widgets.Preferences {
             };
             collection_loading.append (new Adw.Spinner ());
             collection_loading.append (wrapped_label (_("Finding launcher collections…")));
+            collection_empty = wrapped_label (_("No installed collections are eligible to move."));
+            collection_empty.xalign = 0.5f;
+            collection_empty.justify = Gtk.Justification.CENTER;
+            collection_empty.vexpand = true;
+            collection_empty.margin_start = 24;
+            collection_empty.margin_end = 24;
+            collection_empty.margin_top = 20;
+            collection_empty.margin_bottom = 20;
+            collection_empty.add_css_class ("dim-label");
+            collection_empty.visible = false;
             var body = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             body.append (destination);
             body.append (new Gtk.Separator (Gtk.Orientation.HORIZONTAL));
             body.append (collections_heading);
             body.append (collection_loading);
+            body.append (collection_empty);
             body.append (collection_scroller);
 
             var footer = new Gtk.Box (Gtk.Orientation.VERTICAL, 10) {
@@ -324,15 +336,11 @@ namespace ProtonPlus.Widgets.Preferences {
                 if (retry != null && choice.sensitive)
                     choice.active = true;
             }
-            if (review_order.is_empty) {
-                collection_rows.append (new Adw.StatusPage () {
-                    title = _("No installed collections are eligible to move."),
-                    vexpand = true
-                });
-            }
-            collections_heading.visible = !review_order.is_empty;
+            var has_collections = !review_order.is_empty;
+            collections_heading.visible = has_collections;
             collection_loading.visible = false;
-            collection_scroller.visible = true;
+            collection_empty.visible = !has_collections;
+            collection_scroller.visible = has_collections;
             update_response ();
         }
 
@@ -591,6 +599,16 @@ namespace ProtonPlus.Widgets.Preferences {
             var activity = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
             activity.append (spinner);
             activity.append (meter);
+            var batch = new Services.ToolStorage.MoveBatch ();
+            var cancel = new Gtk.Button.with_label (_("Cancel")) {
+                halign = Gtk.Align.CENTER, margin_top = 12
+            };
+            var cancel_handler = cancel.clicked.connect (() => {
+                cancel.sensitive = false;
+                cancel.label = _("Cancelling…");
+                batch.cancel ();
+            });
+            activity.append (cancel);
             progress.extra_child = activity;
             var recovered = new Gee.ArrayList<Services.ToolCollection> ();
             var results = new Gee.ArrayList<string> ();
@@ -601,8 +619,9 @@ namespace ProtonPlus.Widgets.Preferences {
             var consent = mixed_consent.active;
             bool showing_progress = false;
             for (var index = 0; index < selection.size; index++) {
-                if (!parent.get_mapped ())
+                if (!parent.get_mapped () || batch.is_cancelled ())
                     break;
+                cancel.sensitive = true;
                 var item = selection[index];
                 var title = item.collection.title ();
                 if (item.pending_reinstall && !item.eligible) {
@@ -621,7 +640,7 @@ namespace ProtonPlus.Widgets.Preferences {
                 }
                 bool committed = false;
                 try {
-                    var moved = yield move_with_access (parent, item, share, consent, (phase, bytes, total) => {
+                    var moved = yield move_with_access (parent, item, share, consent, batch, (phase, bytes, total) => {
                         switch (phase) {
                         case Services.ToolStorage.RelocationPhase.CHECKING_SOURCE:
                             progress.heading = _("Checking source files…");
@@ -636,6 +655,7 @@ namespace ProtonPlus.Widgets.Preferences {
                             progress.heading = _("Preparing shared files…");
                             break;
                         case Services.ToolStorage.RelocationPhase.SWITCHING:
+                            cancel.sensitive = index + 1 < selection.size && !batch.is_cancelled ();
                             progress.heading = _("Switching storage paths…");
                             break;
                         case Services.ToolStorage.RelocationPhase.COMMITTED:
@@ -662,7 +682,10 @@ namespace ProtonPlus.Widgets.Preferences {
                         recovered.add (item.collection);
                     results.add ((item.unavailable ? _("%s — Recovered") : _("%s — Moved")).printf (title));
                 } catch (Error e) {
-                    if (committed) {
+                    if (e is IOError.CANCELLED) {
+                        results.add (_("%s — Cancelled").printf (title));
+                        break;
+                    } else if (committed) {
                         results.add (_("%s — Storage path switched\n%s").printf (title, e.message));
                     } else {
                         results.add (_("%s — Failed\n%s").printf (title, e.message));
@@ -671,6 +694,7 @@ namespace ProtonPlus.Widgets.Preferences {
                     }
                 }
             }
+            cancel.disconnect (cancel_handler);
             if (showing_progress)
                 progress.force_close ();
             if (!parent.get_mapped ())
@@ -707,12 +731,13 @@ namespace ProtonPlus.Widgets.Preferences {
         }
 
         private async bool move_with_access (Gtk.Widget parent, Services.ToolStorageReview item,
-            Gee.Set<string> share, bool consent, Services.ToolStorage.RelocationProgress progress) throws Error {
+            Gee.Set<string> share, bool consent, Services.ToolStorage.MoveBatch batch,
+            Services.ToolStorage.RelocationProgress progress) throws Error {
             var attempted = new Gee.HashSet<string> ();
             while (parent.get_mapped ()) {
                 try {
                     yield storage.relocate (item, consent, item.unavailable,
-                        Services.InstallationService.instance, share, progress);
+                        Services.InstallationService.instance, share, progress, batch);
                     return true;
                 } catch (Error e) {
                     var grant = item.flatpak_grant;

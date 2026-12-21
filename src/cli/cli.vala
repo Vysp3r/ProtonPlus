@@ -1227,6 +1227,8 @@ namespace ProtonPlus.CLI {
                     percent = job.download_percentage;
                 }
                 break;
+            case Services.InstallJob.Step.VERIFYING_SHARED:
+            case Services.InstallJob.Step.LINKING:
             case Services.InstallJob.Step.EXTRACTING:
             case Services.InstallJob.Step.MOVING:
             case Services.InstallJob.Step.FINALIZING:
@@ -1911,6 +1913,10 @@ namespace ProtonPlus.CLI {
         }
 
         private void on_progress_updated (Services.InstallJob job) {
+            if (job.step == Services.InstallJob.Step.VERIFYING_SHARED || job.step == Services.InstallJob.Step.LINKING) {
+                output.progress ("%s... %s".printf (job.title, job.operation_step_text ()));
+                return;
+            }
             var speed = format_size ((int64) (job.speed_kbps * 1024));
             var progress = job.progress ?? "";
 

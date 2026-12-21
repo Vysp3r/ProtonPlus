@@ -36,6 +36,16 @@ Models.Launchers.Steam steam_fixture (string root, Models.Launcher.InstallationT
     return launcher;
 }
 
+void wait_for_collections (Adw.Dialog review) {
+    var loading = find_widget (review, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label == "Finding launcher collections…");
+    assert (loading != null);
+    for (int attempt = 0; attempt < 20 && loading.is_visible (); attempt++)
+        settle ();
+    assert (!loading.is_visible ());
+    settle ();
+}
+
 void load_profiles (Models.Launchers.Steam launcher) {
     var loop = new MainLoop ();
     launcher.load_profile_library.begin ((obj, result) => {
@@ -268,7 +278,7 @@ int check_preferences (string root) throws Error {
     assert (find_widget (review, (widget) => widget is Gtk.Label &&
         ((Gtk.Label) widget).label == "Finding launcher collections…" && widget.is_visible ()) != null);
     assert (find_button (review, "Cancel").sensitive && !review.get_default_widget ().sensitive);
-    settle ();
+    wait_for_collections (review);
     assert (review.child.get_width () >= 640);
     var long_review_height = review.child.get_height ();
     assert (long_review_height <= 590);
@@ -397,6 +407,8 @@ int check_preferences (string root) throws Error {
     assert (move_progress != null && move_progress.heading == "Verifying files…");
     assert (meter != null && meter.get_mapped () && meter.fraction == 1.0);
     assert (move_progress.body.contains (" of "));
+    var cancel_move = find_button (move_progress, "Cancel");
+    assert (cancel_move != null && cancel_move.get_mapped () && cancel_move.sensitive);
     progress_mutex.lock ();
     inspect_progress = false;
     progress_released.signal ();
@@ -460,6 +472,40 @@ int check_preferences (string root) throws Error {
     assert (FileUtils.test (collections[12].root, FileTest.IS_SYMLINK));
     assert (!FileUtils.test (collections[1].root, FileTest.IS_SYMLINK));
 
+    // Hold the worker in the access probe while GTK cancels a batch.
+    inspect_progress_root = collections[10].root;
+    inspect_progress = true;
+    move.activated ();
+    review = window.visible_dialog;
+    wait_for_collections (review);
+    storage_checkbox (review, "Launcher 10 (System)").active = true;
+    storage_checkbox (review, "Launcher 11 (System)").active = true;
+    for (int attempt = 0; attempt < 30 && !review.get_default_widget ().sensitive; attempt++)
+        settle ();
+    click_button (review, "Move 2 collections");
+    for (int attempt = 0; attempt < 30 &&
+        (window.visible_dialog as Adw.AlertDialog)?.heading != "Verifying files…"; attempt++)
+        settle ();
+    move_progress = window.visible_dialog as Adw.AlertDialog;
+    assert (move_progress != null && move_progress.heading == "Verifying files…");
+    click_button (move_progress, "Cancel");
+    assert (!find_button (move_progress, "Cancelling…").sensitive);
+    progress_mutex.lock ();
+    inspect_progress = false;
+    progress_released.signal ();
+    progress_mutex.unlock ();
+    for (int attempt = 0; attempt < 30 &&
+        (window.visible_dialog as Adw.AlertDialog)?.heading != "Tool storage results"; attempt++)
+        settle ();
+    results = window.visible_dialog as Adw.AlertDialog;
+    assert (results != null && !results.has_response ("retry"));
+    assert (find_widget (results, (widget) => widget is Gtk.Label &&
+        ((Gtk.Label) widget).label.contains ("— Cancelled")) != null);
+    assert (!FileUtils.test (collections[10].root, FileTest.IS_SYMLINK));
+    assert (!FileUtils.test (collections[11].root, FileTest.IS_SYMLINK));
+    click_button (results, "Close");
+    settle ();
+
     window.set_default_size (420, 680);
     settle ();
     var offline = sdcard + "-offline";
@@ -476,9 +522,9 @@ int check_preferences (string root) throws Error {
     assert (choose.get_mapped () && !use_default.visible);
 
     move.activated ();
-    settle ();
     recovery = window.visible_dialog;
     assert (recovery != null && recovery.title == "Move installed tools");
+    wait_for_collections (recovery);
     assert (find_widget (recovery, (widget) => widget is Gtk.Label &&
         ((Gtk.Label) widget).label == "Destination: Default tool storage") != null);
     var recover_collection = storage_checkbox (recovery, "Steam (System)");
@@ -565,7 +611,37 @@ int check_preferences (string root) throws Error {
     dialog.close ();
     settle ();
     storage.set_preferred_folder (null);
+    var empty_preferences = new Widgets.Preferences.PreferencesDialog (new Gee.LinkedList<Models.Launcher> (), storage);
+    empty_preferences.present (window);
+    empty_preferences.visible_page_name = "storage";
+    settle ();
+    var empty_move = find_widget (empty_preferences, (widget) => widget is Adw.ActionRow &&
+        ((Adw.ActionRow) widget).title == "Move installed tools…") as Adw.ActionRow;
+    assert (empty_move != null);
+    empty_move.activated ();
+    settle ();
+    var empty_review = window.visible_dialog;
+    assert (empty_review != null && empty_review.title == "Move installed tools");
+    Gtk.Label? empty_message = null;
+    for (int attempt = 0; attempt < 20 && empty_message == null; attempt++) {
+        empty_message = find_widget (empty_review, (widget) => widget.get_mapped () && widget is Gtk.Label &&
+            ((Gtk.Label) widget).label == "No installed collections are eligible to move.") as Gtk.Label;
+        if (empty_message == null)
+            settle ();
+    }
+    assert (empty_message != null && empty_message.wrap);
+    assert (find_widget (empty_review, (widget) => widget.get_mapped () && widget is Gtk.ScrolledWindow) == null);
+    assert (!empty_review.get_default_widget ().sensitive && find_button (empty_review, "Cancel").get_mapped ());
+    snapshot_storage (window, empty_review, "tool-storage-move-empty-narrow");
     window.set_default_size (900, 740);
+    settle ();
+    assert (empty_message.get_mapped () && empty_message.get_ancestor (typeof (Gtk.ScrolledWindow)) == null);
+    snapshot_storage (window, empty_review, "tool-storage-move-empty");
+    click_button (empty_review, "Cancel");
+    settle ();
+    empty_preferences.close ();
+    settle ();
+
     var tools_page = new Widgets.Tools.Box ();
     window.content = tools_page;
     tools_page.set_selected_launcher (native_steam);

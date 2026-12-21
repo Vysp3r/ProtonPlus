@@ -37,9 +37,18 @@ count to see its source and destination paths. If a selected
 collection contains unmanaged files, confirm that they should move with the
 rest of the collection. During a move, byte counts show how much of each
 collection has been copied or checked. The results show each collection's
-outcome and let you retry failed moves.
+outcome and let you retry failed moves. Choose **Cancel** to stop the batch.
+Before the launcher path switches, ProtonPlus discards the copy and keeps
+the original. Once switching starts, that collection finishes. Earlier moves
+stay in place and later collections stay where they were.
 
 ![Move installed tools dialog showing collection paths, unmanaged items, and estimated space savings](screenshots/tool-storage-move.png)
+
+Launchers can update a shared tool independently. Two versions use separate
+storage until the launchers use the same build again. Each launcher keeps
+its own settings and Steam keeps its compatibility key. Enabling default
+prefix migration keeps a separate copy of the old default prefix for each
+launcher. The rest of a compatible shared Proton runtime stays shared.
 
 When a drive is disconnected, **Installed** reports **Storage unavailable**.
 Reconnect the drive to use the existing collection again. If the drive is

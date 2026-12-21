@@ -162,6 +162,31 @@ widget in the fixture window.
 - Test failures in an already dirty worktree may come from in-progress user
   changes. Inspect the exact diff and failure before editing outside the task.
 
+### Storage moves and shared updates
+
+Run `/tool-storage/cancel-move` to check rollback before the path switch and
+completion after it. Preferences presentation pauses the worker at an access
+probe, cancels the batch and checks that both sources remain in place.
+Use `/tool-storage/shared-prefix` and `/tool-storage/shared-replacement` to
+compare migration on and off. On both ext4 and Btrfs, verify the old registry
+survives relocation, Wine is shared, and removal cleans up the private prefix.
+For launcher smoke tests, record the chosen path and version and require a
+new marker for each run. Keep cold-cache tests inside disposable guests.
+
+### Standalone GE-Proton smoke test
+
+For GE-Proton11-18 outside Steam, use a disposable prefix and a trusted
+Windows fixture that writes a marker. Set `UMU_ID=umu-0`, unset
+`UMU_USE_STEAM`, and invoke the entry’s `proton run` with the absolute Unix
+path to the executable. This selects the bundled non-Steam launcher. With
+no Steam client, the Steam launch path can hang. Keep these test variables
+out of real Steam launches.
+
+Check the marker on cold and warm starts. Use different `user_settings.py`
+files that print distinct markers in the two launcher entries. Verify each
+entry imports only its own settings, including after a move. A successful
+exit alone can mask an import failure.
+
 ## Manual validation
 
 Automated GTK suites exercise presentation in controlled fixtures. Use manual

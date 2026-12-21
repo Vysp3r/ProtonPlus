@@ -1,5 +1,5 @@
 namespace ProtonPlus.Services {
-    internal enum ToolStorageCopyMode { COMPLETE, LAUNCHER_METADATA, UNPUBLISHED_SHARED_PAYLOAD }
+    internal enum ToolStorageCopyMode { COMPLETE, PRIVATE_PREFIX, LAUNCHER_METADATA, UNPUBLISHED_SHARED_PAYLOAD }
 
     // Used only by the move worker. Report bounded updates to the main context.
     internal class StorageMoveProgress {
@@ -17,7 +17,10 @@ namespace ProtonPlus.Services {
         private uint64 hashed;
         private uint sync_calls;
 
-        public StorageMoveProgress (ToolStorage.RelocationProgress? progress) {
+        public Cancellable? cancellable { get; private set; }
+
+        public StorageMoveProgress (ToolStorage.RelocationProgress? progress, Cancellable? cancellable = null) {
+            this.cancellable = cancellable;
             notify_progress = progress;
         }
 
@@ -65,7 +68,7 @@ namespace ProtonPlus.Services {
         }
 
         public void log_profile () {
-            debug ("Storage move: %.2f s total, %.2f s copying (%s), %.2f s hashing (%s), %.2f s syncing (%u calls)",
+            debug ("Storage move: %.2f s total, %.2f s copying (%s), %.2f s waiting for hashes (%s), %.2f s syncing (%u calls)",
                 (get_monotonic_time () - started) / 1e6, copy_time / 1e6, format_size (copied),
                 hash_time / 1e6, format_size (hashed), sync_time / 1e6, sync_calls);
         }
@@ -77,6 +80,8 @@ namespace ProtonPlus.Services {
 
         [CCode (cname = "renameat2", cheader_filename = "stdio.h")]
         private static extern int rename_at (int from_fd, string from, int to_fd, string to, uint flags);
+        [CCode (cname = "syncfs", cheader_filename = "unistd.h")]
+        private static extern int sync_filesystem (int fd);
         [CCode (cname = "ioctl", cheader_filename = "sys/ioctl.h")]
         private static extern int clone_file (int fd, ulong request, int source);
         [CCode (cname = "FICLONE", cheader_filename = "linux/fs.h")]
@@ -115,9 +120,9 @@ namespace ProtonPlus.Services {
                 throw failure (path);
         }
 
-        internal static Error failure (string path) {
+        internal static Error failure (string path, int code = Posix.errno) {
             return new IOError.FAILED (_("Could not access storage at %s (%s).").printf (
-                path, Posix.strerror (Posix.errno)));
+                path, Posix.strerror (code)));
         }
 
         internal static void sync (string path, StorageMoveProgress? progress = null) throws Error {
@@ -210,7 +215,10 @@ namespace ProtonPlus.Services {
 
         private static string digest_file (string path, uint8[] buffer, Cancellable? cancellable,
             StorageMoveProgress? progress) throws Error {
-            var started = progress != null ? get_monotonic_time () : 0;
+            return digest_stream (path, open_regular (path), buffer, cancellable, progress);
+        }
+
+        private static UnixInputStream open_regular (string path) throws Error {
             var fd = Posix.open (path, Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_NOFOLLOW | Posix.O_NONBLOCK);
             if (fd < 0)
                 throw failure (path);
@@ -218,13 +226,50 @@ namespace ProtonPlus.Services {
             Posix.Stat info;
             if (Posix.fstat (fd, out info) != 0 || !Posix.S_ISREG (info.st_mode))
                 throw new IOError.INVALID_DATA (_("Expected a regular file at %s.").printf (path));
+            return input;
+        }
+
+        private static string digest_stream (string path, UnixInputStream input, uint8[] buffer,
+            Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
+            var started = get_monotonic_time ();
+            // Keep the on-disk hash format and every verification pass identical.
+            // EVP selects the CPU implementation for the expensive file reads.
+#if HAVE_LIBCRYPTO
+            var fast = StorageDigest.create ();
+            if (fast != null && fast.init (StorageDigest.sha256 (), null) != 1)
+                fast = null;
+            Checksum? checksum = null;
+            if (fast == null)
+                checksum = new Checksum (ChecksumType.SHA256);
+#else
             var checksum = new Checksum (ChecksumType.SHA256);
+#endif
             ssize_t count;
             while ((count = input.read (buffer, cancellable)) > 0) {
-                checksum.update (buffer, count);
+#if HAVE_LIBCRYPTO
+                if (fast != null) {
+                    if (fast.update (buffer, (size_t) count) != 1)
+                        throw failure (path, Posix.EIO);
+                } else
+#endif
+                    checksum.update (buffer, count);
                 progress?.record_hash ((uint64) count);
             }
             progress?.hashed_for (started);
+#if HAVE_LIBCRYPTO
+            if (fast != null) {
+                uint8 digest[32];
+                uint length;
+                if (fast.finish (digest, out length) != 1 || length != digest.length)
+                    throw failure (path, Posix.EIO);
+                var hex = new StringBuilder.sized (64);
+                foreach (var b in digest) {
+                    hex.append_c ("0123456789abcdef"[b >> 4]);
+                    hex.append_c ("0123456789abcdef"[b & 15]);
+                }
+                return hex.str;
+            }
+#endif
             return checksum.get_string ();
         }
 
@@ -233,9 +278,9 @@ namespace ProtonPlus.Services {
             return measure_tree_bytes (path, false, null, cancellable, out omitted_bytes);
         }
 
-        internal static uint64 estimate_copy_bytes (string path, Gee.Set<string> omit, out uint64 copy_bytes) throws Error {
+        internal static uint64 estimate_copy_bytes (string path, Gee.Set<string> omit, out uint64 copy_bytes, Cancellable? cancellable = null) throws Error {
             uint64 omitted_bytes;
-            var total = measure_tree_bytes (path, true, omit, null, out omitted_bytes);
+            var total = measure_tree_bytes (path, true, omit, cancellable, out omitted_bytes);
             copy_bytes = total - omitted_bytes;
             return total;
         }
@@ -276,39 +321,144 @@ namespace ProtonPlus.Services {
             return bytes;
         }
 
+        // File reads may finish out of order. Only the traversal thread
+        // updates the ordered tree checksum, progress and source digest map.
+        private class HashRead {
+            public string path;
+            public uint64 size;
+            public UnixInputStream input;
+            public Cancellable? cancellable;
+            public Gee.Map<string, string>? cache;
+            // Serialized tree fields between this hash and the next queued file.
+            public ByteArray suffix = new ByteArray ();
+            public AsyncQueue<string> result = new AsyncQueue<string> ();
+            public Error? error;
+
+            public static void run (owned HashRead read) {
+                try {
+                    read.result.push (digest_stream (read.path, read.input, new uint8[HASH_BUFFER_SIZE], read.cancellable, null));
+                } catch (Error e) {
+                    read.error = e;
+                    read.result.push ("");
+                }
+            }
+        }
+
+        private class TreeHash {
+            private Checksum sum = new Checksum (ChecksumType.SHA256);
+            private Queue<HashRead> pending = new Queue<HashRead> ();
+            private ThreadPool<HashRead>? workers;
+            private StorageMoveProgress? progress;
+            private Cancellable? cancellable;
+
+            public TreeHash (StorageMoveProgress? progress, Cancellable? cancellable) {
+                this.progress = progress;
+                this.cancellable = cancellable;
+            }
+
+            ~TreeHash () {
+                ThreadPool.free ((owned) workers, false, true);
+            }
+
+            public void update (uint8[] bytes) throws Error {
+                if (!pending.is_empty () && pending.peek_tail ().suffix.len + bytes.length > HASH_BUFFER_SIZE)
+                    drain ();
+                if (pending.is_empty ())
+                    sum.update (bytes, bytes.length);
+                else
+                    pending.peek_tail ().suffix.append (bytes);
+            }
+
+            public void file (string path, int64 size, uint8[] buffer, Gee.Map<string, string>? cache = null) throws Error {
+                if (size < 64 * 1024) {
+                    var hash = digest_file (path, buffer, cancellable, progress);
+                    if (cache != null && cache.size < 65536)
+                        cache.set (path, hash);
+                    update (hash.data);
+                    return;
+                }
+                if (workers == null)
+                    workers = new ThreadPool<HashRead>.with_owned_data (HashRead.run, 3, false);
+                if (pending.length == 12)
+                    consume ();
+                // Pin the file before traversal continues or sealing changes permissions.
+                var read = new HashRead () {
+                    path = path, input = open_regular (path), size = (uint64) size,
+                    cache = cache, cancellable = cancellable
+                };
+                workers.add (read);
+                pending.push_tail (read);
+            }
+
+            private void consume () throws Error {
+                var read = pending.pop_head ();
+                var start = get_monotonic_time ();
+                var hash = read.result.pop ();
+                progress?.hashed_for (start);
+                if (read.error != null)
+                    throw (owned) read.error;
+                progress?.record_hash (read.size);
+                if (read.cache != null && read.cache.size < 65536)
+                    read.cache.set (read.path, hash);
+                sum.update (hash.data, hash.length);
+                if (read.suffix.len > 0)
+                    sum.update (read.suffix.data, read.suffix.len);
+            }
+
+            private void drain () throws Error {
+                while (!pending.is_empty ())
+                    consume ();
+            }
+
+            public string get_string () throws Error {
+                drain ();
+                return sum.get_string ();
+            }
+        }
+
         // Copy and compare through a single sorted traversal. Checksums cover
         // contents and names, while lstat keeps links as literal payloads.
         internal static string fingerprint (string source, StorageMoveProgress? progress = null, string? destination = null,
             string? published_path = null, string? launcher_path = null, Gee.Set<string>? omit = null,
-            ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE) throws Error {
+            ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE,
+            Gee.Map<string, string>? source_digests = null) throws Error {
             Posix.Stat info;
             if (Posix.lstat (source, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
                 throw failure (source);
             reject_mounts (source);
-            var checksum = new Checksum (ChecksumType.SHA256);
+            var checksum = new TreeHash (progress, progress?.cancellable);
+            var pending = destination != null && (mode == ToolStorageCopyMode.COMPLETE || mode == ToolStorageCopyMode.PRIVATE_PREFIX)
+                ? new Gee.ArrayList<string> () : null;
             visit (source, destination, info.st_dev, checksum, new uint8[HASH_BUFFER_SIZE], true, source, published_path, launcher_path,
-                progress, true, omit, mode);
+                progress, true, pending, source_digests, omit, mode);
+            if (destination != null && pending != null)
+                sync_tree (destination, pending, progress?.cancellable, progress);
             return checksum.get_string ();
         }
 
         // Payload comparison deliberately omits launcher-owned files at the
         // root. Write bits are ignored because the shared copy is sealed.
         internal static string payload_fingerprint (string source, bool seal, out uint64 bytes,
-            Cancellable? cancellable = null, StorageMoveProgress? progress = null) throws Error {
+            Cancellable? cancellable = null, StorageMoveProgress? progress = null, bool require_sealed = false,
+            Gee.Map<string, string>? source_digests = null) throws Error {
             var physical = Posix.realpath (source);
             Posix.Stat info = {};
             if (physical == null || Posix.lstat (source, out info) != 0 || !Posix.S_ISDIR (info.st_mode))
                 throw failure (source);
             reject_mounts (physical);
-            var checksum = new Checksum (ChecksumType.SHA256);
+            var checksum = new TreeHash (progress, cancellable);
             bytes = 0;
+            var pending = seal ? new Gee.ArrayList<string> () : null;
             visit_payload (source, source, info.st_dev, checksum, new uint8[HASH_BUFFER_SIZE],
-                seal, ref bytes, cancellable, progress);
+                pending, ref bytes, cancellable, progress, require_sealed, source_digests);
+            if (pending != null)
+                sync_tree (source, pending, cancellable, progress);
             return checksum.get_string ();
         }
 
-        private static void visit_payload (string root, string path, Posix.dev_t device, Checksum checksum, uint8[] buffer, bool seal,
-            ref uint64 bytes, Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
+        private static void visit_payload (string root, string path, Posix.dev_t device, TreeHash checksum, uint8[] buffer, Gee.List<string>? pending,
+            ref uint64 bytes, Cancellable? cancellable, StorageMoveProgress? progress, bool require_sealed,
+            Gee.Map<string, string>? source_digests) throws Error {
             cancellable?.set_error_if_cancelled ();
             Posix.Stat info;
             if (Posix.lstat (path, out info) != 0)
@@ -316,23 +466,28 @@ namespace ProtonPlus.Services {
             if (info.st_dev != device)
                 throw new IOError.BUSY (_("A filesystem is mounted inside %s.").printf (path));
 
+            if (require_sealed && !Posix.S_ISLNK (info.st_mode) && (info.st_mode & 07222) != 0)
+                throw new IOError.INVALID_DATA (_("The shared payload at %s failed verification.").printf (path));
             var signature = new Variant ("(su)", path == root ? "" : Path.get_basename (path),
                 path == root ? 0u : (uint) (info.st_mode & 0177555)).print (false);
-            checksum.update (signature.data, signature.length);
+            checksum.update (signature.data);
             if (Posix.S_ISDIR (info.st_mode)) {
-                foreach (var name in SharedToolPayload.payload_names (path, path == root)) {
+                foreach (var name in SharedToolPayload.payload_names (path, path == root, require_sealed)) {
                     var child = Path.build_filename (path, name);
-                    if (SharedToolPayload.generated_python_cache (child)) {
-                        if (seal)
+                    if (!require_sealed && SharedToolPayload.generated_python_cache (child)) {
+                        if (pending != null)
                             delete_tree (child);
                     } else {
-                        visit_payload (root, child, device, checksum, buffer, seal, ref bytes, cancellable, progress);
+                        visit_payload (root, child, device, checksum, buffer, pending, ref bytes, cancellable, progress, require_sealed, source_digests);
                     }
                 }
-                checksum.update ({ 0 }, 1);
+                checksum.update ({ 0 });
             } else if (Posix.S_ISREG (info.st_mode)) {
-                var hash = digest_file (path, buffer, cancellable, progress);
-                checksum.update (hash.data, hash.length);
+                string? previous = source_digests == null ? null : source_digests.get (path);
+                if (previous != null)
+                    checksum.update (previous.data);
+                else
+                    checksum.file (path, info.st_size, buffer);
                 bytes += (uint64) info.st_size;
             } else if (Posix.S_ISLNK (info.st_mode)) {
                 var target = FileUtils.read_link (path);
@@ -341,33 +496,68 @@ namespace ProtonPlus.Services {
                     SharedToolPayload.is_private (canonical.substring (root.length + 1).split ("/", 2)[0]))
                     throw new IOError.NOT_SUPPORTED (_("The link at %s points outside the shared payload.").printf (path));
                 var link = new Variant.string (target).print (true);
-                checksum.update (link.data, link.length);
+                checksum.update (link.data);
                 return;
             } else {
                 throw new IOError.NOT_SUPPORTED (_("Unsupported file type at %s.").printf (path));
             }
 
-            if (seal) {
+            if (pending != null) {
                 if (Posix.chmod (path, info.st_mode & 0555) != 0)
                     throw failure (path);
+                pending.add (path);
+            }
+        }
+
+        // A Proton runtime has thousands of files. Avoid a separate disk barrier
+        // for each one. The traversal rejects nested mounts, so one syncfs covers
+        // the entire staged tree before its atomic publication.
+        private static void sync_tree (string root, Gee.List<string> pending,
+            Cancellable? cancellable, StorageMoveProgress? progress) throws Error {
+            cancellable?.set_error_if_cancelled ();
+            if (pending.size >= 256) {
+                var started = get_monotonic_time ();
+                var fd = Posix.open (root, Posix.O_RDONLY | Posix.O_DIRECTORY | Posix.O_NOFOLLOW | Posix.O_CLOEXEC);
+                if (fd < 0)
+                    throw failure (root);
+                try {
+                    if (sync_filesystem (fd) == 0) {
+                        cancellable?.set_error_if_cancelled ();
+                        return;
+                    }
+                    if (Posix.errno != Posix.ENOSYS && Posix.errno != Posix.EPERM && Posix.errno != Posix.EACCES)
+                        throw failure (root);
+                } finally {
+                    Posix.close (fd);
+                    progress?.synced_for (started);
+                }
+            }
+
+            // Keep small installs local and support sandboxes that deny syncfs.
+            foreach (var path in pending) {
+                cancellable?.set_error_if_cancelled ();
                 sync (path, progress);
             }
         }
 
         private static void visit (string source, string? destination, Posix.dev_t device,
-            Checksum checksum, uint8[] buffer, bool root, string source_root, string? published_path,
-            string? launcher_path, StorageMoveProgress? progress, bool sync_copy,
-            Gee.Set<string>? omit = null, ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE) throws Error {
+            TreeHash checksum, uint8[] buffer, bool root, string source_root, string? published_path,
+            string? launcher_path, StorageMoveProgress? progress, bool sync_copy, Gee.List<string>? pending,
+            Gee.Map<string, string>? source_digests, Gee.Set<string>? omit = null, ToolStorageCopyMode mode = ToolStorageCopyMode.COMPLETE) throws Error {
+            progress?.cancellable?.set_error_if_cancelled ();
             Posix.Stat info;
             if (Posix.lstat (source, out info) != 0)
                 throw failure (source);
             if (info.st_dev != device)
                 throw new IOError.BUSY (_("A filesystem is mounted inside %s.").printf (source));
 
-            var file = File.new_for_path (source);
+            // Pool sealing removed write access. Private prefix directories
+            // must allow migration, rollback and removal by their owner.
+            if (mode == ToolStorageCopyMode.PRIVATE_PREFIX && destination != null && Posix.S_ISDIR (info.st_mode))
+                info.st_mode |= 0200;
             var signature = new Variant ("(su)", root ? "" : Path.get_basename (source),
                 (uint) (info.st_mode & 0177777)).print (false);
-            checksum.update (signature.data, signature.length);
+            checksum.update (signature.data);
             if (Posix.S_ISDIR (info.st_mode)) {
                 if (destination != null && !root && DirUtils.create (destination, 0700) != 0)
                     throw failure (destination);
@@ -375,9 +565,10 @@ namespace ProtonPlus.Services {
                 var children = Dir.open (source);
                 string? name;
                 while ((name = children.read_name ()) != null) {
-                    if (root && (name == OWNER || is_installation_lock (source, name)))
+                    progress?.cancellable?.set_error_if_cancelled ();
+                    if (root && mode != ToolStorageCopyMode.PRIVATE_PREFIX && (name == OWNER || is_installation_lock (source, name)))
                         continue;
-                    if (root && (Utils.Filesystem.is_tool_transaction_artifact (name) ||
+                    if (root && mode != ToolStorageCopyMode.PRIVATE_PREFIX && (Utils.Filesystem.is_tool_transaction_artifact (name) ||
                         name.has_prefix (StandardArchiveWorkflow.REPLACEMENT_PREFIX) || name == SteamKeyRepair.JOURNAL))
                         throw new IOError.BUSY (_("Finish the interrupted tool operation at %s before moving it.").printf (source));
                     if (root && ((omit != null && omit.contains (name)) ||
@@ -393,28 +584,38 @@ namespace ProtonPlus.Services {
                         ? SharedToolPayload.is_private (child) : sync_copy;
                     visit (Path.build_filename (source, child),
                         destination == null ? null : Path.build_filename (destination, child),
-                        device, checksum, buffer, false, source_root, published_path, launcher_path, progress, sync_child);
+                        device, checksum, buffer, false, source_root, published_path, launcher_path, progress, sync_child, pending, source_digests, null,
+                        mode == ToolStorageCopyMode.PRIVATE_PREFIX ? mode : ToolStorageCopyMode.COMPLETE);
                 }
-                checksum.update ({ 0 }, 1);
+                checksum.update ({ 0 });
                 if (destination != null) {
                     if (Posix.chmod (destination, info.st_mode & 07777) != 0)
                         throw failure (destination);
                     Posix.timespec[] times = { info.st_atim, info.st_mtim };
                     if (Posix.utimensat (-100, destination, times, 0) != 0)
                         throw failure (destination);
-                    if (sync_copy)
+                    if (pending != null)
+                        pending.add (destination);
+                    else if (sync_copy)
                         sync (destination, progress);
                 }
             } else if (Posix.S_ISREG (info.st_mode)) {
                 if (destination != null) {
-                    copy_file (file, destination, progress);
+                    copy_file (File.new_for_path (source), destination, progress);
                     if (Posix.chmod (destination, info.st_mode & 07777) != 0)
                         throw failure (destination);
-                    if (sync_copy)
+                    if (pending != null)
+                        pending.add (destination);
+                    else if (sync_copy)
                         sync (destination, progress);
                 }
-                var hash = digest_file (source, buffer, null, progress);
-                checksum.update (hash.data, hash.length);
+                // A copy compares against the initial source bytes. Verification
+                // of the destination and the final source scan never use this map.
+                string? previous = destination == null || source_digests == null ? null : source_digests.get (source);
+                if (previous != null)
+                    checksum.update (previous.data);
+                else
+                    checksum.file (source, info.st_size, buffer, destination == null ? source_digests : null);
             } else if (Posix.S_ISLNK (info.st_mode)) {
                 var target = FileUtils.read_link (source);
                 if (published_path != null) {
@@ -431,7 +632,7 @@ namespace ProtonPlus.Services {
                     }
                 }
                 var link = new Variant.string (target).print (true);
-                checksum.update (link.data, link.length);
+                checksum.update (link.data);
                 if (destination != null && Posix.symlink (target, destination) != 0)
                     throw failure (destination);
             } else {
@@ -448,7 +649,7 @@ namespace ProtonPlus.Services {
             }
             var started = get_monotonic_time ();
             int64 previous = 0;
-            source.copy (target, flags, null, (current, total) => {
+            source.copy (target, flags, progress.cancellable, (current, total) => {
                 if (current > previous) {
                     progress.record_copy ((uint64) (current - previous));
                     previous = current;

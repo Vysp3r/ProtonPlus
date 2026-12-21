@@ -24,6 +24,13 @@ namespace ProtonPlus.Models.Providers {
         FLAT_ARCHIVE,
     }
 
+    public enum SharedPayloadLayout {
+        PRIVATE,
+        LEGACY_GE_PROTON,
+        PROTON,
+        TRANSLATION_LIBRARIES,
+    }
+
     // These values are configuration, not per-release state.  A tool creates
     // its own Models.Variant instances so no target can mutate another tool.
     public class VariantDefinition : Object {
@@ -238,6 +245,7 @@ namespace ProtonPlus.Models.Providers {
         public string url_template = "";
         public string actions_branch = "";
         public ArchiveInstallRequirement archive_install_requirement = ArchiveInstallRequirement.STANDARD;
+        public SharedPayloadLayout shared_payload_layout = SharedPayloadLayout.PRIVATE;
         public bool single_archive_releases = false;
         public bool supports_previews = false;
         public bool preview_only = false;
@@ -279,6 +287,7 @@ namespace ProtonPlus.Models.Providers {
         public string url_template { get; private set; }
         public string actions_branch { get; private set; }
         public ArchiveInstallRequirement archive_install_requirement { get; private set; }
+        public SharedPayloadLayout shared_payload_layout { get; private set; }
         public bool single_archive_releases { get; private set; }
         public bool supports_previews { get; private set; }
         public bool preview_only { get; private set; }
@@ -327,6 +336,7 @@ namespace ProtonPlus.Models.Providers {
             this.url_template = config.url_template;
             this.actions_branch = config.actions_branch;
             this.archive_install_requirement = config.archive_install_requirement;
+            this.shared_payload_layout = config.shared_payload_layout;
             this.single_archive_releases = config.single_archive_releases;
             this.preview_feed = config.preview_feed;
             this.supports_previews = config.supports_previews || config.preview_only || preview_feed != null;

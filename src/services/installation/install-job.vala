@@ -12,6 +12,8 @@ namespace ProtonPlus.Services {
             MOVING,
             FINALIZING,
             REMOVING,
+            VERIFYING_SHARED,
+            LINKING,
         }
 
         public enum State {
@@ -124,6 +126,53 @@ namespace ProtonPlus.Services {
             }
         }
         public signal void progress_updated ();
+
+        internal static string step_label (Step step, bool updating) {
+            switch (step) {
+            case Step.CHECKING_RELEASE:
+                return _("Checking for a release");
+            case Step.PREPARING:
+                return updating ? _("Preparing update") : _("Preparing installation");
+            case Step.DOWNLOADING:
+                return _("Downloading");
+            case Step.EXTRACTING:
+                return _("Extracting");
+            case Step.MOVING:
+                return _("Moving");
+            case Step.FINALIZING:
+                return _("Finalizing the update");
+            case Step.VERIFYING_SHARED:
+                return _("Verifying shared files");
+            case Step.LINKING:
+                return _("Linking");
+            case Step.REMOVING:
+                return _("Removing");
+            default:
+                return "";
+            }
+        }
+
+        internal void shared_step (Step current) {
+            progress = null;
+            download_percentage = null;
+            is_percent = false;
+            speed_kbps = 0;
+            seconds_remaining = -1;
+            step = current;
+            progress_updated ();
+            Utils.DownloadManager.instance.progress_updated (this);
+        }
+
+        public string operation_step_text () {
+            if (canceled)
+                return _("Cancelling");
+            if (step == Step.DOWNLOADING)
+                return download_status;
+            var current = step;
+            if (current == Step.NOTHING || current == Step.PREPARING)
+                current = state == State.BUSY_REMOVING ? Step.REMOVING : Step.PREPARING;
+            return step_label (current, state == State.BUSY_UPDATING);
+        }
 
         public InstallJob (
             Models.Release release,
@@ -305,6 +354,10 @@ namespace ProtonPlus.Services {
                 return false;
             }
             return yield Utils.PartialDownloadCache.download (selected_asset, request_url, path, operation_cancellable, report_progress, report_recovery, out error_message);
+        }
+
+        public virtual async string? extract_archive (string workspace, string name, string extension, bool flat) {
+            return yield Utils.Filesystem.extract (workspace, name, extension, operation_cancellable, flat);
         }
 
         public virtual async bool promote_staged_installation (string staged_install_path) {

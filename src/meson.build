@@ -33,9 +33,16 @@ deps = [
     sdl3_dep,
 ]
 
+# Use hardware-accelerated SHA-256 when available. GLib remains the fallback.
+crypto = dependency('libcrypto', method: 'pkg-config', version: '>= 1.1.1', required: false)
+if crypto.found()
+    deps += [crypto]
+endif
+
 protonplus_lib = static_library(
     'protonplus_core',
     sources,
+    vala_args: crypto.found() ? ['--define=HAVE_LIBCRYPTO'] : [],
     dependencies : deps,
     include_directories : [config_inc, include_directories('.')],
     install : false

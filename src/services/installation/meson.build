@@ -8,6 +8,7 @@ sources += files(
     'installation-service.vala',
     'installation-workflow.vala',
     'shared-tool-payload.vala',
+    'shared-tool-template.vala',
     'standard-archive-workflow.vala',
     'steam-tinker-launch-context.vala',
     'steam-tinker-launch-workflow.vala',

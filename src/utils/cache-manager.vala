@@ -101,6 +101,8 @@ namespace ProtonPlus.Utils {
                         }
                         if (include_archives)
                             prune_archives (root);
+                        if (FileUtils.test (root, FileTest.IS_DIR))
+                            Services.ArchiveOperation.clean_stages (root, Services.ArchiveOperation.WORKSPACE_PREFIX);
                     }
                 } catch (Error e) {
                     debug ("Cache cleanup: %s", e.message);
