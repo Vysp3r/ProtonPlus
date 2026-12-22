@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: com.vysp3r.ProtonPlus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-16 16:12+0300\n"
+"POT-Creation-Date: 2026-12-22 19:45+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -5044,7 +5044,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/widgets/games/games-mass-edit-view.vala:44
-#: src/widgets/games/games-page.vala:650
+#: src/widgets/games/games-page.vala:663
 #, c-format
 msgid "%u game selected"
 msgid_plural "%u games selected"
@@ -5318,12 +5318,14 @@ msgstr ""
 msgid "No games are available for this launcher."
 msgstr ""
 
-#: src/widgets/games/games-page.vala:653
+#: src/widgets/games/games-page.vala:670
 #, c-format
 msgid "%s · %u hidden by search or filters"
-msgstr ""
+msgid_plural "%s · %u hidden by search or filters"
+msgstr[0] ""
+msgstr[1] ""
 
-#: src/widgets/games/games-page.vala:712
+#: src/widgets/games/games-page.vala:722
 msgid "Could Not Open the Runner Editor"
 msgstr ""
 

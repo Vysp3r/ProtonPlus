@@ -647,11 +647,7 @@ namespace ProtonPlus.Widgets.Games {
             );
             check_button.set_sensitive (visible_count > 0);
             updating_selection_toggle = false;
-            var count_text = ngettext ("%u game selected", "%u games selected", selected_count)
-                .printf (selected_count);
-            selection_summary.set_label (hidden_count > 0
-                ? _("%s · %u hidden by search or filters").printf (count_text, hidden_count)
-                : count_text);
+            selection_summary.set_label (format_selection_summary (selected_count, hidden_count));
             bool show_actions = launcher != null && launcher.supports_bulk_game_edit &&
                 selected_count > 0 && games_card.get_visible ();
             selection_footer.set_visible (show_actions);
@@ -661,6 +657,20 @@ namespace ProtonPlus.Widgets.Games {
             } else {
                 empty_action_button.add_css_class ("suggested-action");
             }
+        }
+
+        public static string format_selection_summary (uint selected_count, uint hidden_count) {
+            var count_text = ngettext ("%u game selected", "%u games selected", selected_count)
+                .printf (selected_count);
+            if (hidden_count == 0) {
+                return count_text;
+            }
+
+            return ngettext (
+                "%s · %u hidden by search or filters",
+                "%s · %u hidden by search or filters",
+                hidden_count
+            ).printf (count_text, hidden_count);
         }
 
         void activate_game_item (GameListItem item) {
