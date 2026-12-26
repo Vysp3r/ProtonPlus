@@ -474,10 +474,11 @@ namespace ProtonPlus.Widgets.Header {
         }
 
         private void update_display () {
-            var step_text = get_step_text ();
-            var progress_text = job.progress ?? "";
+            var downloading = job.step == Services.InstallJob.Step.DOWNLOADING && !job.canceled;
+            var progress_text = downloading ? (job.progress ?? "") : "";
+            progress_bar.visible = downloading;
 
-            if (job.is_percent && job.progress != null) {
+            if (downloading && job.is_percent && job.progress != null) {
                 var value = job.progress.replace ("%", "");
                 progress_bar.fraction = double.parse (value) / 100.0;
             } else {
@@ -485,7 +486,6 @@ namespace ProtonPlus.Widgets.Header {
             }
 
             if (job.canceled) {
-                step_text = _("Cancelling");
                 cancel_button.set_sensitive (false);
                 cancel_button.set_tooltip_text (_("Cancelling"));
                 cancel_button.update_property (
@@ -493,12 +493,12 @@ namespace ProtonPlus.Widgets.Header {
                 );
             }
 
-            var status = step_text;
+            var status = job.operation_step_text ();
             if (progress_text != "")
                 status += " · %s".printf (progress_text);
 
             var speed = "--";
-            if (job.step == Services.InstallJob.Step.DOWNLOADING) {
+            if (downloading) {
                 speed = "%s/s".printf (format_size (
                     (int64) (job.speed_kbps * 1024)
                 ));
@@ -506,7 +506,7 @@ namespace ProtonPlus.Widgets.Header {
 
             status_label.set_label (status);
             status_label.set_tooltip_text (status);
-            var seconds = job.step == Services.InstallJob.Step.DOWNLOADING ? job.seconds_remaining : -1;
+            var seconds = downloading ? job.seconds_remaining : -1;
             var eta = format_eta (seconds);
             var eta_description = seconds >= 0
                 ? _("Remaining time: %s").printf (eta) : _("Remaining time: --");
@@ -515,25 +515,6 @@ namespace ProtonPlus.Widgets.Header {
             metrics_label.update_property (
                 Gtk.AccessibleProperty.LABEL, "%s · %s".printf (speed, eta_description), -1
             );
-        }
-
-        private string get_step_text () {
-            switch (job.step) {
-                case Services.InstallJob.Step.DOWNLOADING:
-                    return job.download_status;
-                case Services.InstallJob.Step.CHECKING_RELEASE:
-                    return _("Checking for a release");
-                case Services.InstallJob.Step.EXTRACTING:
-                    return _("Extracting");
-                case Services.InstallJob.Step.MOVING:
-                    return _("Installing");
-                case Services.InstallJob.Step.FINALIZING:
-                    return _("Finalizing the update");
-                case Services.InstallJob.Step.REMOVING:
-                    return _("Removing");
-                default:
-                    return _("Preparing");
-            }
         }
 
         private string format_eta (double seconds) {

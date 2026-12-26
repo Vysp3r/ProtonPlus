@@ -118,6 +118,38 @@ namespace ProtonPlus.Services {
         }
         public signal void progress_updated ();
 
+        internal static string step_label (Step step, bool updating) {
+            switch (step) {
+            case Step.CHECKING_RELEASE:
+                return _("Checking for a release");
+            case Step.PREPARING:
+                return updating ? _("Preparing update") : _("Preparing installation");
+            case Step.DOWNLOADING:
+                return _("Downloading");
+            case Step.EXTRACTING:
+                return _("Extracting");
+            case Step.MOVING:
+                return _("Moving");
+            case Step.FINALIZING:
+                return _("Finalizing the update");
+            case Step.REMOVING:
+                return _("Removing");
+            default:
+                return "";
+            }
+        }
+
+        public string operation_step_text () {
+            if (canceled)
+                return _("Cancelling");
+            if (step == Step.DOWNLOADING)
+                return download_status;
+            var current = step;
+            if (current == Step.NOTHING || current == Step.PREPARING)
+                current = state == State.BUSY_REMOVING ? Step.REMOVING : Step.PREPARING;
+            return step_label (current, state == State.BUSY_UPDATING);
+        }
+
         public InstallJob (
             Models.Release release,
             Models.Tool tool,

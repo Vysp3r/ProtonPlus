@@ -123,23 +123,30 @@ namespace ProtonPlus.Services {
         public string command_line { get; private set; }
         public int64 start_time_ticks { get; private set; }
         internal bool runtime_wrapper { get; private set; }
+        internal int parent_pid { get; private set; }
+        internal string? runtime_bootstrap_command { get; private set; }
 
-        public SteamProcessRecord (int pid, string executable_path, string command_line, int64 start_time_ticks) {
+        public SteamProcessRecord (int pid, string executable_path, string command_line, int64 start_time_ticks,
+            int parent_pid = 0) {
             this.pid = pid;
             this.executable_path = normalize_executable_path (executable_path);
             this.command_line = command_line;
             this.start_time_ticks = start_time_ticks;
+            this.parent_pid = parent_pid;
         }
 
         public SteamProcessRecord.from_proc (
             int pid, string executable_path, uint8[] command_line_bytes, int64 start_time_ticks,
-            bool runtime_wrapper = false
+            bool runtime_wrapper = false, int parent_pid = 0
         ) {
             this.pid = pid;
             this.executable_path = normalize_executable_path (executable_path);
             this.command_line = decode_proc_command_line (command_line_bytes);
             this.start_time_ticks = start_time_ticks;
             this.runtime_wrapper = runtime_wrapper;
+            this.parent_pid = parent_pid;
+            if (this.executable_path.has_suffix ("/steamrt64/steam"))
+                runtime_bootstrap_command = decode_runtime_bootstrap_command (command_line_bytes);
         }
 
         private static string normalize_executable_path (string path) {
@@ -155,6 +162,21 @@ namespace ProtonPlus.Services {
             foreach (var byte_value in contents)
                 decoded.append_c (byte_value == 0 ? ' ' : (char) byte_value);
             return decoded.str.strip ();
+        }
+
+        private static string? decode_runtime_bootstrap_command (uint8[] contents) {
+            int executable_end = 0;
+            while (executable_end < contents.length && contents[executable_end] != 0)
+                executable_end++;
+            int flag_end = executable_end + 1;
+            while (flag_end < contents.length && contents[flag_end] != 0)
+                flag_end++;
+            if (flag_end >= contents.length ||
+                !Regex.match_simple ("^-steam-lifetime-fd=[0-9]+$",
+                    decode_proc_command_line (contents[executable_end + 1:flag_end])))
+                return null;
+            return "%s %s".printf (decode_proc_command_line (contents[:executable_end]),
+                decode_proc_command_line (contents[flag_end + 1:])).strip ();
         }
     }
 
@@ -337,8 +359,9 @@ namespace ProtonPlus.Services {
                     } catch (FileError e) {
                         continue;
                     }
-                    var start_time = read_start_time (Path.build_filename (root, "stat"));
-                    processes.add (new SteamProcessRecord.from_proc (pid, executable, command, start_time));
+                    int parent_pid;
+                    var start_time = read_process_stat (Path.build_filename (root, "stat"), out parent_pid);
+                    processes.add (new SteamProcessRecord.from_proc (pid, executable, command, start_time, false, parent_pid));
                 }
                 return new NativeProcessQuery (true, processes);
             } catch (Error e) {
@@ -402,7 +425,8 @@ done
             }
         }
 
-        private int64 read_start_time (string path) {
+        private int64 read_process_stat (string path, out int parent_pid) {
+            parent_pid = 0;
             string stat;
             try {
                 FileUtils.get_contents (path, out stat);
@@ -412,6 +436,7 @@ done
                 var fields = stat.substring (closing + 1).strip ().split (" ");
                 if (fields.length <= 19)
                     return 0;
+                parent_pid = int.parse (fields[1]);
                 return int64.parse (fields[19]);
             } catch (FileError e) {
                 return 0;
@@ -642,10 +667,15 @@ done
 
             SteamProcessRecord? anchor = null;
             var runtime_update_transition = false;
+            var runtime_lifetime_pair = false;
             if (anchors.size == 1)
                 anchor = anchors[0];
             else if (anchors.size > 1) {
                 anchor = select_runtime_duplicate_anchor (anchors);
+                if (anchor == null) {
+                    anchor = select_runtime_lifetime_anchor (anchors, query.processes);
+                    runtime_lifetime_pair = anchor != null;
+                }
                 if (anchor == null) {
                     anchor = select_runtime_update_anchor (anchors);
                     runtime_update_transition = anchor != null;
@@ -657,7 +687,9 @@ done
                 }
                 diagnostics.add (runtime_update_transition
                     ? "Native Steam Runtime client and update UI anchors were identified during an update handoff."
-                    : "Multiple native Steam Runtime anchors shared the same executable and command line; selected the earliest process generation.");
+                    : runtime_lifetime_pair
+                        ? "Native Steam Runtime bootstrap and client matched by their arguments and process ancestry."
+                        : "Multiple native Steam Runtime anchors shared the same executable and command line; selected the earliest process generation.");
             }
             if (anchor == null) {
                 diagnostics.add ("No native Steam anchor matched the target root.");
@@ -788,6 +820,39 @@ done
                 selected = candidate;
             }
             return selected;
+        }
+
+        // Newer Steam Runtime clients add a lifetime FD to the bootstrap's
+        // arguments. The process tree must tie the pair to the same session.
+        private SteamProcessRecord? select_runtime_lifetime_anchor (Gee.List<SteamProcessRecord> candidates,
+            Gee.List<SteamProcessRecord> processes) {
+            if (candidates.size != 2)
+                return null;
+            var bootstrap = candidates[0];
+            var client = candidates[1];
+            if (bootstrap.runtime_bootstrap_command != null) {
+                bootstrap = candidates[1];
+                client = candidates[0];
+            }
+            if (bootstrap.executable_path != client.executable_path ||
+                !bootstrap.command_line.contains ("-srt-logger-opened") ||
+                client.runtime_bootstrap_command != bootstrap.command_line)
+                return null;
+
+            var by_pid = new Gee.HashMap<int, SteamProcessRecord> ();
+            foreach (var process in processes)
+                by_pid.set (process.pid, process);
+            var descendant = client;
+            for (int remaining = by_pid.size; remaining > 0; remaining--) {
+                var parent = by_pid.get (descendant.parent_pid);
+                if (parent == null || parent.start_time_ticks <= 0 ||
+                    parent.start_time_ticks > descendant.start_time_ticks)
+                    return null;
+                if (parent == bootstrap)
+                    return bootstrap;
+                descendant = parent;
+            }
+            return null;
         }
 
         /* During a self-update Steam can run its ordinary Runtime anchor and a

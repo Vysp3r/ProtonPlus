@@ -72,8 +72,9 @@ namespace ProtonPlus.Services {
             if (archive.staging_root == "")
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             var staged_install_path = Path.build_filename (archive.staging_root, "installation");
-            if (!yield Utils.Filesystem.move_directory (source_path, staged_install_path)) {
-                job.error_message = _ ("Moving failed");
+            string? move_error;
+            if (!yield Utils.Filesystem.move_directory (source_path, staged_install_path, out move_error)) {
+                job.error_message = move_error ?? _ ("Moving failed");
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             }
             var preparation = yield prepare_staged_installation (job, staged_install_path);

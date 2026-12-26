@@ -22,6 +22,7 @@ namespace ProtonPlus.Widgets.Games {
         unowned GameActivationRequest activate_game_item;
         bool narrow_view_active = false;
         bool empty = false;
+        bool show_empty_header = false;
         uint focus_idle_id = 0;
         ulong wide_activation_handler = 0;
         ulong narrow_activation_handler = 0;
@@ -56,7 +57,7 @@ namespace ProtonPlus.Widgets.Games {
         }
 
         internal Gtk.ScrolledWindow? get_visible_scroller () {
-            return views_stack.get_visible_child () as Gtk.ScrolledWindow;
+            return get_mapped () ? views_stack.get_visible_child () as Gtk.ScrolledWindow : null;
         }
 
         public GameListItem? show_narrow (bool narrow) {
@@ -72,10 +73,11 @@ namespace ProtonPlus.Widgets.Games {
             return focused_item;
         }
 
-        public void set_empty (bool empty) {
-            if (this.empty == empty)
+        public void set_empty (bool empty, bool show_empty_header) {
+            if (this.empty == empty && this.show_empty_header == show_empty_header)
                 return;
             this.empty = empty;
+            this.show_empty_header = show_empty_header;
             update_empty_layout ();
         }
 
@@ -83,7 +85,7 @@ namespace ProtonPlus.Widgets.Games {
             // With zero rows, the wide view's natural height is its header.
             wide_scroller.propagate_natural_height = empty;
             vexpand = !empty;
-            visible = !empty || !narrow_view_active;
+            visible = !empty || (show_empty_header && !narrow_view_active);
         }
 
         public Gtk.Widget? get_selection_target (GameListItem item) {
