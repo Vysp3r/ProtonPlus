@@ -1,0 +1,20 @@
+# Synthetic forms distinguish the count used for plural selection from the printed number.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: xx\n"
+"Plural-Forms: nplurals=3; plural=(n == 1 ? 0 : n == 2 ? 1 : 2);\n"
+
+#, c-format
+msgid "%u game selected"
+msgid_plural "%u games selected"
+msgstr[0] "%u selected-one"
+msgstr[1] "%u selected-two"
+msgstr[2] "%u selected-many"
+
+#, c-format
+msgid "%s · %u hidden by search or filters"
+msgid_plural "%s · %u hidden by search or filters"
+msgstr[0] "%s · %u hidden-one"
+msgstr[1] "%s · %u hidden-two"
+msgstr[2] "%s · %u hidden-many"
