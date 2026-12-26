@@ -1456,7 +1456,7 @@ namespace ProtonPlus.CLI {
             if (success)
                 output.success (_ ("Successfully installed %s Latest\n"), provider_tool.title);
             else
-                output.error (_ ("Error: Installation failed: %s\n"), job.error_message ?? get_return_code_message (code));
+                output.error (_ ("Error: Installation failed: %s\n"), get_return_code_message (code));
             return success ? 0 : 1;
         }
 
@@ -1534,7 +1534,9 @@ namespace ProtonPlus.CLI {
             if (success)
                 output.success (_ ("Successfully installed %s\n"), selected.title);
             else
-                output.error (_ ("Error: Installation failed: %s\n"), job.error_message ?? get_return_code_message (code));
+                output.error (_ ("Error: Installation failed: %s\n"),
+                    code == ReturnCode.DOWNLOAD_FAILED && job.error_message != null
+                        ? job.error_message : get_return_code_message (code));
             return success ? 0 : 1;
         }
 
@@ -1912,7 +1914,8 @@ namespace ProtonPlus.CLI {
 
         private void on_progress_updated (Services.InstallJob job) {
             if (job.step == Services.InstallJob.Step.VERIFYING_SHARED || job.step == Services.InstallJob.Step.LINKING) {
-                output.progress ("%s... %s".printf (job.title, job.operation_step_text ()));
+                var stage = job.step == Services.InstallJob.Step.LINKING ? _("Linking") : _("Verifying shared files");
+                output.progress ("%s... %s".printf (job.title, stage));
                 return;
             }
             var speed = format_size ((int64) (job.speed_kbps * 1024));

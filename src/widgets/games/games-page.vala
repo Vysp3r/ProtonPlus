@@ -70,6 +70,9 @@ namespace ProtonPlus.Widgets.Games {
             );
 
             empty_status_page = new Adw.StatusPage () {
+                title = _("No games found"),
+                description = _("Try a different search term or filter."),
+                icon_name = "edit-find-symbolic",
                 vexpand = true,
                 visible = false
             };
@@ -596,22 +599,9 @@ namespace ProtonPlus.Widgets.Games {
         }
 
         void update_empty_state () {
-            var library_empty = games.store.get_n_items () == 0;
             var empty = games.visible_count () == 0;
-            toolbar.set_visible (!library_empty);
-            collection_view.set_empty (empty, !library_empty);
+            collection_view.set_empty (empty);
             empty_status_page.set_visible (empty);
-            if (library_empty) {
-                empty_status_page.add_css_class ("compact");
-                empty_status_page.add_css_class ("games-empty-library");
-                empty_status_page.set_title (_("No games for this launcher"));
-                empty_status_page.set_description (null);
-                empty_status_page.set_icon_name (null);
-                empty_action_button.set_visible (false);
-                return;
-            }
-            empty_status_page.remove_css_class ("compact");
-            empty_status_page.remove_css_class ("games-empty-library");
             if (!empty)
                 return;
             if (search_query.strip () != "") {
@@ -622,7 +612,7 @@ namespace ProtonPlus.Widgets.Games {
                 empty_status_page.set_icon_name ("edit-find-symbolic");
                 empty_action_button.set_label (_("Clear Search"));
                 empty_action_button.set_visible (true);
-            } else {
+            } else if (!all_filter_check.active) {
                 empty_status_page.set_title (_("No games match this filter"));
                 empty_status_page.set_description (
                     _("Choose All games to see your complete library.")
@@ -630,6 +620,13 @@ namespace ProtonPlus.Widgets.Games {
                 empty_status_page.set_icon_name ("filter-2-symbolic");
                 empty_action_button.set_label (_("Reset Filters"));
                 empty_action_button.set_visible (true);
+            } else {
+                empty_status_page.set_title (_("No games found"));
+                empty_status_page.set_description (
+                    _("No games are available for this launcher.")
+                );
+                empty_status_page.set_icon_name ("protonplus-gamepad-symbolic");
+                empty_action_button.set_visible (false);
             }
         }
 
@@ -941,7 +938,7 @@ namespace ProtonPlus.Widgets.Games {
 
         public bool search_available () {
             return navigation_view.get_visible_page () == list_page &&
-                games_card.is_visible () && toolbar.visible && search_entry.is_sensitive ();
+                games_card.is_visible () && search_entry.is_sensitive ();
         }
 
         public bool controller_can_open_filter () {

@@ -438,9 +438,9 @@ namespace ProtonPlus.Utils {
             return false;
         }
 
-        public static async bool move_directory (string source, string destination, out string? error_message = null) {
+        public static async bool move_directory (string source, string destination) {
             var destination_existed = FileUtils.test (destination, FileTest.EXISTS | FileTest.IS_SYMLINK);
-            var copied = yield copy_directory (source, destination, out error_message);
+            var copied = yield copy_directory (source, destination);
 
             if (!copied) {
                 if (!destination_existed && File.new_for_path (destination).query_file_type (
@@ -453,8 +453,7 @@ namespace ProtonPlus.Utils {
             return yield delete_directory (source);
         }
 
-        public static async bool copy_directory (string source, string destination, out string? error_message = null) {
-            error_message = null;
+        public static async bool copy_directory (string source, string destination) {
             try {
                 File src = File.parse_name (source);
                 File dest = File.parse_name (destination);
@@ -483,22 +482,20 @@ namespace ProtonPlus.Utils {
 
                     // If it's a directory, recurse
                     if (file_info.get_file_type () == FileType.DIRECTORY) {
-                        if (!(yield copy_directory (src_file.get_path (), dest_file.get_path (), out error_message)))
+                        if (!(yield copy_directory (src_file.get_path (), dest_file.get_path ())))
                             return false;
                     } else {
                         // Otherwise, copy the file
                         try {
                             yield src_file.copy_async (dest_file, FileCopyFlags.NOFOLLOW_SYMLINKS);
                         } catch (Error e) {
-                            error_message = e.message;
                             warning ("Failed to copy %s: %s\n", file_name, e.message);
                             return false;
                         }
                     }
                 }
             } catch (Error e) {
-                error_message = e.message;
-                warning ("%s", e.message);
+                warning (e.message);
 
                 return false;
             }

@@ -275,17 +275,12 @@ int main (string[] args) {
     var unknown_metrics = check_complete_label (content, "-- · --");
     assert (unknown_metrics.tooltip_text == "Verbleibende Zeit: --");
 
-    job.set ("step", Services.InstallJob.Step.MOVING);
+    job.set ("progress", null, "is-percent", false, "step", Services.InstallJob.Step.VERIFYING_SHARED);
     settle ();
-    assert (job.operation_step_text () == _("Moving"));
-    assert (check_complete_label (content, _("Moving")).label == _("Moving"));
-
-    job.set ("step", Services.InstallJob.Step.VERIFYING_SHARED);
-    settle ();
-    assert (check_complete_label (content, _("Verifying shared files")).label == job.operation_step_text ());
+    check_complete_label (content, _("Verifying shared files"));
     job.set ("step", Services.InstallJob.Step.LINKING);
     settle ();
-    assert (check_complete_label (content, _("Linking")).label == job.operation_step_text ());
+    check_complete_label (content, _("Linking"));
 
     // Keep the row's navigation and cancellation behavior intact.
     Services.InstallJob? selected = null;

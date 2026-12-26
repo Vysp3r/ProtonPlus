@@ -57,7 +57,26 @@ namespace ProtonPlus.Services {
         }
 
         public string stage_label () {
-            return InstallJob.step_label (step, is_update);
+            switch (step) {
+            case InstallJob.Step.CHECKING_RELEASE:
+                return _("Checking for a release");
+            case InstallJob.Step.PREPARING:
+                return _("Preparing");
+            case InstallJob.Step.DOWNLOADING:
+                return _("Downloading");
+            case InstallJob.Step.VERIFYING_SHARED:
+                return _("Verifying shared files");
+            case InstallJob.Step.LINKING:
+                return _("Linking");
+            case InstallJob.Step.EXTRACTING:
+                return _("Extracting");
+            case InstallJob.Step.MOVING:
+                return _("Installing");
+            case InstallJob.Step.FINALIZING:
+                return _("Finalizing the update");
+            default:
+                return "";
+            }
         }
 
         public string copy_details () {

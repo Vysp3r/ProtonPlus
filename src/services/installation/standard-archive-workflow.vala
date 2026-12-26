@@ -99,9 +99,8 @@ namespace ProtonPlus.Services {
             if (archive.reuse != null) {
                 storage_code = yield restore_template (job, archive.reuse, staged_install_path);
             } else {
-                string? move_error;
-                if (!yield Utils.Filesystem.move_directory ((!) source, staged_install_path, out move_error)) {
-                    job.error_message = move_error ?? _ ("Moving failed");
+                if (!yield Utils.Filesystem.move_directory ((!) source, staged_install_path)) {
+                    job.error_message = _ ("Moving failed");
                     return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
                 }
                 storage_code = yield prepare_storage_payload (job, archive, staged_install_path, share);

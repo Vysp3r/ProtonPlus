@@ -676,7 +676,7 @@ namespace ProtonPlus.Widgets.Tools {
         }
 
         bool update_operation_labels () {
-            var operation_text = job.operation_step_text ();
+            var operation_text = operation_step_text ();
             var step_text = _("Step: %s").printf (operation_text);
             var step_changed = step_label.label != step_text;
             step_label.set_label (step_text);
@@ -1066,7 +1066,7 @@ namespace ProtonPlus.Widgets.Tools {
             target_version_label.set_label (target_version != "" ? _("Target version: %s").printf (target_version) : "");
 
             if (presentation.busy)
-                details.add (job.operation_step_text ());
+                details.add (operation_step_text ());
             if (job.selected_variant_name != null &&
                 (installed_entry != null || (provider != null && provider.definition.has_release_variant_sets)))
                 details.add (Utils.safe_translate ((!) job.selected_variant_name));
@@ -1134,6 +1134,35 @@ namespace ProtonPlus.Widgets.Tools {
             return context != null ? context.latest_date : release_version (job.release);
         }
 
+        string operation_step_text () {
+            if (job.canceled)
+                return _("Cancelling");
+            switch (job.step) {
+            case Services.InstallJob.Step.CHECKING_RELEASE:
+                return _("Checking for a release");
+            case Services.InstallJob.Step.DOWNLOADING:
+                return job.download_status;
+            case Services.InstallJob.Step.VERIFYING_SHARED:
+                return _("Verifying shared files");
+            case Services.InstallJob.Step.LINKING:
+                return _("Linking");
+            case Services.InstallJob.Step.EXTRACTING:
+                return _("Extracting");
+            case Services.InstallJob.Step.MOVING:
+                return _("Moving");
+            case Services.InstallJob.Step.REMOVING:
+                return _("Removing");
+            case Services.InstallJob.Step.FINALIZING:
+                return _("Finalizing the update");
+            default:
+                if (job.state == Services.InstallJob.State.BUSY_UPDATING)
+                    return _("Preparing update");
+                if (job.state == Services.InstallJob.State.BUSY_REMOVING)
+                    return _("Removing");
+                return _("Preparing installation");
+            }
+        }
+
         void update_progress_pulse (ReleaseRowPresentation presentation) {
             if (presentation.progress_indeterminate &&
                 progress_pulse_timeout_id == 0) {
@@ -1181,7 +1210,7 @@ namespace ProtonPlus.Widgets.Tools {
                 progress_bar.reset_property (Gtk.AccessibleProperty.VALUE_NOW);
                 progress_bar.update_property (
                     Gtk.AccessibleProperty.VALUE_TEXT,
-                    job.operation_step_text (),
+                    operation_step_text (),
                     -1
                 );
             }

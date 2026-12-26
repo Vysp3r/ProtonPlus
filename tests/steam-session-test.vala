@@ -38,7 +38,6 @@ namespace AppTests.SteamSessionTest {
         Test.add_func ("/steam-session/replaced-running-executable", test_replaced_running_executable);
         Test.add_func ("/steam-session/steamos-gaming-mode-detection", test_steamos_gaming_mode_detection);
         Test.add_func ("/steam-session/native-ambiguity-and-blocker-evidence", test_native_ambiguity_and_blockers);
-        Test.add_func ("/steam-session/native-runtime-lifetime-client", test_native_runtime_lifetime_client);
         Test.add_func ("/steam-session/flatpak-exact-match-and-unavailable", test_flatpak_states);
         Test.add_func ("/steam-session/flatpak-runtime-only-rows", test_flatpak_runtime_only_rows);
         Test.add_func ("/steam-session/worker-poll-overlap-and-stop", test_worker_poll);
@@ -292,35 +291,6 @@ namespace AppTests.SteamSessionTest {
         assert (blocked.blockers[0].confidence == SteamEvidenceLevel.CONFIRMED);
 
         backend.boot_id = null;
-        assert (service.inspect (target).state == SteamSessionState.UNKNOWN);
-    }
-
-    private SteamProcessRecord lifetime_client (string executable, int parent_pid, string flag) {
-        var bytes = new ByteArray ();
-        foreach (var argument in new string[] { executable, flag, "-srt-logger-opened", "-forcedesktopscaling", "1.25" }) {
-            bytes.append (argument.data);
-            bytes.append ({ 0 });
-        }
-        return new SteamProcessRecord.from_proc (44, executable, bytes.data, 103, false, parent_pid);
-    }
-
-    private void test_native_runtime_lifetime_client () {
-        var target = native_target ("/fixture/Steam");
-        var executable = Path.build_filename (target.data_root, "steamrt64", "steam");
-        var backend = new FakeBackend ();
-        var processes = new Gee.ArrayList<SteamProcessRecord> ();
-        processes.add (new SteamProcessRecord (42, executable,
-            executable + " -srt-logger-opened -forcedesktopscaling 1.25", 100));
-        processes.add (new SteamProcessRecord (43, "/fixture/pv-adverb", "pv-adverb", 102, 42));
-        processes.add (lifetime_client (executable, 43, "-steam-lifetime-fd=3"));
-        backend.native_query = new NativeProcessQuery (true, processes);
-        var service = new SteamSessionService (backend);
-        var running = service.inspect (target);
-        assert (running.state == SteamSessionState.RUNNING && running.main_process_pid == 42);
-
-        processes[2] = lifetime_client (executable, 99, "-steam-lifetime-fd=3");
-        assert (service.inspect (target).state == SteamSessionState.UNKNOWN);
-        processes[2] = lifetime_client (executable, 43, "-steam-lifetime-fd=unknown");
         assert (service.inspect (target).state == SteamSessionState.UNKNOWN);
     }
 

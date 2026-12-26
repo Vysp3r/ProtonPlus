@@ -378,10 +378,9 @@ void check_selection_scope_and_scoped_retry (string root) {
     assert (!clear.get_mapped () && !modify.get_mapped ());
     settle ();
     check_empty_wide_list (page, "No matching games", { "Game", "Compatibility", "Actions" });
-    assert (search.get_mapped () && page.search_available () && page.controller_can_open_search ());
-    ((Gtk.Button) clear_search).clicked ();
+    search.set_text ("");
     settle ();
-    assert (search.text == "" && !select_all.active && !modify.get_mapped ());
+    assert (!select_all.active && !modify.get_mapped ());
 
     select_all.active = true;
     search.set_text ("no games match this search");
@@ -413,10 +412,7 @@ void check_selection_scope_and_scoped_retry (string root) {
     load_autogen_library (autogen);
     page.set_selected_launcher (autogen);
     settle ();
-    assert (!search.get_mapped () && !page.controller_can_open_filter ());
-    page.set_selected_launcher (first);
-    settle ();
-    assert (search.get_mapped () && page.controller_can_open_filter ());
+    assert (search.get_mapped () && !page.controller_can_open_filter ());
     assert (toolbar.get_height () == steam_toolbar_height);
     window.destroy ();
 
@@ -1279,13 +1275,9 @@ void check_proton_autogen_game_edit (string root) throws Error {
     load_autogen_library (empty_launcher);
     page.set_selected_launcher (empty_launcher);
     settle ();
-    var empty_status = find_widget (page, (widget) => widget is Adw.StatusPage && widget.get_mapped () &&
-        ((Adw.StatusPage) widget).title == "No games for this launcher") as Adw.StatusPage;
-    assert (empty_status != null && empty_status.has_css_class ("compact"));
-    assert (find_widget (page, (widget) => widget.get_mapped () &&
-        (widget is Gtk.SearchEntry || widget is Gtk.ColumnView || widget is Gtk.ListView)) == null);
-    assert (!page.search_available () && !page.controller_can_open_search ());
-    assert (page.get_controller_scroll_target () == null);
+    check_empty_wide_list (page, "No games found", { "Game", "Compatibility", "Actions" });
+    assert (find_widget (wide, (widget) => widget is Gtk.Label && widget.get_mapped () &&
+        ((Gtk.Label) widget).label == "Prefix") == null);
     window.destroy ();
     assert (FileUtils.remove (proton) == 0);
     assert (DirUtils.remove (Path.get_dirname (proton)) == 0);
@@ -1363,7 +1355,7 @@ void check_lutris_library_states (string root) throws Error {
     assert (status.title == "Loading Lutris games");
     launcher.complete ();
     wait_for_layout (() => find_widget (page, (widget) => widget is Adw.StatusPage && widget.get_mapped () &&
-        ((Adw.StatusPage) widget).title == "No games for this launcher") != null);
+        ((Adw.StatusPage) widget).title == "No games found") != null);
 
     assert (db.exec ("INSERT INTO games (id, name, runner, directory, configpath, installed) VALUES (10, 'Read-only Wine game', 'wine', '', 'missing', 1)") == Sqlite.OK);
     launcher.load_profile_library.begin ();
@@ -1665,7 +1657,7 @@ void check_lutris_library_states (string root) throws Error {
     launcher.complete ();
     wait_for_layout (() => !launcher.game_library_loading && !empty_launcher.game_library_loading);
     assert (find_widget (page, widget => widget is Adw.StatusPage && widget.get_mapped () &&
-        ((Adw.StatusPage) widget).title == "No games for this launcher") != null);
+        ((Adw.StatusPage) widget).title == "No games found") != null);
     assert (find_widget (page, configuration_unavailable) == null);
 
     page.set_selected_launcher (launcher);
@@ -1747,7 +1739,7 @@ void check_faugus_library_and_editor (string root) throws Error {
     FileUtils.set_contents (flatpak_file, "[]");
     retry.clicked ();
     wait_for_layout (() => find_widget (page, (widget) => widget is Adw.StatusPage && widget.get_mapped () &&
-        ((Adw.StatusPage) widget).title == "No games for this launcher") != null);
+        ((Adw.StatusPage) widget).title == "No games found") != null);
 
     FileUtils.set_contents (flatpak_file, """
 [
@@ -1864,7 +1856,7 @@ void check_heroic_library_states_and_actions (string home) throws Error {
     FileUtils.set_contents (flatpak_file, """{"installed":[]}""");
     retry.clicked ();
     WidgetMatches empty = (widget) => widget is Adw.StatusPage && widget.get_mapped () &&
-        ((Adw.StatusPage) widget).title == "No games for this launcher";
+        ((Adw.StatusPage) widget).title == "No games found";
     wait_for_layout (() => find_widget (page, empty) != null);
     assert (find_widget (page, empty) != null);
 
@@ -1994,7 +1986,7 @@ void check_bottles_library_states_and_actions (string root) throws Error {
     backend.bottles = "{}";
     retry.clicked ();
     WidgetMatches empty = widget => widget is Adw.StatusPage && widget.get_mapped () &&
-        ((Adw.StatusPage) widget).title == "No games for this launcher";
+        ((Adw.StatusPage) widget).title == "No games found";
     wait_for_layout (() => find_widget (page, empty) != null);
     assert (find_widget (page, empty) != null);
 

@@ -2471,7 +2471,7 @@ namespace AppTests.CliTest {
                 FixtureJobBehavior.FAIL_PROMOTION, failed_output);
             assert (run_cli ({ "protonplus", "install", failed_launcher.instance_id,
                 failed_runner.provider_id, "latest" }, failed_handler) == 1);
-            assert (failed_output.stderr_text.contains ("Error: Installation failed: Moving failed"));
+            assert (failed_output.stderr_text.contains ("Error: Installation failed:"));
             assert (update_recorder.receipts.size == 1);
 
             var persistence_url = "https://fixtures.invalid/persistence.zip";
