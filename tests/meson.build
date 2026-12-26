@@ -85,6 +85,24 @@ test(
     workdir: meson.current_source_dir(),
 )
 
+# Keep the synthetic gettext domain and process locale isolated from other tests.
+subdir('fixtures/locale/xx/LC_MESSAGES')
+selection_locale_test = executable(
+    'games-selection-summary-locale-test',
+    'games-selection-summary-locale-test.vala',
+    dependencies: deps + [resources_dep],
+    link_with: protonplus_lib,
+    include_directories: [config_inc, include_directories('../src')],
+    vala_args: ['--target-glib=2.58'],
+)
+test(
+    'Games selection summary translations',
+    selection_locale_test,
+    depends: selection_catalog,
+    args: [meson.current_build_dir() / 'fixtures' / 'locale'],
+    env: ['LANGUAGE=xx'],
+)
+
 script_test_fixture = files('script-test-fixture.vala')
 script_test_deps = [dependency('glib-2.0'), dependency('gio-2.0')]
 
