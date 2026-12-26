@@ -32,11 +32,10 @@ namespace ProtonPlus.Services {
             if (exists && !replace_existing)
                 return ReturnCode.RUNNER_ALREADY_INSTALLED;
 
-            ArchiveOperation? operation;
-            var prepare_code = yield archive_support.prepare_archive (job, ".protonplus-stl-", out operation);
-            if (prepare_code != ReturnCode.RUNNER_INSTALLED || operation == null)
+            var archive = new ArchiveOperation (job);
+            var prepare_code = yield archive_support.prepare_archive (job, ".protonplus-stl-", archive);
+            if (prepare_code != ReturnCode.RUNNER_INSTALLED)
                 return prepare_code;
-            var archive = (!) operation;
 
             job.step = InstallJob.Step.EXTRACTING;
             var source = yield Utils.Filesystem.extract (

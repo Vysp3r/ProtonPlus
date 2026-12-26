@@ -25,6 +25,46 @@ The header shows download and update progress. You can cancel downloads there.
 ProtonPlus sends a desktop notification when an operation finishes while the
 application is inactive.
 
+### Choose storage for compatibility tools
+
+Use **Choose…** in **Preferences → Storage** to select a folder for new
+tool collections. **Use default** returns a custom selection to
+`$XDG_DATA_HOME/ProtonPlus/tools`. To relocate an existing collection, choose
+**Move installed tools…** and review the destination and available space.
+Select collections to see the estimated space needed and any savings from
+sharing matching builds. Expand a collection with the arrow beside its build
+count to see its source and destination paths. If a selected
+collection contains unmanaged files, confirm that they should move with the
+rest of the collection. During a move, byte counts show how much of each
+collection has been copied or checked. The results show each collection's
+outcome and let you retry failed moves. Choose **Cancel** to stop the batch.
+Before the launcher path switches, ProtonPlus discards the copy and keeps
+the original. Once switching starts, that collection finishes. Earlier moves
+stay in place and later collections stay where they were.
+
+![Move installed tools dialog showing collection paths, unmanaged items, and estimated space savings](screenshots/tool-storage-move.png)
+
+Launchers can update a shared tool independently. Two versions use separate
+storage until the launchers use the same build again. Each launcher keeps
+its own settings and Steam keeps its compatibility key. Enabling default
+prefix migration keeps a separate copy of the old default prefix for each
+launcher. The rest of a compatible shared Proton runtime stays shared.
+
+Proton runs in a container that may see a tool folder without seeing its
+shared files. For sharing, choose a folder in your home or a drive mounted
+under `/run/media`, `/media` or `/mnt`. In other locations such as custom
+folders directly under `/var`, ProtonPlus installs private copies and
+blocks moves that would leave shared Proton files inaccessible.
+
+When a drive is disconnected, **Installed** reports **Storage unavailable**.
+Reconnect the drive to use the existing collection again. If the drive is
+unavailable, select the default folder and review the affected collections
+under **Move installed tools…**. After confirmation, ProtonPlus can recover
+its collection links and offer the recorded builds for reinstall. A launcher
+running in Flatpak may require access to the new folder. When prompted during
+a move or a first install from Tools, choose **Grant Access and Retry** to
+give the launcher read-only access to the folder and continue.
+
 ## Manage Steam games
 
 Open **Games** and choose a Steam profile. Select a game's name to open its

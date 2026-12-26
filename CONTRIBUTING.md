@@ -31,6 +31,8 @@ Install your distribution's development packages for these tools and libraries.
   newer, Ninja, Vala, and gettext.
 - **Libraries** include GLib, GTK 4.14 or newer, libadwaita 1.5 or newer,
   SDL 3.2 or newer, json-glib, libsoup 3, libgee, libarchive, SQLite, libyaml, and Cairo.
+- **Optional acceleration** uses OpenSSL libcrypto 1.1.1 or newer for storage
+  SHA-256 checks. Builds without it use GLib.
 - **Desktop tools** include `glib-compile-schemas` and desktop-file-utils.
 
 The [packaging recipes](packaging/) list distro-specific dependency names.

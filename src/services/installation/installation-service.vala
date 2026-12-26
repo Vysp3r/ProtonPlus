@@ -217,7 +217,7 @@ namespace ProtonPlus.Services {
             var group = job.tool.group;
             var steam_owned = group.launcher.tool_target_family_id == Models.Launchers.Steam.FAMILY_ID;
             if ((steam_owned && !guard_steam_root (job, group.launcher.get_primary_managed_tool_directory (group))) ||
-                ((steam_owned || group.launcher.shared_steam_targets.has_key (parent)) &&
+                ((steam_owned || group.launcher.shared_steam_target (parent) != null) &&
                  !guard_steam_root (job, parent)))
                 return ReturnCode.OPERATION_IN_PROGRESS;
 
@@ -255,6 +255,50 @@ namespace ProtonPlus.Services {
             return ReturnCode.RUNNER_INSTALLED;
         }
 
+        private Gee.Map<InstallJob, ToolStorageLease> collection_leases = new Gee.HashMap<InstallJob, ToolStorageLease> ();
+
+        private async ReturnCode reserve_storage_operation (InstallJob job, ToolStorage storage) {
+            if (active_operations.values.contains (job))
+                return ReturnCode.OPERATION_IN_PROGRESS;
+            var cancel_generation = job.cancel_generation;
+            var path = job.install_location;
+            ToolStorageLease? lease = null;
+            Error? failure = null;
+            SourceFunc resume = reserve_storage_operation.callback;
+            new Thread<void> ("tool-storage-lock", () => {
+                try {
+                    var collection = storage.collection_for_path (job.tool.group, path);
+                    bool exclusive = false;
+                    foreach (var candidate in job.tool.group.storage_collections)
+                        exclusive |= SharedToolPayload.supports (candidate);
+                    lease = storage.lock (exclusive);
+                    var error = collection == null ? null : storage.collection_error (collection);
+                    if (error != null)
+                        throw new IOError.NOT_MOUNTED (error);
+                } catch (Error e) {
+                    failure = e;
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            // The worker can retain its closure after dispatching the idle callback.
+            // End the lock at the operation boundary, independent of object lifetime.
+            if (job.cancel_generation != cancel_generation || job.install_location != path) {
+                lease?.release ();
+                return ReturnCode.EXTRACTION_FAILED;
+            }
+            if (failure != null) {
+                lease?.release ();
+                return storage_failure (job, (!) failure);
+            }
+            if (active_operations.values.contains (job)) {
+                lease?.release ();
+                return ReturnCode.OPERATION_IN_PROGRESS;
+            }
+            collection_leases.set (job, (!) lease);
+            return reserve_operation (job);
+        }
+
         private ReturnCode reserve_operation (InstallJob job) {
             if (active_operations.values.contains (job))
                 return ReturnCode.OPERATION_IN_PROGRESS;
@@ -279,6 +323,9 @@ namespace ProtonPlus.Services {
                     Posix.close (fd);
                 active_operations.unset (key);
             }
+            ToolStorageLease? lease;
+            if (collection_leases.unset (job, out lease))
+                ((!) lease).release ();
         }
 
         internal ReturnCode reserve_update_target (InstallJob job) {
@@ -286,7 +333,8 @@ namespace ProtonPlus.Services {
         }
 
         public async ReturnCode install (InstallJob job, bool replace_existing) {
-            var reservation = reserve_operation (job);
+            var storage = job.tool.group.storage;
+            var reservation = storage == null ? reserve_operation (job) : yield reserve_storage_operation (job, storage);
             if (reservation != ReturnCode.RUNNER_INSTALLED)
                 return reservation;
             job.begin_operation ();
@@ -294,6 +342,7 @@ namespace ProtonPlus.Services {
                 var code = yield start_install (job, replace_existing);
                 complete_download (job, code, replace_existing ? DownloadOperation.REPLACEMENT : DownloadOperation.INSTALL);
                 if (code == ReturnCode.RUNNER_INSTALLED) {
+                    yield record_storage_build (job, false);
                     record_successful_change (job, job.steam_tinker_launch_context != null
                         ? Models.SteamChangeKind.STEAMTINKERLAUNCH_CHANGED
                         : replace_existing ? Models.SteamChangeKind.COMPATIBILITY_TOOL_UPDATED_OR_REPLACED
@@ -351,7 +400,7 @@ namespace ProtonPlus.Services {
             new Thread<void> ("lutris-runner-usage", () => {
                 report.path = Models.Launcher.physical_tool_path (destination);
                 if (own_lutris != null || launcher.tool_target_family_id == Models.Launchers.Steam.FAMILY_ID ||
-                    launcher.shared_tool_roots.contains (Path.get_dirname (report.path))) {
+                    launcher.shares_tool_root (Path.get_dirname (report.path))) {
                     foreach (var library in libraries) {
                         try {
                             library.collect_runner_usage (report);
@@ -368,6 +417,25 @@ namespace ProtonPlus.Services {
         }
 
         internal async ReturnCode validate_install_destination (InstallJob job) {
+            var storage = job.tool.group.storage;
+            if (storage != null) {
+                Error? failure = null;
+                SourceFunc resume = validate_install_destination.callback;
+                new Thread<void> ("tool-storage-status", () => {
+                    try {
+                        var collection = storage.collection_for_path (job.tool.group, job.install_location);
+                        var unavailable = collection == null ? null : storage.collection_error (collection);
+                        if (unavailable != null)
+                            throw new IOError.NOT_MOUNTED (unavailable);
+                    } catch (Error e) {
+                        failure = e;
+                    }
+                    Idle.add ((owned) resume);
+                });
+                yield;
+                if (failure != null)
+                    return storage_failure (job, (!) failure);
+            }
             var lutris = job.tool.group.launcher as Models.Launchers.Lutris;
             if (lutris != null) {
                 var failure = yield lutris.validate_tool_destination (job.tool.group);
@@ -391,7 +459,7 @@ namespace ProtonPlus.Services {
             new Thread<void> ("tool-ownership", () => {
                 var root = Models.Launcher.physical_tool_path (Path.get_dirname (path));
                 Posix.Stat info = {};
-                if ((lutris != null || launcher.shared_tool_roots.contains (root)) &&
+                if ((lutris != null || launcher.shares_tool_root (root)) &&
                     Posix.lstat (path, out info) == 0 && Posix.S_ISDIR (info.st_mode)) {
                     var owner = Utils.Metadata.load (path).launcher_id;
                     allowed = lutris != null ? lutris.owns_tool_storage_entry (group, root, owner) :
@@ -416,7 +484,8 @@ namespace ProtonPlus.Services {
         }
 
         public async ReturnCode remove (InstallJob job, bool notify_removal, LutrisRemovalReview? review = null) {
-            var reservation = reserve_operation (job);
+            var storage = job.tool.group.storage;
+            var reservation = storage == null ? reserve_operation (job) : yield reserve_storage_operation (job, storage);
             if (reservation != ReturnCode.RUNNER_INSTALLED)
                 return reservation;
             var key = operation_target (job.install_location);
@@ -453,6 +522,7 @@ namespace ProtonPlus.Services {
                 var code = has_target ? yield workflow.remove (job) : ReturnCode.RUNNER_REMOVED;
                 job.tool.group.invalidate_installed_state ();
                 if (code == ReturnCode.RUNNER_REMOVED) {
+                    yield record_storage_build (job, true);
                     workflow.finalize_removal_success (job);
                     Utils.DownloadManager.instance.clear_failure (key);
                     if (notify_removal)
@@ -469,7 +539,8 @@ namespace ProtonPlus.Services {
         }
 
         public async ReturnCode update (InstallJob job) {
-            var reservation = reserve_operation (job);
+            var storage = job.tool.group.storage;
+            var reservation = storage == null ? reserve_operation (job) : yield reserve_storage_operation (job, storage);
             if (reservation != ReturnCode.RUNNER_INSTALLED)
                 return reservation;
             update_operations.add (job);
@@ -482,6 +553,8 @@ namespace ProtonPlus.Services {
                     code = yield recover_archive_replacement (job);
                 if (code == ReturnCode.RUNNER_INSTALLED)
                     code = yield workflow.update (job, this);
+                if (code == ReturnCode.RUNNER_UPDATED || code == ReturnCode.RUNNER_INSTALLED)
+                    yield record_storage_build (job, false);
                 complete_download (job, code, DownloadOperation.UPDATE);
                 return code;
             } finally {
@@ -519,7 +592,7 @@ namespace ProtonPlus.Services {
             if (skipped_linked_tool)
                 return ReturnCode.SYMLINKED_TOOL_DIRECTORY;
             if (entries.size == 0)
-                return ReturnCode.RUNNER_NOT_INSTALLED;
+                return runner.group.storage_error != null ? ReturnCode.STORAGE_UNAVAILABLE : ReturnCode.RUNNER_NOT_INSTALLED;
             return updated ? ReturnCode.RUNNER_UPDATED : ReturnCode.NOTHING_TO_UPDATE;
         }
 
@@ -559,7 +632,8 @@ namespace ProtonPlus.Services {
         private async ReturnCode run_provider_update (
             Models.Tools.ProviderTool runner, InstallJob job, bool restore_backup = false
         ) {
-            var reservation = reserve_operation (job);
+            var storage = job.tool.group.storage;
+            var reservation = storage == null ? reserve_operation (job) : yield reserve_storage_operation (job, storage);
             if (reservation != ReturnCode.RUNNER_INSTALLED)
                 return reservation;
             update_operations.add (job);
@@ -607,6 +681,8 @@ namespace ProtonPlus.Services {
                     job.companion_slot = null;
                 }
                 var result = yield standard_archive_workflow.update_specific_runner (runner, this, job.install_location, job);
+                if (result == ReturnCode.RUNNER_UPDATED || result == ReturnCode.RUNNER_INSTALLED)
+                    yield record_storage_build (job, false);
                 complete_download (job, result, DownloadOperation.PROVIDER_UPDATE);
                 return result;
             } finally {
@@ -626,7 +702,8 @@ namespace ProtonPlus.Services {
                 return yield start_install (job, true);
             }
             // Standalone coordinator callers still need a complete reservation.
-            var reservation = reserve_operation (job);
+            var storage = job.tool.group.storage;
+            var reservation = storage == null ? reserve_operation (job) : yield reserve_storage_operation (job, storage);
             if (reservation != ReturnCode.RUNNER_INSTALLED)
                 return reservation;
             job.begin_operation ();
@@ -644,7 +721,7 @@ namespace ProtonPlus.Services {
             var manager = Utils.DownloadManager.instance;
             var key = operation_target (job.install_location);
             var success = code == ReturnCode.RUNNER_INSTALLED || code == ReturnCode.RUNNER_UPDATED;
-            if (success || job.canceled || code == ReturnCode.NOTHING_TO_UPDATE)
+            if (success || job.canceled || code == ReturnCode.NOTHING_TO_UPDATE || job.flatpak_storage_grant != null)
                 manager.clear_failure (key);
             else if (code != ReturnCode.OPERATION_IN_PROGRESS)
                 manager.retain_failure (new DownloadFailure (job, code, operation, key));
@@ -760,6 +837,10 @@ namespace ProtonPlus.Services {
                     if (cancellable?.is_cancelled () == true)
                         return new ToolUpdateBatch (outcomes, true);
                     yield group.refresh_installed_state_async ();
+                    if (group.storage_error != null && group.tools.size > 0)
+                        outcomes.add (new ToolUpdateOutcome (group.tools[0],
+                            group.primary_collection?.root ?? launcher.directory, ReturnCode.STORAGE_UNAVAILABLE,
+                            group.storage_error));
                     plan_update_targets (group, targets);
                 }
             }
@@ -773,7 +854,7 @@ namespace ProtonPlus.Services {
                 if (!processed.add (physical))
                     continue;
                 var launcher = target.tool.group.launcher;
-                var shared_target = launcher.shared_steam_targets.get (Path.get_dirname (physical));
+                var shared_target = launcher.shared_steam_target (Path.get_dirname (physical));
                 var scheduled_steam = request?.schedule_policy != null &&
                     (GamingUpdatePolicy.targets_native_steam (launcher) ||
                      shared_target?.installation_kind == Models.SteamInstallationKind.NATIVE);
@@ -1272,6 +1353,29 @@ namespace ProtonPlus.Services {
 
         private async ReturnCode ensure_destination_reservation (InstallJob job) {
             var path = job.install_location;
+            var storage = job.tool.group.storage;
+            if (storage != null && !FileUtils.test (Path.get_dirname (path), FileTest.IS_DIR)) {
+                Error? failure = null;
+                FlatpakStorageGrant? grant = null;
+                SourceFunc resume = ensure_destination_reservation.callback;
+                new Thread<void> ("tool-storage-initialize", () => {
+                    try {
+                        var collection = storage.collection_for_path (job.tool.group, path);
+                        if (collection != null && collection.primary)
+                            storage.ensure_collection_with_access (collection, (required) => grant = required);
+                    } catch (Error e) {
+                        failure = e;
+                    }
+                    Idle.add ((owned) resume);
+                });
+                yield;
+                if (job.canceled || path != job.install_location)
+                    return ReturnCode.EXTRACTION_FAILED;
+                if (failure != null) {
+                    job.flatpak_storage_grant = grant;
+                    return storage_failure (job, (!) failure);
+                }
+            }
             var code = reserve_target (job, path);
             if (code == ReturnCode.RUNNER_NOT_INSTALLED) {
                 if (!yield Utils.Filesystem.create_directory_async (Path.get_dirname (path)))
@@ -1506,6 +1610,60 @@ namespace ProtonPlus.Services {
                 : Models.SteamChangeKind.COMPATIBILITY_TOOL_REMOVED;
         }
 
+        private static ReturnCode storage_failure (InstallJob job, Error error) {
+            job.error_message = error.message;
+            if (error is IOError.NOT_MOUNTED)
+                return ReturnCode.STORAGE_UNAVAILABLE;
+            return (error is IOError.BUSY) ? ReturnCode.OPERATION_IN_PROGRESS : ReturnCode.FILESYSTEM_ERROR;
+        }
+
+        private async void record_storage_build (InstallJob job, bool removed) {
+            var storage = job.tool.group.storage;
+            if (storage == null)
+                return;
+            SourceFunc resume = record_storage_build.callback;
+            new Thread<void> ("tool-storage-record", () => {
+                try {
+                    storage.record_build (job, job.verified_archive_digest, removed);
+                } catch (Error e) {
+                    warning ("Could not save the tool storage record: %s", e.message);
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+        }
+
+        internal async void check_collection_processes (ToolCollection collection) throws Error {
+            foreach (var group in collection.groups) {
+                var launcher = group.launcher;
+                var context = new CompatibilityProcessOperationContext (CompatibilityProcessOperationKind.REPLACEMENT,
+                    collection.root, launcher.family_id, launcher.instance_id,
+                    launcher.tool_target_family_id, launcher.tool_target_id, true);
+                var inspection = yield compatibility_process_guard.inspect (context);
+                var code = process_inspection_return_code (inspection, context);
+                if (code != ReturnCode.RUNNER_INSTALLED)
+                    throw new IOError.BUSY (get_return_code_message (code));
+            }
+        }
+
+        internal bool record_collection_change (ToolCollection collection) throws Error {
+            foreach (var group in collection.groups) {
+                var target = group.launcher.get_steam_restart_target ();
+                if (target == null)
+                    continue;
+                var kind = Models.SteamChangeKind.COMPATIBILITY_TOOL_UPDATED_OR_REPLACED;
+                var receipt = new Models.SteamChangeReceipt (target, kind,
+                    Models.SteamChangeReceipt.default_requirement_for_kind (kind),
+                    collection.root, "", collection.title ());
+                if (steam_change_recorder == null)
+                    return false;
+                if (steam_change_recorder.record (receipt) == SteamRestartRecordResult.PERSISTENCE_FAILED)
+                    throw new IOError.FAILED (_("The collection moved, but the Steam restart reminder could not be saved."));
+                return true;
+            }
+            return false;
+        }
+
         private void record_successful_change (InstallJob job, Models.SteamChangeKind kind) {
             var recorder = steam_change_recorder;
             var launcher = job.tool.group.launcher;
@@ -1514,7 +1672,7 @@ namespace ProtonPlus.Services {
             var target = launcher.get_steam_restart_target ();
             if (target == null && !launcher.shared_steam_targets.is_empty) {
                 var root = Path.get_dirname (operation_target (job.install_location));
-                target = launcher.shared_steam_targets.get (root);
+                target = launcher.shared_steam_target (root);
             }
             if (target == null || !job.mark_steam_change_recorded (kind))
                 return;

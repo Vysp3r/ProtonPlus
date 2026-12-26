@@ -12,6 +12,8 @@ namespace ProtonPlus.Services {
             MOVING,
             FINALIZING,
             REMOVING,
+            VERIFYING_SHARED,
+            LINKING,
         }
 
         public enum State {
@@ -37,6 +39,9 @@ namespace ProtonPlus.Services {
         public Models.Providers.ArchiveInstallRequirement archive_install_requirement { get; private set; default = Models.Providers.ArchiveInstallRequirement.STANDARD; }
         public string? selected_variant_name { get; private set; default = null; }
         public string? selected_variant_id { get; private set; default = null; }
+        public string recovery_steam_key { get; set; default = ""; }
+        internal string recovery_archive_digest = "";
+        internal string verified_archive_digest = "";
         public string install_location { get; private set; default = ""; }
         private string? installation_location_override = null;
         internal string? retry_target { get; set; default = null; }
@@ -59,9 +64,12 @@ namespace ProtonPlus.Services {
 
         private Cancellable operation_cancellable = new Cancellable ();
         private bool _canceled = false;
+        internal uint cancel_generation { get; private set; }
         public bool canceled {
             get { return _canceled; }
             set {
+                if (value)
+                    cancel_generation++;
                 if (_canceled == value)
                     return;
                 _canceled = value;
@@ -98,6 +106,7 @@ namespace ProtonPlus.Services {
         public bool is_finished { get; internal set; default = false; }
         public bool install_success { get; internal set; default = false; }
         public string? error_message { get; internal set; default = null; }
+        internal FlatpakStorageGrant? flatpak_storage_grant;
         public string? cleanup_warning { get; internal set; default = null; }
         /* Recording a restart reminder is advisory.  Keep its outcome on the
          * job so CLI and tests can report it without changing install success. */
@@ -117,6 +126,17 @@ namespace ProtonPlus.Services {
             }
         }
         public signal void progress_updated ();
+
+        internal void shared_step (Step current) {
+            progress = null;
+            download_percentage = null;
+            is_percent = false;
+            speed_kbps = 0;
+            seconds_remaining = -1;
+            step = current;
+            progress_updated ();
+            Utils.DownloadManager.instance.progress_updated (this);
+        }
 
         public InstallJob (
             Models.Release release,
@@ -300,6 +320,10 @@ namespace ProtonPlus.Services {
             return yield Utils.PartialDownloadCache.download (selected_asset, request_url, path, operation_cancellable, report_progress, report_recovery, out error_message);
         }
 
+        public virtual async string? extract_archive (string workspace, string name, string extension, bool flat) {
+            return yield Utils.Filesystem.extract (workspace, name, extension, operation_cancellable, flat);
+        }
+
         public virtual async bool promote_staged_installation (string staged_install_path) {
             return yield Utils.Filesystem.move_directory_atomic (staged_install_path, install_location);
         }
@@ -317,9 +341,11 @@ namespace ProtonPlus.Services {
             operation_cancellable = new Cancellable ();
             replacement_backup_path = null;
             recorded_steam_change_kind = null;
+            verified_archive_digest = "";
             is_finished = false;
             install_success = false;
             error_message = null;
+            flatpak_storage_grant = null;
             cleanup_warning = null;
             step = Step.NOTHING;
             last_step = Step.NOTHING;

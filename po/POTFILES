@@ -100,12 +100,16 @@ src/services/installation/gaming-update-policy.vala
 src/services/installation/install-job.vala
 src/services/installation/installation-service.vala
 src/services/installation/installation-workflow.vala
+src/services/installation/shared-tool-payload.vala
+src/services/installation/shared-tool-template.vala
 src/services/installation/standard-archive-workflow.vala
 src/services/installation/steam-tinker-launch-context.vala
 src/services/installation/steam-tinker-launch-workflow.vala
 src/services/installation/steam-tinker-launch-yad-compatibility.vala
 src/services/installation/tinker-game-migration.vala
 src/services/installation/tinker-game-workflow.vala
+src/services/installation/tool-storage-files.vala
+src/services/installation/tool-storage.vala
 src/services/lsfg-vk-profiles.vala
 src/services/lsfg-vk-setup.vala
 src/services/lutris/lutris-backend.vala
@@ -243,6 +247,8 @@ src/widgets/preferences/preferences-steam-shortcut-row.vala
 src/widgets/preferences/preferences-theme-row.vala
 src/widgets/preferences/preferences-tool-row.vala
 src/widgets/preferences/proxy-mode-row.vala
+src/widgets/preferences/storage-page.vala
+src/widgets/storage-access-dialog.vala
 src/widgets/tools/steam-tinker-launch-release-row.vala
 src/widgets/tools/tools-build-dropdown.vala
 src/widgets/tools/tools-game-row.vala

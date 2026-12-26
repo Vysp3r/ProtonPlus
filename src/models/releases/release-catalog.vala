@@ -479,6 +479,54 @@ namespace ProtonPlus.Models {
             return yield github.fetch_tag (definition, tag, cancellable);
         }
 
+        internal async ReleaseLookupResult find_recorded_release (string tag, string id, Cancellable cancellable) {
+            if (cancellable.is_cancelled ())
+                return ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED);
+            if (static_release != null)
+                return recorded_release_matches (static_release, tag, id)
+                    ? ReleaseLookupResult.found (static_release) : ReleaseLookupResult.empty ();
+            foreach (var release in all_loaded_releases ())
+                if (recorded_release_matches (release, tag, id))
+                    return ReleaseLookupResult.found (release);
+
+            var main = yield find_upstream_recorded_release (tag, id, cancellable);
+            if (main.has_release || preview_catalog == null || cancellable.is_cancelled ())
+                return main;
+            var preview = yield preview_catalog.find_upstream_recorded_release (tag, id, cancellable);
+            return preview.has_release || main.succeeded || cancellable.is_cancelled () ? preview : main;
+        }
+
+        private async ReleaseLookupResult find_upstream_recorded_release (string tag, string id, Cancellable cancellable) {
+            if (tag != "" && release_source is ProtonPlus.Providers.Sources.GitHubReleaseSource) {
+                var lookup = yield fetch_release_by_tag (tag, cancellable);
+                if (lookup.has_release && recorded_release_matches (lookup.require_release (), tag, id))
+                    return lookup;
+            }
+
+            // Sources such as GitHub Actions do not have a release-by-tag
+            // endpoint. Look up the exact identity without changing browse state.
+            var requested_page = 1;
+            while (!cancellable.is_cancelled ()) {
+                var result = yield fetch_page (requested_page, cancellable);
+                if (!result.succeeded)
+                    return ReleaseLookupResult.failure (result.code);
+                var found = result.require_page ();
+                foreach (var release in found.releases)
+                    if (recorded_release_matches (release, tag, id))
+                        return ReleaseLookupResult.found (release);
+                if (!found.has_more || found.next_page <= requested_page)
+                    break;
+                requested_page = found.next_page;
+            }
+            return cancellable.is_cancelled () ? ReleaseLookupResult.failure (ReturnCode.RELEASE_LOOKUP_CANCELLED)
+                : ReleaseLookupResult.empty ();
+        }
+
+        private static bool recorded_release_matches (Release release, string tag, string id) {
+            return (tag != "" || id != "") && (tag == "" || release.source_tag == tag) &&
+                (id == "" || release.upstream_release_id == id);
+        }
+
         public static bool cache_timestamp_is_fresh (string last_updated, DateTime now) {
             if (last_updated == "")
                 return false;

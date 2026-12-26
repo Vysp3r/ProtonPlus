@@ -1142,6 +1142,10 @@ namespace ProtonPlus.Widgets.Tools {
                 return _("Checking for a release");
             case Services.InstallJob.Step.DOWNLOADING:
                 return job.download_status;
+            case Services.InstallJob.Step.VERIFYING_SHARED:
+                return _("Verifying shared files");
+            case Services.InstallJob.Step.LINKING:
+                return _("Linking");
             case Services.InstallJob.Step.EXTRACTING:
                 return _("Extracting");
             case Services.InstallJob.Step.MOVING:
@@ -1327,41 +1331,64 @@ namespace ProtonPlus.Widgets.Tools {
             retry_action = ReleaseRowRetryAction.NONE;
             operation_error_message = null;
             update_action_request_state (true);
-            run_install (job, this);
+            var owner = WeakRef (this);
+            run_install.begin (job, () => owner.get () as ReleaseRow);
         }
 
-        static void run_install (
-            Services.InstallJob operation_job,
-            ReleaseRow owner
-        ) {
-            var owner_ref = WeakRef (owner);
-            operation_job.install.begin ((obj, res) => {
-                var code = operation_job.install.end (res);
-                var row = owner_ref.get () as ReleaseRow;
-                if (row == null || ((!) row).row_disposed)
-                    return;
-                ((!) row).retry_action = code != ReturnCode.RUNNER_INSTALLED &&
-                    !operation_job.canceled
-                    ? ReleaseRowRetryAction.INSTALL
-                    : ReleaseRowRetryAction.NONE;
-                ((!) row).operation_error_message = ((!) row).retry_action != ReleaseRowRetryAction.NONE
-                    ? ReleaseRowPresentation.failure_message (code, operation_job.error_message)
-                    : null;
-                ((!) row).update_action_request_state (false);
-                if (code != ReturnCode.RUNNER_INSTALLED &&
-                    !operation_job.canceled) {
-                    var window = ((!) row).get_root () as ProtonPlus.Widgets.Window;
-                    if (window != null)
-                        window.main_box.send_toast ("%s: %s".printf (
-                            _("Download failed"), Markup.escape_text (operation_job.displayed_title)
-                        ));
-                    warning (
-                        "Failed to install %s: %s",
-                        operation_job.title,
-                        operation_job.error_message ?? get_return_code_message (code)
-                    );
+        private delegate ReleaseRow? ResolveInstallRow ();
+
+        static bool install_request_is_current (ReleaseRow? row, Services.InstallJob operation_job, string path) {
+            return row != null && !row.row_disposed && row.get_mapped () && row.job == operation_job &&
+                !operation_job.canceled && operation_job.install_location == path;
+        }
+
+        static async void run_install (Services.InstallJob operation_job, owned ResolveInstallRow resolve_row) {
+            var code = yield operation_job.install ();
+            var attempted = new Gee.HashSet<string> ();
+            bool declined = false;
+            string? grant_error = null;
+            while (operation_job.flatpak_storage_grant != null) {
+                var grant = (!) operation_job.flatpak_storage_grant;
+                operation_job.flatpak_storage_grant = null;
+                var path = operation_job.install_location;
+                var row = resolve_row ();
+                if (!install_request_is_current (row, operation_job, path)) {
+                    declined = true;
+                    break;
                 }
-            });
+                if (!attempted.add (grant.app_id))
+                    break;
+                try {
+                    var accepted = yield StorageAccessDialog.request ((!) row, grant,
+                        () => install_request_is_current (resolve_row (), operation_job, path));
+                    if (!accepted || !install_request_is_current (resolve_row (), operation_job, path)) {
+                        declined = true;
+                        break;
+                    }
+                } catch (Error error) {
+                    grant_error = error.message;
+                    break;
+                }
+                code = yield operation_job.install ();
+            }
+
+            var row = resolve_row ();
+            if (row == null || row.row_disposed || row.job != operation_job)
+                return;
+            bool failed = code != ReturnCode.RUNNER_INSTALLED && !declined && !operation_job.canceled;
+            row.retry_action = failed ? ReleaseRowRetryAction.INSTALL : ReleaseRowRetryAction.NONE;
+            var detail = grant_error ?? operation_job.error_message;
+            row.operation_error_message = failed ? ReleaseRowPresentation.failure_message (code, detail) : null;
+            row.update_action_request_state (false);
+            if (failed) {
+                var window = row.get_root () as ProtonPlus.Widgets.Window;
+                if (window != null)
+                    window.main_box.send_toast ("%s: %s".printf (
+                        attempted.is_empty ? _("Download failed") : _("Installation failed"),
+                        Markup.escape_text (operation_job.displayed_title)
+                    ));
+                warning ("Failed to install %s: %s", operation_job.title, detail ?? get_return_code_message (code));
+            }
         }
 
         void request_removal () {

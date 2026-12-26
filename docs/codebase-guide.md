@@ -98,10 +98,9 @@ model constructs all supported system, Flatpak, and Snap candidates, retains
 detected installations, and then initializes each launcher:
 
 1. Select launcher-supported categories (`PROTON`, `WINE`, `DXVK`, `VKD3D`).
-2. Resolve each category's target directory. Lutris and Proton-Autogen defer
-   directory creation until installation. Other launchers attempt to create
-   their directories during startup. A filesystem failure is logged, and
-   installation workflows check writability when a mutation begins.
+2. Resolve each category's launcher tool path and bind groups sharing that
+   path to one storage collection. New paths are prepared at the first
+   installation. Existing paths stay in place until an explicit move.
 3. Create a `Group` with an `InstalledToolInventory`.
 4. Filter the `ProviderRegistry` definitions through launcher capabilities and
    ask `ProviderCatalog` to create `ProviderTool` instances.
@@ -220,6 +219,108 @@ boundary, after download and staging but before moving or deleting installed
 state. This minimizes the check-to-mutation race; it cannot provide
 kernel-level locking against a compatibility process starting in the final few
 instructions between the snapshot and the filesystem mutation.
+
+### Tool storage
+
+`ToolStorage` keeps the folder preference, launcher-link ownership, move
+journals, and reinstall records under local ProtonPlus data storage. The
+default payload folder is `$XDG_DATA_HOME/ProtonPlus/tools`. Launcher
+collections use the category and physical target ID. Shared payloads live
+alongside those collections under the category, keyed by build and payload
+hash. The launcher discovers tools through its expected path.
+
+GUI and CLI mutations share a process lock with collection moves. A move copies
+and checks the directory tree, probes launcher access, then exchanges the
+launcher path with a prepared symlink. The GUI and mutating tool commands
+reconcile interrupted moves using their journals. Reinstall records retain the
+original directory, release, variant, and Steam compatibility-tool key if a
+drive goes missing.
+
+One `ToolStorage.MoveBatch` covers a selection. The worker checks cancellation
+during traversal, copying, hashing, preparation and access checks. The last
+check immediately precedes the switching phase. After that check the current
+collection finishes its exchange, journal and receipt even if the batch
+stops. The next collection never starts. Keep the token inside the batch
+because a direct async `Cancellable` argument lets GTask mask a successful
+commit. Cleanup and recovery run without cancellation.
+
+The move review compares eligible Proton and translation-library payloads and estimates space
+savings for the checked collections. The staged launcher entries keep their
+own manifests, receipts, and settings files. They link to the verified
+read-only payload. Copies destined for an unpublished pool defer payload
+syncs until the pool is sealed. Launcher-owned files are synced during
+staging. Complete private copies and sealed pools use one destination
+filesystem sync for 256 or more pending paths. Smaller trees and sandboxes
+that deny this call use individual syncs. Write errors abort publication.
+Move debug logs include time spent copying, waiting for hashes, and syncing.
+For files of at least 64 KiB, up to three workers hash open files. The
+traversal keeps at most twelve pending reads and folds the results into the
+tree digest in sorted order. Small files are hashed inline. Review hashes
+are selection hints. Execution checks the source again under the storage lease.
+File checks use OpenSSL EVP when available and GLib otherwise. Both stream
+SHA-256 into the same lowercase hexadecimal format. A move with shared
+entries retains up to 65,536 file digests from the initial source scan for
+payload selection and comparison against the staged copy. The map is local
+to the move and never replaces verification of a staged or existing pool.
+Source rechecks and staging verification read the files independently.
+The shared payload is eligible for cleanup after its last entry and any
+transaction backup disappear.
+
+#### Reuse during installation and updates
+
+For a fresh versioned or Latest slot or replacement of a shared slot, `StandardArchiveWorkflow` looks for a
+matching pool in the destination's managed category. It holds the usual
+destination reservation, exclusive storage lease and cache operation. A
+catalog SHA-256 allows lookup before creating an archive workspace. Otherwise
+`ArchiveWorkflowSupport` computes SHA-256 while validating the cached file or
+download, including when checking another upstream checksum. A cache-only
+request always requires a valid cache entry. The per-key lock protects
+validation and any deferred copy into the workspace.
+
+The pool name narrows the search. Reuse requires the collection mapping,
+pool owner, local path receipt, matching archive identity, pristine template
+and the destination launcher's access check. A present pool archive marker
+must agree. Older migrated pools can lack this marker. A fresh extraction can
+establish their archive identity after matching the payload. The worker
+checks the sealed tree against the fingerprint in the pool name once, with
+cancellation and without following payload symlinks. It checks the root
+identity again before linking.
+
+`SharedToolTemplate` writes a private, atomic sidecar under
+`tool-storage/payloads/<SHA256(pool path)>.reuse-<identity>`. Its
+`pp-template-1` header and SHA-256 protect a KeyFile body against accidental
+corruption. The identity hashes the provider, variant, tag, upstream release
+ID, archive SHA-256, shared layout, archive requirement and manifest policy.
+The body binds that identity to the pool leaf and stores original file bytes,
+permission modes and modification times. Each file must be regular and at
+most 1 MiB. Copies follow verified pool relocations. The existing sweep removes
+sidecars with their locally owned pool after the last reference disappears.
+The local state directory is trusted, like the collection ownership records.
+
+A hit restores only the launcher files in private staging. Both paths use
+the normal manifest preparation, fresh metadata, destination validation and
+atomic promotion. Linking uses the verified pool directly. Cancellation and
+failed promotion discard staging without touching other entries. Missing or
+malformed templates cause extraction, which can replenish them. A denied
+launcher probe can fall back to a private extraction. A mismatched fingerprint
+fails the operation and leaves the pool intact.
+
+Shared updates stage a new launcher entry and keep the old reference in the
+replacement backup until settings migration commits. A different version
+gets its own sealed pool. A peer updating to the same build can reuse it.
+Private replacements stay private. When migrating a shared Proton default
+prefix, the replacement journal protects the old entry while the worker
+replaces only the new entry's `files` link. Local `files` and `files/share`
+directories link each sibling to its sealed counterpart. Only
+`files/share/default_pfx` is copied and verified. Its directories need owner
+write access for later updates and removal. Relocation checks the complete
+set of sibling links, rebuilds them at the new target and independently
+verifies the prefix. Unknown entries prevent relocation.
+
+New archive workspaces and staging wrappers carry a UUID matching the
+directory suffix. Cache pruning and managed collection recovery reclaim
+marked wrappers under their respective exclusive locks. An unmarked
+directory or symlink is left alone.
 
 ### Download recovery
 

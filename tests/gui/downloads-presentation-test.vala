@@ -275,6 +275,13 @@ int main (string[] args) {
     var unknown_metrics = check_complete_label (content, "-- · --");
     assert (unknown_metrics.tooltip_text == "Verbleibende Zeit: --");
 
+    job.set ("progress", null, "is-percent", false, "step", Services.InstallJob.Step.VERIFYING_SHARED);
+    settle ();
+    check_complete_label (content, _("Verifying shared files"));
+    job.set ("step", Services.InstallJob.Step.LINKING);
+    settle ();
+    check_complete_label (content, _("Linking"));
+
     // Keep the row's navigation and cancellation behavior intact.
     Services.InstallJob? selected = null;
     indicator.download_selected.connect ((selected_job) => selected = selected_job);

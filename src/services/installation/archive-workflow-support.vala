@@ -8,24 +8,90 @@ namespace ProtonPlus.Services {
         public Models.Assets.Asset asset { get; private set; }
         public bool from_cache { get { return cached_entry_fd >= 0; } }
         internal int cached_entry_fd = -1;
+        internal int cache_lock = -1;
+        internal string sha256 = "";
+        internal SharedToolTemplate? pristine;
+        internal SharedToolPayload? reuse;
+        internal bool private_fallback;
+        internal string destination;
+        internal string? shared_key;
+        internal string staged_path { owned get { return Path.build_filename (staging_root, "installation"); } }
+
+        internal void unlock_cache () {
+            if (cache_lock >= 0) {
+                Posix.close (cache_lock);
+                cache_lock = -1;
+            }
+        }
+
         public bool cache_published { get; set; default = false; }
         public string staging_root { get; set; default = ""; }
+        internal ToolStorage? payload_storage;
+        internal ToolCollection? payload_collection;
 
-        public ArchiveOperation (
-            string operation_path,
-            string archive_path,
-            string extension,
-            string cache_archive_path,
-            Models.Assets.Asset asset
-        ) {
-            this.operation_path = operation_path;
-            this.archive_path = archive_path;
-            this.extension = extension;
-            this.cache_archive_path = cache_archive_path;
-            this.asset = asset;
+        internal ArchiveOperation (InstallJob job, string? shared_key = null) {
+            asset = job.selected_asset;
+            destination = job.install_location;
+            this.shared_key = shared_key;
+            extension = Utils.ArchiveHelper.get_archive_extension (asset.name, true) ?? "";
+            operation_path = "";
+            archive_path = "";
+            cache_archive_path = ArchiveWorkflowSupport.get_cache_archive_path (
+                Globals.CACHE_PATH, job.tool.provider_id, job.release, asset.download_url, extension);
+        }
+
+        internal const string STAGE_PREFIX = ".protonplus-stage-";
+        internal const string WORKSPACE_PREFIX = ".protonplus-install-";
+
+        // A killed installer can leave a populated stage or an empty wrapper
+        // after promotion. Mark only our wrapper, never the archive contents.
+        internal static async string create_stage (string parent, string prefix) {
+            string stage = "";
+            SourceFunc resume = create_stage.callback;
+            new Thread<void> ("archive-stage", () => {
+                var token = Uuid.string_random ();
+                var path = Path.build_filename (parent, prefix + token);
+                if (DirUtils.create (path, 0700) == 0) {
+                    try {
+                        Utils.Filesystem.replace_text_durably (Path.build_filename (path, ToolStorageFiles.OWNER), token);
+                        stage = path;
+                    } catch (Error e) {
+                        debug ("Could not mark archive stage: %s", e.message);
+                        DirUtils.remove (path);
+                    }
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            return stage;
+        }
+
+        // Called only with the exclusive storage or cache lease.
+        // Old unmarked stages and links cannot safely be attributed to this app.
+        internal static void clean_stages (string target, string prefix) throws Error {
+            var children = Dir.open (target);
+            string? name;
+            while ((name = children.read_name ()) != null) {
+                if (!name.has_prefix (prefix))
+                    continue;
+                var token = name.substring (prefix.length);
+                var path = Path.build_filename (target, name);
+                if (Uuid.string_is_valid (token) && ToolStorageFiles.owned_directory (path, token))
+                    ToolStorageFiles.delete_tree (path);
+            }
+        }
+
+        internal async bool create_workspace (string prefix) {
+            operation_path = prefix == WORKSPACE_PREFIX ? yield create_stage (Globals.CACHE_PATH, prefix) :
+                Utils.Filesystem.create_temporary_directory (Globals.CACHE_PATH, prefix);
+            if (operation_path == "")
+                return false;
+            archive_path = Path.build_filename (operation_path, "archive" + extension);
+            return true;
         }
 
         ~ArchiveOperation () {
+            unlock_cache ();
             if (cached_entry_fd >= 0)
                 Posix.close (cached_entry_fd);
         }
@@ -68,32 +134,19 @@ namespace ProtonPlus.Services {
             return (yield validate_archive (path, asset, false)) == ArchiveValidation.VALID;
         }
 
-        internal async ReturnCode prepare_archive (
-            InstallJob job,
-            string operation_prefix,
-            out ArchiveOperation? operation
-        ) {
-            operation = null;
-            var extension = Utils.ArchiveHelper.get_archive_extension (job.selected_asset.name, true);
-            if (extension == null)
+        internal async ReturnCode prepare_archive (InstallJob job, string operation_prefix, ArchiveOperation created) {
+            if (created.extension == "")
                 return ReturnCode.UNSUPPORTED_EXTENSION;
-
-            var cache_archive_path = get_cache_archive_path (
-                Globals.CACHE_PATH, job.tool.provider_id, job.release, job.selected_asset.download_url, extension);
-            if (!yield Utils.Filesystem.create_directory_async (Path.get_dirname (cache_archive_path)))
+            if (!(yield Utils.Filesystem.create_directory_async (Path.get_dirname (created.cache_archive_path))) ||
+                !yield created.create_workspace (operation_prefix))
                 return ReturnCode.FILESYSTEM_ERROR;
 
-            var operation_path = Utils.Filesystem.create_temporary_directory (Globals.CACHE_PATH, operation_prefix);
-            if (operation_path == "")
-                return ReturnCode.FILESYSTEM_ERROR;
-
-            var operation_archive_path = Path.build_filename (operation_path, "archive%s".printf (extension));
-            var created = new ArchiveOperation (
-                operation_path, operation_archive_path, extension, cache_archive_path, job.selected_asset
-            );
-
-            job.step = InstallJob.Step.DOWNLOADING;
-            if (!yield copy_cached_archive (created)) {
+            var probe_reuse = created.shared_key != null;
+            if (!yield open_cached_archive (created, probe_reuse, job.get_cancellable ())) {
+                yield cleanup (created);
+                return job.canceled ? ReturnCode.EXTRACTION_FAILED : ReturnCode.FILESYSTEM_ERROR;
+            }
+            if (created.from_cache && !probe_reuse && !yield materialize_archive (created)) {
                 yield cleanup (created);
                 return ReturnCode.FILESYSTEM_ERROR;
             }
@@ -103,14 +156,20 @@ namespace ProtonPlus.Services {
                     yield cleanup (created);
                     return ReturnCode.DOWNLOAD_FAILED;
                 }
+                job.step = InstallJob.Step.DOWNLOADING;
                 string? download_error;
-                var downloaded = yield job.download_archive (job.selected_asset.download_url, operation_archive_path, out download_error);
+                var downloaded = yield job.download_archive (created.asset.download_url, created.archive_path, out download_error);
                 if (!downloaded) {
                     job.error_message = download_error;
                     yield cleanup (created);
                     return ReturnCode.DOWNLOAD_FAILED;
                 }
-                var validation = yield validate_archive (operation_archive_path, job.selected_asset);
+                var validation = yield validate_archive (created.archive_path, created.asset, true,
+                    probe_reuse ? created : null, job.get_cancellable ());
+                if (job.canceled) {
+                    yield cleanup (created);
+                    return ReturnCode.EXTRACTION_FAILED;
+                }
                 if (validation != ArchiveValidation.VALID) {
                     debug ("Downloaded archive failed integrity validation: %s", job.selected_asset.download_url);
                     job.error_message = validation == ArchiveValidation.CHECKSUM_MISMATCH
@@ -125,7 +184,6 @@ namespace ProtonPlus.Services {
                 return ReturnCode.EXTRACTION_FAILED;
             }
 
-            operation = created;
             return ReturnCode.RUNNER_INSTALLED;
         }
 
@@ -136,12 +194,12 @@ namespace ProtonPlus.Services {
 
         // InstallationService holds the shared cache-clear lock for the whole
         // attempt. Cache maintenance holds the exclusive lock when removing per-key locks.
-        private async int lock_archive (string path) {
+        private async int lock_archive (string path, Cancellable? cancellable = null) {
             var fd = Posix.open (path + ".lock", Posix.O_CREAT | Posix.O_RDWR | Posix.O_CLOEXEC | Posix.O_NOFOLLOW, 0600);
             if (fd < 0)
                 return -1;
             while (flock (fd, LOCK_EX | LOCK_NB) != 0) {
-                if (Posix.errno != Posix.EWOULDBLOCK && Posix.errno != Posix.EINTR) {
+                if (cancellable?.is_cancelled () == true || (Posix.errno != Posix.EWOULDBLOCK && Posix.errno != Posix.EINTR)) {
                     Posix.close (fd);
                     return -1;
                 }
@@ -154,9 +212,9 @@ namespace ProtonPlus.Services {
             return fd;
         }
 
-        private async bool copy_cached_archive (ArchiveOperation operation) {
+        private async bool open_cached_archive (ArchiveOperation operation, bool probe_reuse, Cancellable cancellable) {
             var path = operation.cache_archive_path;
-            var lock_fd = yield lock_archive (path);
+            var lock_fd = yield lock_archive (path, cancellable);
             if (lock_fd < 0)
                 return false;
 
@@ -164,7 +222,10 @@ namespace ProtonPlus.Services {
                 Posix.Stat info;
                 if (Posix.lstat (path, out info) != 0)
                     return Posix.errno == Posix.ENOENT;
-                if ((yield validate_archive (path, operation.asset)) != ArchiveValidation.VALID) {
+                var validation = yield validate_archive (path, operation.asset, true, probe_reuse ? operation : null, cancellable);
+                if (cancellable.is_cancelled ())
+                    return false;
+                if (validation != ArchiveValidation.VALID) {
                     debug ("Discarding archive cache entry that failed integrity validation: %s", path);
                     return Utils.Filesystem.delete_file (path);
                 }
@@ -174,7 +235,7 @@ namespace ProtonPlus.Services {
                 operation.cached_entry_fd = Posix.open (
                     path, Posix.O_RDONLY | Posix.O_CLOEXEC | Posix.O_NOFOLLOW | Posix.O_NONBLOCK
                 );
-                if (!operation.from_cache || !yield Utils.Filesystem.copy_file (path, operation.archive_path))
+                if (!operation.from_cache)
                     return false;
 
                 // Use the cached inode's modification time to track last use.
@@ -183,15 +244,27 @@ namespace ProtonPlus.Services {
                     { 0, UTIME_NOW }
                 };
                 Posix.futimens (operation.cached_entry_fd, times);
+                // Keep the key locked until the caller decides whether extraction needs a copy.
+                operation.cache_lock = lock_fd;
+                lock_fd = -1;
                 return true;
             } finally {
-                Posix.close (lock_fd);
+                if (lock_fd >= 0)
+                    Posix.close (lock_fd);
             }
+        }
+
+        internal async bool materialize_archive (ArchiveOperation operation) {
+            if (operation.cache_lock < 0)
+                return true;
+            var copied = yield Utils.Filesystem.copy_file (operation.cache_archive_path, operation.archive_path);
+            operation.unlock_cache ();
+            return copied;
         }
 
         /// Publish only after the owning workflow has validated extraction.
         internal async bool publish_archive (ArchiveOperation operation) {
-            if (operation.from_cache || operation.cache_published)
+            if (operation.operation_path == "" || operation.from_cache || operation.cache_published)
                 return true;
 
             var path = operation.cache_archive_path;
@@ -241,14 +314,18 @@ namespace ProtonPlus.Services {
             bool discard_cached_archive = false
         ) {
             var result = code;
-            if (discard_cached_archive && operation.from_cache && !yield discard_cached_copy (operation))
+            operation.unlock_cache ();
+            if (discard_cached_archive && operation.reuse == null && operation.from_cache && !yield discard_cached_copy (operation))
                 result = ReturnCode.FILESYSTEM_ERROR;
             yield cleanup (operation);
+            if (code != ReturnCode.RUNNER_INSTALLED && operation.payload_storage != null &&
+                operation.payload_collection != null)
+                yield operation.payload_storage.cleanup_failed_payload (operation.payload_collection);
             return result;
         }
 
         private static async ArchiveValidation validate_archive (string path, Models.Assets.Asset asset,
-            bool check_digest = true) {
+            bool check_digest = true, ArchiveOperation? probe = null, Cancellable? cancellable = null) {
             SourceFunc callback = validate_archive.callback;
             var validation = ArchiveValidation.INVALID;
 
@@ -268,27 +345,34 @@ namespace ProtonPlus.Services {
                         Idle.add ((owned) callback, Priority.DEFAULT);
                         return;
                     }
-                    if (!check_digest || asset.digest == "") {
+                    if (!check_digest || (asset.digest == "" && probe == null)) {
                         validation = ArchiveValidation.VALID;
                         Idle.add ((owned) callback, Priority.DEFAULT);
                         return;
                     }
 
-                    ChecksumType checksum_type;
-                    string expected_digest;
-                    if (!parse_digest (asset.digest, out checksum_type, out expected_digest)) {
+                    ChecksumType checksum_type = ChecksumType.SHA256;
+                    string expected_digest = "";
+                    if (asset.digest != "" && !parse_digest (asset.digest, out checksum_type, out expected_digest)) {
                         Idle.add ((owned) callback, Priority.DEFAULT);
                         return;
                     }
 
                     var checksum = new Checksum (checksum_type);
-                    var stream = file.read (null);
+                    Checksum? extra = null;
+                    if (probe != null && checksum_type != ChecksumType.SHA256)
+                        extra = new Checksum (ChecksumType.SHA256);
+                    var stream = file.read (cancellable);
                     uint8[] buffer = new uint8[64 * 1024];
                     ssize_t bytes_read;
-                    while ((bytes_read = stream.read (buffer, null)) > 0)
+                    while ((bytes_read = stream.read (buffer, cancellable)) > 0) {
                         checksum.update (buffer, bytes_read);
-                    validation = checksum.get_string ().down () == expected_digest
+                        extra?.update (buffer, bytes_read);
+                    }
+                    validation = asset.digest == "" || checksum.get_string () == expected_digest
                         ? ArchiveValidation.VALID : ArchiveValidation.CHECKSUM_MISMATCH;
+                    if (probe != null && validation == ArchiveValidation.VALID)
+                        probe.sha256 = extra != null ? extra.get_string () : checksum.get_string ();
                 } catch (Error e) {
                     debug ("Could not validate archive %s: %s", path, e.message);
                 }
@@ -298,6 +382,14 @@ namespace ProtonPlus.Services {
 
             yield;
             return validation;
+        }
+
+        internal static string upstream_sha256 (Models.Assets.Asset asset) {
+            ChecksumType type;
+            string digest;
+            if (parse_digest (asset.digest, out type, out digest) && type == ChecksumType.SHA256 && digest.length == 64)
+                return digest;
+            return "";
         }
 
         private static bool parse_digest (
@@ -346,6 +438,7 @@ namespace ProtonPlus.Services {
         }
 
         private async void cleanup (ArchiveOperation operation) {
+            operation.unlock_cache ();
             yield cleanup_path (operation.operation_path);
             if (operation.staging_root != "" && FileUtils.test (operation.staging_root, FileTest.IS_DIR))
                 yield Utils.Filesystem.delete_directory (operation.staging_root);

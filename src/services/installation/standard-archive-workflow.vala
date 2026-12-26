@@ -35,47 +35,78 @@ namespace ProtonPlus.Services {
         }
 
         public override async ReturnCode install (InstallJob job, bool replace_existing) {
-            ArchiveOperation? operation;
-            var prepare_code = yield archive_support.prepare_archive (job, ".protonplus-install-", out operation);
-            if (prepare_code != ReturnCode.RUNNER_INSTALLED || operation == null)
-                return prepare_code;
-            var archive = (!) operation;
+            var tool = job.tool as Models.Tools.ProviderTool;
+            var fresh = !replace_existing && job.state != InstallJob.State.BUSY_UPDATING;
+            // Private replacements stay private. Shared replacements can
+            // isolate the old default prefix under the replacement journal.
+            var share = fresh || (replace_existing && job.tool.group.storage != null &&
+                ToolStorageFiles.present (Path.build_filename (job.install_location, SharedToolPayload.REFERENCE)));
+            var key = share && (job.mode == InstallJob.Mode.VERSIONED || job.mode == InstallJob.Mode.LATEST) &&
+                tool != null && job.tool.group.storage != null
+                ? SharedToolPayload.candidate_key (tool.definition, job.release.source_tag) : null;
+            var archive = new ArchiveOperation (job, key);
+            if (archive.extension == "")
+                return ReturnCode.UNSUPPORTED_EXTENSION;
 
-            job.step = InstallJob.Step.EXTRACTING;
-            string? source_path = yield Utils.Filesystem.extract (
-                archive.operation_path, "archive", archive.extension, job.get_cancellable (),
-                job.archive_install_requirement == Models.Providers.ArchiveInstallRequirement.FLAT_ARCHIVE
-            );
-            if (source_path == null || source_path == "") {
-                if (!job.canceled)
-                    job.error_message = _ ("Extraction failed");
-                return yield archive_support.complete_attempt (
-                    ReturnCode.EXTRACTION_FAILED, archive, !job.canceled
-                );
+            // Explicit cache-only requests still have to prove the cache entry exists.
+            archive.sha256 = ArchiveWorkflowSupport.upstream_sha256 (archive.asset);
+            var early = key != null && archive.sha256 != "" && !job.require_cached_archive;
+            if (early) {
+                var result = yield lookup_payload (job, archive, (!) key);
+                if (result != ReturnCode.RUNNER_INSTALLED)
+                    return result;
             }
-            if (requires_nested_archive (job)) {
-                source_path = yield extract_nested_archive (job, source_path, archive.operation_path);
-                if (source_path == null || source_path == "") {
-                    if (!job.canceled)
-                        job.error_message = _ ("Extraction failed");
-                    return yield archive_support.complete_attempt (
-                        ReturnCode.EXTRACTION_FAILED, archive, !job.canceled
-                    );
+            if (archive.reuse == null) {
+                var prepare_code = yield archive_support.prepare_archive (job, ArchiveOperation.WORKSPACE_PREFIX, archive);
+                if (prepare_code != ReturnCode.RUNNER_INSTALLED)
+                    return prepare_code;
+                if (key != null && !early) {
+                    var result = yield lookup_payload (job, archive, key);
+                    if (result != ReturnCode.RUNNER_INSTALLED)
+                        return yield archive_support.complete_attempt (result, archive);
                 }
             }
 
-            job.step = InstallJob.Step.MOVING;
-            var install_parent = Path.get_dirname (job.install_location);
-            if (!yield Utils.Filesystem.create_directory_async (install_parent))
+            string? source = null;
+            if (archive.reuse != null) {
+                archive.unlock_cache ();
+                job.verified_archive_digest = archive.sha256;
+                job.shared_step (InstallJob.Step.LINKING);
+            } else {
+                if (!yield archive_support.materialize_archive (archive))
+                    return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
+                source = yield extract_archive (job, archive);
+                if (source == null || source == "") {
+                    if (!job.canceled)
+                        job.error_message = _ ("Extraction failed");
+                    return yield archive_support.complete_attempt (ReturnCode.EXTRACTION_FAILED, archive, !job.canceled);
+                }
+                job.step = InstallJob.Step.MOVING;
+            }
+
+            if (job.canceled)
+                return yield archive_support.complete_attempt (ReturnCode.EXTRACTION_FAILED, archive);
+            if (job.install_location != archive.destination || job.selected_asset != archive.asset)
+                return yield archive_support.complete_attempt (ReturnCode.SLOT_CHANGED, archive);
+            var parent = Path.get_dirname (archive.destination);
+            if (!yield Utils.Filesystem.create_directory_async (parent))
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
-            archive.staging_root = Utils.Filesystem.create_temporary_directory (install_parent, ".protonplus-stage-");
+            archive.staging_root = yield ArchiveOperation.create_stage (parent, ArchiveOperation.STAGE_PREFIX);
             if (archive.staging_root == "")
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
-            var staged_install_path = Path.build_filename (archive.staging_root, "installation");
-            if (!yield Utils.Filesystem.move_directory (source_path, staged_install_path)) {
-                job.error_message = _ ("Moving failed");
-                return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
+            var staged_install_path = archive.staged_path;
+            ReturnCode storage_code;
+            if (archive.reuse != null) {
+                storage_code = yield restore_template (job, archive.reuse, staged_install_path);
+            } else {
+                if (!yield Utils.Filesystem.move_directory ((!) source, staged_install_path)) {
+                    job.error_message = _ ("Moving failed");
+                    return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
+                }
+                storage_code = yield prepare_storage_payload (job, archive, staged_install_path, share);
             }
+            if (storage_code != ReturnCode.RUNNER_INSTALLED)
+                return yield archive_support.complete_attempt (storage_code, archive);
             var preparation = yield prepare_staged_installation (job, staged_install_path);
             if (preparation != ReturnCode.RUNNER_INSTALLED)
                 return yield archive_support.complete_attempt (preparation, archive, true);
@@ -90,7 +121,7 @@ namespace ProtonPlus.Services {
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             if (job.canceled)
                 return yield archive_support.complete_attempt (ReturnCode.EXTRACTION_FAILED, archive);
-            if (job.mode == InstallJob.Mode.LATEST && !managed_manifest) {
+            if ((job.mode == InstallJob.Mode.LATEST || job.recovery_steam_key != "") && !managed_manifest) {
                 var manifest_code = rewrite_compatibility_tool_vdf (job, staged_install_path);
                 if (manifest_code != ReturnCode.RUNNER_INSTALLED)
                     return yield archive_support.complete_attempt (manifest_code, archive);
@@ -105,6 +136,12 @@ namespace ProtonPlus.Services {
             if (!persist_runner_install_metadata (job, staged_install_path)) {
                 job.error_message = _ ("Failed to save compatibility tool metadata");
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
+            }
+
+            if (share && !archive.private_fallback) {
+                var shared_code = yield share_staged_payload (job, archive, staged_install_path);
+                if (shared_code != ReturnCode.RUNNER_INSTALLED)
+                    return yield archive_support.complete_attempt (shared_code, archive);
             }
 
             var destination_code = yield InstallationService.instance.validate_install_destination (job);
@@ -134,6 +171,8 @@ namespace ProtonPlus.Services {
             // or the asynchronous process check. Revalidate before mutation.
             var final_validation = job.canceled || job.release_lookup_cancellable?.is_cancelled () == true
                 ? ReturnCode.EXTRACTION_FAILED : validate_install (job, replace_existing);
+            if (job.install_location != archive.destination || job.selected_asset != archive.asset)
+                final_validation = ReturnCode.SLOT_CHANGED;
             if (final_validation == ReturnCode.RUNNER_INSTALLED && job.companion_snapshot != null &&
                 !job.companion_snapshot.matches (job.install_location))
                 final_validation = ReturnCode.SLOT_CHANGED;
@@ -142,6 +181,7 @@ namespace ProtonPlus.Services {
                     FileUtils.unlink (replacement_receipt (job.install_location));
                 return yield archive_support.complete_attempt (final_validation, archive);
             }
+            var promotion_started = get_monotonic_time ();
             if (backup_path != null) {
                 if (!(yield Utils.Filesystem.move_directory_atomic (job.install_location, backup_path)) ||
                     !yield job.promote_staged_installation (staged_install_path)) {
@@ -152,10 +192,179 @@ namespace ProtonPlus.Services {
             } else if (path_exists (job.install_location)) {
                 return yield archive_support.complete_attempt (ReturnCode.RUNNER_ALREADY_INSTALLED, archive);
             } else if (!yield job.promote_staged_installation (staged_install_path)) {
-                job.error_message = _ ("Moving failed");
+                job.error_message = archive.reuse == null ? _ ("Moving failed") : _("Could not install the linked tool.");
                 return yield archive_support.complete_attempt (ReturnCode.FILESYSTEM_ERROR, archive);
             }
+            debug ("Installation promotion: %.2f ms", (get_monotonic_time () - promotion_started) / 1000.0);
             return yield archive_support.complete_attempt (ReturnCode.RUNNER_INSTALLED, archive);
+        }
+
+        private async string? extract_archive (InstallJob job, ArchiveOperation archive) {
+            job.step = InstallJob.Step.EXTRACTING;
+            var source = yield job.extract_archive (
+                archive.operation_path, "archive", archive.extension,
+                job.archive_install_requirement == Models.Providers.ArchiveInstallRequirement.FLAT_ARCHIVE
+            );
+            if (source != null && source != "" && requires_nested_archive (job))
+                return yield extract_nested_archive (job, source, archive.operation_path);
+            return source;
+        }
+
+        private static ReturnCode storage_result (InstallJob job, Error? failure) {
+            if (job.canceled || failure is IOError.CANCELLED)
+                return ReturnCode.EXTRACTION_FAILED;
+            if (failure == null)
+                return ReturnCode.RUNNER_INSTALLED;
+            job.error_message = failure.message;
+            if (failure is IOError.NOT_MOUNTED)
+                return ReturnCode.STORAGE_UNAVAILABLE;
+            return (failure is IOError.INVALID_DATA) ? ReturnCode.INVALID_DATA : ReturnCode.FILESYSTEM_ERROR;
+        }
+
+        private async ReturnCode lookup_payload (InstallJob job, ArchiveOperation archive, string key) {
+            if (job.recovery_archive_digest != "" && archive.sha256 != job.recovery_archive_digest) {
+                job.error_message = _("The available archive differs from the recorded build.");
+                return ReturnCode.INVALID_DATA;
+            }
+            var storage = (!) job.tool.group.storage;
+            var cancellable = job.get_cancellable ();
+            var identity = SharedToolTemplate.identity (job, archive.sha256);
+            ToolCollection? collection = null;
+            Error? failure = null;
+            SourceFunc resume = lookup_payload.callback;
+            new Thread<void> ("shared-lookup", () => {
+                var started = get_monotonic_time ();
+                try {
+                    collection = storage.collection_for_path (job.tool.group, job.install_location);
+                    if (collection != null && SharedToolPayload.supports (collection))
+                        archive.reuse = storage.find_payload (collection, key, archive.sha256, identity, cancellable);
+                } catch (Error e) {
+                    failure = e;
+                }
+                debug ("Shared lookup: %.2f ms", (get_monotonic_time () - started) / 1000.0);
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (archive.reuse == null || job.canceled)
+                return storage_result (job, failure);
+            if (job.install_location != archive.destination || job.selected_asset != archive.asset)
+                return ReturnCode.SLOT_CHANGED;
+            job.shared_step (InstallJob.Step.VERIFYING_SHARED);
+            resume = lookup_payload.callback;
+            new Thread<void> ("shared-verify", () => {
+                var started = get_monotonic_time ();
+                try {
+                    storage.verify_payload ((!) collection, (!) archive.reuse, cancellable);
+                } catch (IOError.PERMISSION_DENIED e) {
+                    debug ("Shared storage inaccessible, using a private installation: %s", e.message);
+                    archive.private_fallback = true;
+                    archive.reuse = null;
+                } catch (Error e) {
+                    failure = e;
+                }
+                debug ("Shared verification: %.2f ms", (get_monotonic_time () - started) / 1000.0);
+                Idle.add ((owned) resume);
+            });
+            yield;
+            return storage_result (job, failure);
+        }
+
+        private async ReturnCode restore_template (InstallJob job, SharedToolPayload payload, string staged) {
+            var cancellable = job.get_cancellable ();
+            Error? failure = null;
+            SourceFunc resume = restore_template.callback;
+            new Thread<void> ("shared-template", () => {
+                var started = get_monotonic_time ();
+                try {
+                    cancellable.set_error_if_cancelled ();
+                    if (DirUtils.create (staged, 0700) != 0)
+                        throw ToolStorageFiles.failure (staged);
+                    payload.pristine.restore (staged, cancellable);
+                } catch (Error e) {
+                    failure = e;
+                }
+                debug ("Shared template preparation: %.2f ms", (get_monotonic_time () - started) / 1000.0);
+                Idle.add ((owned) resume);
+            });
+            yield;
+            return storage_result (job, failure);
+        }
+
+        private async ReturnCode prepare_storage_payload (InstallJob job, ArchiveOperation archive,
+            string staged, bool share) {
+            var storage = job.tool.group.storage;
+            if (storage == null || !share)
+                return ReturnCode.RUNNER_INSTALLED;
+            var cancellable = job.get_cancellable ();
+            SourceFunc resume = prepare_storage_payload.callback;
+            new Thread<void> ("tool-storage-payload", () => {
+                try {
+                    var collection = storage.collection_for_path (job.tool.group, job.install_location);
+                    if (collection != null && storage.is_managed (collection)) {
+                        job.verified_archive_digest = archive.sha256 != "" ? archive.sha256 :
+                            ToolStorageFiles.digest (archive.archive_path, cancellable);
+                        if (archive.shared_key != null && SharedToolPayload.supports (collection)) {
+                            var tool = (Models.Tools.ProviderTool) job.tool;
+                            archive.pristine = SharedToolTemplate.capture (staged,
+                                SharedToolTemplate.identity (job, archive.sha256),
+                                tool.definition.shared_payload_layout == Models.Providers.SharedPayloadLayout.TRANSLATION_LIBRARIES);
+                        }
+                        storage.deduplicate (collection, staged, job.verified_archive_digest, cancellable);
+                    }
+                } catch (Error e) {
+                    // A removable or concurrently removed source leaves the
+                    // validated and privately extracted archive copy in place.
+                    debug ("Tool storage optimization skipped: %s", e.message);
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (job.canceled)
+                return ReturnCode.EXTRACTION_FAILED;
+            if (job.recovery_archive_digest != "" && job.verified_archive_digest != job.recovery_archive_digest) {
+                job.error_message = _("The available archive differs from the recorded build.");
+                return ReturnCode.INVALID_DATA;
+            }
+            return ReturnCode.RUNNER_INSTALLED;
+        }
+
+        private async ReturnCode share_staged_payload (InstallJob job, ArchiveOperation archive, string staged) {
+            var storage = job.tool.group.storage;
+            var tool = job.tool as Models.Tools.ProviderTool;
+            if (storage == null || tool == null || job.verified_archive_digest == "" ||
+                tool.definition.shared_payload_layout == Models.Providers.SharedPayloadLayout.PRIVATE)
+                return ReturnCode.RUNNER_INSTALLED;
+            var cancellable = job.get_cancellable ();
+            Error? failure = null;
+            SourceFunc resume = share_staged_payload.callback;
+            new Thread<void> ("tool-storage-share", () => {
+                try {
+                    var collection = storage.collection_for_path (job.tool.group, job.install_location);
+                    if (archive.reuse != null) {
+                        var started = get_monotonic_time ();
+                        if (collection == null || !storage.is_managed (collection))
+                            throw new IOError.NOT_MOUNTED (_("Storage unavailable"));
+                        archive.reuse.link_verified (staged, cancellable);
+                        debug ("Shared linking: %.2f ms", (get_monotonic_time () - started) / 1000.0);
+                    } else if (collection != null && SharedToolPayload.supports (collection) && storage.is_managed (collection)) {
+                        if (ToolStorageFiles.present (Path.build_filename (staged, SharedToolPayload.REFERENCE)))
+                            throw new IOError.INVALID_DATA (_("The shared storage record at %s is invalid.").printf (staged));
+                        var payload = SharedToolPayload.inspect (staged, tool.definition, job.release.source_tag,
+                            cancellable);
+                        if (payload != null) {
+                            archive.payload_storage = storage;
+                            archive.payload_collection = collection;
+                            storage.share_fresh_payload (collection, staged, payload, job.verified_archive_digest,
+                                cancellable, archive.pristine);
+                        }
+                    }
+                } catch (Error e) {
+                    failure = e;
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            return storage_result (job, failure);
         }
 
         public override async ReturnCode update (InstallJob job, InstallationOperationCoordinator coordinator) {
@@ -474,6 +683,25 @@ namespace ProtonPlus.Services {
                 yield rollback_replaced_runner (directory, backup);
         }
 
+        private async bool migrate_shared_prefix (InstallJob job, string backup) {
+            var entry = job.install_location;
+            var progress = new StorageMoveProgress (null, job.get_cancellable ());
+            Error? failure = null;
+            SourceFunc resume = migrate_shared_prefix.callback;
+            new Thread<void> ("shared-prefix", () => {
+                try {
+                    SharedToolPayload.migrate_prefix (backup, entry, progress);
+                } catch (Error e) {
+                    failure = e;
+                }
+                Idle.add ((owned) resume);
+            });
+            yield;
+            if (failure != null)
+                job.error_message = failure.message;
+            return failure == null && !job.canceled;
+        }
+
         public async ReturnCode finalize_replaced_runner (
             string directory, string backup, bool migrate_prefix, InstallJob? job = null
         ) {
@@ -494,6 +722,18 @@ namespace ProtonPlus.Services {
             var backup_prefix = "%s/files/share/default_pfx".printf (backup);
             if (migrate_prefix && (FileUtils.test (backup_prefix, FileTest.IS_SYMLINK) ||
                 FileUtils.test (backup_prefix, FileTest.IS_DIR))) {
+                if (job != null && ToolStorageFiles.present (Path.build_filename (directory, SharedToolPayload.REFERENCE))) {
+                    if (yield migrate_shared_prefix (job, backup))
+                        return yield commit_replacement (job, backup);
+                    yield restore_failed_replacement (directory, backup, job);
+                    return job.canceled ? ReturnCode.EXTRACTION_FAILED : ReturnCode.FILESYSTEM_ERROR;
+                }
+                // Private archive layouts must never write through a link.
+                if (FileUtils.test (Path.build_filename (directory, "files"), FileTest.IS_SYMLINK) ||
+                    FileUtils.test (Path.build_filename (directory, "files", "share"), FileTest.IS_SYMLINK)) {
+                    yield restore_failed_replacement (directory, backup, job);
+                    return ReturnCode.FILESYSTEM_ERROR;
+                }
                 var prefix = "%s/files/share/default_pfx".printf (directory);
                 if ((FileUtils.test (prefix, FileTest.IS_SYMLINK) || FileUtils.test (prefix, FileTest.IS_DIR)) &&
                     !yield Utils.Filesystem.delete_directory (prefix)) {
@@ -627,7 +867,7 @@ namespace ProtonPlus.Services {
                 return "";
             var archive_name = Path.get_basename (source_path);
             archive_name = archive_name.substring (0, archive_name.length - extension.length);
-            return yield Utils.Filesystem.extract (extract_path, archive_name, extension, job.get_cancellable ());
+            return yield job.extract_archive (extract_path, archive_name, extension, false);
         }
 
         private ReturnCode rewrite_compatibility_tool_vdf (
@@ -646,6 +886,8 @@ namespace ProtonPlus.Services {
                 Posix.Stat info;
                 if (Posix.lstat (path, out info) != 0 || !Posix.S_ISREG (info.st_mode))
                     return manifest_failure (job, path, "expected a regular compatibilitytool.vdf");
+            } else if (job.recovery_steam_key != "" && !FileUtils.test (path, FileTest.IS_REGULAR)) {
+                return manifest_failure (job, path, "the recorded Steam key requires a regular manifest");
             } else if (!FileUtils.test (path, FileTest.IS_REGULAR)) {
                 return ReturnCode.RUNNER_INSTALLED;
             }
@@ -690,6 +932,8 @@ namespace ProtonPlus.Services {
                         internal_title = installed_tool.internal_title;
                 }
             }
+            if (job.recovery_steam_key != "")
+                internal_title = job.recovery_steam_key;
             content = document.replace_key (tool, internal_title);
             document = Utils.VDF.VdfParser.parse_document (content);
             if (document == null)
@@ -733,7 +977,7 @@ namespace ProtonPlus.Services {
             var runner = job.tool as Models.Tools.ProviderTool;
             if (runner == null)
                 return false;
-            var metadata = Utils.Metadata.load (path);
+            var metadata = new Utils.Metadata ();
             metadata.runner_endpoint = runner.endpoint;
             metadata.runner_title = runner.title;
             metadata.tag = job.release.source_tag != "" ? job.release.source_tag : job.release.title;

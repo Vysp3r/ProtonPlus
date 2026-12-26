@@ -523,6 +523,10 @@ namespace ProtonPlus.Widgets.Header {
                     return job.download_status;
                 case Services.InstallJob.Step.CHECKING_RELEASE:
                     return _("Checking for a release");
+                case Services.InstallJob.Step.VERIFYING_SHARED:
+                    return _("Verifying shared files");
+                case Services.InstallJob.Step.LINKING:
+                    return _("Linking");
                 case Services.InstallJob.Step.EXTRACTING:
                     return _("Extracting");
                 case Services.InstallJob.Step.MOVING:

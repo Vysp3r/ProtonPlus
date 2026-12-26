@@ -665,6 +665,8 @@ namespace ProtonPlus.CLI {
             var packages = json ? new Json.Array () : null;
             foreach (var group in launcher.groups) {
                 group.refresh_installed_state (false);
+                if (group.storage_error != null)
+                    output.error ("%s — %s\n", group.title, group.storage_error);
                 var installed = group.get_installed_tool_snapshot ();
                 var group_found = false;
                 foreach (var tool in group.tools) {
@@ -1125,10 +1127,11 @@ namespace ProtonPlus.CLI {
                 print_json (root);
                 return 0;
             }
+            var apply = action == "apply";
+            var scope = new Gee.LinkedList<Models.Launcher> ();
             if (fixture_launchers == null) {
-                var scope = new Gee.LinkedList<Models.Launcher> ();
                 scope.add (launcher);
-                if (!yield Models.Launcher.initialize_launcher_groups (scope, new Models.Providers.ProviderRegistry ())) {
+                if (!yield Models.Launcher.initialize_launcher_groups (scope, new Models.Providers.ProviderRegistry (), true)) {
                     root.set_string_member ("status", "failed");
                     root.set_string_member ("reason", "discovery_failed");
                     output.error ("%s\n", _ ("Could not discover the native Steam tool groups."));
@@ -1137,7 +1140,6 @@ namespace ProtonPlus.CLI {
                 }
             }
 
-            var apply = action == "apply";
             var installation = Services.InstallationService.instance;
             var cancellable = companion_cancellable ?? new Cancellable ();
             var policy = companion_policy ?? new Services.GamingUpdatePolicy ();
@@ -1152,6 +1154,8 @@ namespace ProtonPlus.CLI {
             if (show_progress)
                 progress = print_companion_progress;
             try {
+                if (configure_recorder)
+                    yield Services.ToolStorage.instance.recover_interrupted (Services.ToolStorage.collections_for (scope));
                 var request = new Models.ReleaseCatalog.LatestLookupRequest (cancellable,
                     new Models.ReleaseCatalog.LatestLookupBatch ());
                 slots = yield installation.companion_updates (launcher, apply, policy, request, progress);
@@ -1223,6 +1227,8 @@ namespace ProtonPlus.CLI {
                     percent = job.download_percentage;
                 }
                 break;
+            case Services.InstallJob.Step.VERIFYING_SHARED:
+            case Services.InstallJob.Step.LINKING:
             case Services.InstallJob.Step.EXTRACTING:
             case Services.InstallJob.Step.MOVING:
             case Services.InstallJob.Step.FINALIZING:
@@ -1548,6 +1554,10 @@ namespace ProtonPlus.CLI {
         private async int uninstall_interactive (Models.Tools.ProviderTool runner) {
             var installed = get_installed_entries (runner);
             if (installed.size == 0) {
+                if (runner.group.storage_error != null) {
+                    output.error ("%s — %s\n", runner.title, runner.group.storage_error);
+                    return 1;
+                }
                 output.warning (_ ("No installed releases found for %s\n"), runner.title);
                 return 0;
             }
@@ -1571,12 +1581,18 @@ namespace ProtonPlus.CLI {
         private async int uninstall_runner_all (Models.Tools.ProviderTool runner) {
             var installed = get_installed_entries (runner);
             if (installed.size == 0) {
+                if (runner.group.storage_error != null) {
+                    output.error ("%s — %s\n", runner.title, runner.group.storage_error);
+                    return 1;
+                }
                 output.warning (_ ("No installed releases found for %s\n"), runner.title);
                 return 0;
             }
 
             output.info (_ ("Uninstalling all releases for %s...\n"), runner.title);
-            var failed = false;
+            var failed = runner.group.storage_error != null;
+            if (failed)
+                output.error ("%s — %s\n", runner.title, runner.group.storage_error);
             foreach (var entry in installed) {
                 var code = yield uninstall_single_release (runner, entry);
                 if (code != 0) {
@@ -1590,6 +1606,11 @@ namespace ProtonPlus.CLI {
             output.info (_ ("Uninstalling all releases for launcher %s...\n"), launcher.title);
             var failed = false;
             foreach (var group in launcher.groups) {
+                group.refresh_installed_state (false);
+                if (group.storage_error != null) {
+                    output.error ("%s — %s\n", group.title, group.storage_error);
+                    failed = true;
+                }
                 foreach (var runner in group.tools) {
                     var provider_tool = runner as Models.Tools.ProviderTool;
                     if (provider_tool == null) {
@@ -1892,6 +1913,11 @@ namespace ProtonPlus.CLI {
         }
 
         private void on_progress_updated (Services.InstallJob job) {
+            if (job.step == Services.InstallJob.Step.VERIFYING_SHARED || job.step == Services.InstallJob.Step.LINKING) {
+                var stage = job.step == Services.InstallJob.Step.LINKING ? _("Linking") : _("Verifying shared files");
+                output.progress ("%s... %s".printf (job.title, stage));
+                return;
+            }
             var speed = format_size ((int64) (job.speed_kbps * 1024));
             var progress = job.progress ?? "";
 

@@ -955,6 +955,10 @@ void exercise_update_row (Services.InstallJob job, bool interactive) {
         details.popdown ();
         job.set ("step", Services.InstallJob.Step.EXTRACTING);
         assert (row.subtitle == "Extracting");
+        job.set ("step", Services.InstallJob.Step.VERIFYING_SHARED);
+        assert (row.subtitle == "Verifying shared files");
+        job.set ("step", Services.InstallJob.Step.LINKING);
+        assert (row.subtitle == "Linking");
         var cancel = find_button (row, "Cancel");
         assert (cancel.get_mapped () && !update.visible);
         cancel.clicked ();

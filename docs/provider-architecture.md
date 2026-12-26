@@ -92,6 +92,32 @@ Reuse an existing source type and the standard archive transaction.
 The `definition-only-provider-creates-standard-tool` test shows how the catalog
 assembles a tool from a definition alone.
 
+### Shared archive payloads
+
+`ProviderDefinition.shared_payload_layout` defaults to `PRIVATE`. Opt in only
+when the runtime works with read-only shared payloads. `PROTON` covers
+DWProton and Proton-CachyOS, `LEGACY_GE_PROTON` preserves the GE-Proton pool
+names, and `TRANSLATION_LIBRARIES` covers the supported
+DXVK and VKD3D layouts. `SharedToolPayload` checks the actual extracted shape
+and supported launcher collections. Both Proton layouts keep a local
+copy of the verified executable so Python resolves imports and
+`user_settings.py` beside the launcher entry. Existing GE entries with an exact
+link to the pool script are accepted and converted on the next move.
+
+The archive workflow captures pristine `compatibilitytool.vdf`,
+`toolmanifest.vdf` and optional `user_settings.py` before target-specific
+rewrites. Library builds may omit both manifests. Each launcher receives
+new `.protonplus` metadata. Extend the template file list and validation
+together for additional launcher-owned files. Give incompatible layouts a
+distinct identity and update the record version if its interpretation changes.
+Never derive originals from a previously installed entry.
+
+A catalog asset should retain its upstream `sha256:<64 hex digits>` when
+available. Other checksums still undergo normal validation. See
+[the storage guide](codebase-guide.md#reuse-during-installation-and-updates)
+for lookup, record lifetime and fallback rules. The `/tool-storage` tests
+exercise both installation directions and count extraction and download calls.
+
 ### Asset names and legacy metadata
 
 - Keep the old endpoint as a legacy alias when changing it. Keep the old title

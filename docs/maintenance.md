@@ -185,3 +185,12 @@ manifest for a checkout before that tag is available.
   explicit. Add a fixture and packaging check when expanding launcher support.
 - Share CLI and GUI mutation services. Use the Flatpak and native CI jobs to
   verify packaging changes across architectures.
+
+## Investigating interrupted storage moves
+
+Reconnect the original device before retrying. Check the collection mapping,
+ownership markers and launcher link together. A replacement backup can be
+the last reference to a pool. Leave journals, backups and sealed directories
+in place for recovery. An unrecognized staging directory needs manual review.
+Reproduce failures with disposable collections and record the last move phase,
+the filesystem and whether the process or the entire guest stopped.

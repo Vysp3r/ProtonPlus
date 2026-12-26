@@ -64,6 +64,10 @@ namespace ProtonPlus.Services {
                 return _("Preparing");
             case InstallJob.Step.DOWNLOADING:
                 return _("Downloading");
+            case InstallJob.Step.VERIFYING_SHARED:
+                return _("Verifying shared files");
+            case InstallJob.Step.LINKING:
+                return _("Linking");
             case InstallJob.Step.EXTRACTING:
                 return _("Extracting");
             case InstallJob.Step.MOVING:
